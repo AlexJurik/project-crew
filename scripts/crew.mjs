@@ -12,6 +12,7 @@ export const ROLES = [
     key: "implementation",
     title: "Implementation",
     skills: ["issue", "design", "build", "review"],
+    defaults: { maxIssues: 1 },
     automation: { name: "issue worker", skill: "issue", source: null, schedule: "*/30 8-19 * * *", precheck: true },
   },
   {
@@ -68,8 +69,16 @@ const IMPLEMENTATION_EXTRA = [
   { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
 ];
 
+// crew.json as written, before anything is derived (what crew.lock.json stores).
+export function readCrewConfig(file) {
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+
 export function loadCrew(file) {
-  const config = JSON.parse(readFileSync(file, "utf8"));
+  return crewFromConfig(readCrewConfig(file), file);
+}
+
+export function crewFromConfig(config, file = "crew.json") {
   validate(config, file);
   const crew = withDerived(config);
   validateLabels(crew);
@@ -146,6 +155,7 @@ function withDerived(config) {
   const crew = { ...base, roles, custom };
   crew.enabledRoles = ROLES.filter((role) => roles[role.key].enabled).map((role) => describeRole(crew, role));
   crew.automations = buildAutomations(crew);
+  crew.sourceLabels = buildSourceLabels(crew);
   crew.labels = buildLabels(crew);
   crew.paths = { skills: forward(base.skillsRepo.path), root: forward(base.project.root), worktrees: forward(base.worktreesDir) };
   return crew;
@@ -159,7 +169,8 @@ function normalizeRoles(roles) {
     // The Source label (and comment prefix) can be renamed when the shared team
     // already uses the default name for something else, such as an Area.
     const source = given?.source ?? role.automation?.source ?? null;
-    return [role.key, { ...(typeof given === "object" ? given : {}), enabled, schedule, source }];
+    const settings = { ...role.defaults, ...(typeof given === "object" ? given : {}) };
+    return [role.key, { ...settings, enabled, schedule, source }];
   }));
 }
 
@@ -176,7 +187,7 @@ function buildAutomations(crew) {
       skill: `${crew.project.slug}-${role.automation.skill}`,
       source: crew.roles[role.key].source,
       schedule: crew.roles[role.key].schedule,
-      precheck: role.automation.precheck ? `node ${forward(crew.skillsRepo.path)}/automations/ready-check.mjs` : null,
+      precheck: role.automation.precheck ? `node "${forward(crew.skillsRepo.path)}/automations/ready-check.mjs"` : null,
       timezone,
     }));
   const custom = crew.custom.filter((role) => role.schedule)
@@ -184,10 +195,27 @@ function buildAutomations(crew) {
   return [...builtIn, ...custom];
 }
 
+// Every enabled role that signs its comments gets a Source label, scheduled or not:
+// a role run only by hand still files issues with it.
+function buildSourceLabels(crew) {
+  const scheduled = new Map(crew.automations.map((automation) => [automation.source, automation.name]));
+  const describe = (source, title) => (scheduled.has(source) ? `the scheduled job "${scheduled.get(source)}"` : `the ${title} role, run by hand`);
+  const builtIn = ROLES.filter((role) => crew.roles[role.key].enabled && crew.roles[role.key].source)
+    .map((role) => ({ name: crew.roles[role.key].source, what: describe(crew.roles[role.key].source, role.title.toLowerCase()) }));
+  const custom = crew.custom.map((role) => ({ name: role.slug, what: describe(role.slug, role.title.toLowerCase()) }));
+  return [...builtIn, ...custom];
+}
+
 function buildLabels(crew) {
   const areas = [...new Set([...(crew.repos ?? []).map((repo) => repo.area), ...(crew.linear.extraAreas ?? []), "skills"])].filter(Boolean);
-  const sources = ["session", "follow-up", ...crew.automations.map((automation) => automation.source).filter(Boolean)];
+  const sources = ["session", "follow-up", ...crew.sourceLabels.map((label) => label.name)];
   return { areas, sources: [...new Set(sources)], types: ["Bug", "Feature", "Improvement", "refactor", "content", "chore", "research"] };
+}
+
+// The Orca CLI: ORCA_CLI_COMMAND in Orca sessions (an empty value counts as unset),
+// else tools.orcaCli, else `orca` on PATH.
+export function orcaCommand(config) {
+  return process.env.ORCA_CLI_COMMAND || config?.tools?.orcaCli || "orca";
 }
 
 export function plannedFiles(crew) {

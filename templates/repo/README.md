@@ -11,7 +11,7 @@ Skills and automation scripts for every agent that works on {{project.name}} (Cl
 {{#each custom}}
 - {{.title}}: `{{.skill}}`
 {{/each}}
-- `automations/`: `sync-skills.mjs`{{#if roles.implementation}}, `ready-check.mjs` (the issue worker's precheck){{/if}}.
+- `automations/`: `sync-skills.mjs` (every scheduled job runs it first){{#if roles.implementation}}, `ready-check.mjs` (the issue worker's precheck), `worker-launch.mjs` (checks a four-eyes worker's agent and model with Orca and prints its launch flags){{/if}}.
 
 Each rule is written once, in `{{project.slug}}/SKILL.md` section 3. Child skills point to it.
 
@@ -32,6 +32,6 @@ None.
 
 ## Changing a skill
 
-Like code: a branch in a worktree under `{{paths.worktrees}}`, a draft PR, {{owner.name}} merges. Never edit the live checkout. `automations/sync-skills.mjs` fast-forwards it to `origin/main`{{#if roles.implementation}} (the issue worker's precheck runs it every time){{/if}}; to pick up a merge sooner, `git -C {{paths.skills}} pull --ff-only`.
+Like code: a branch in a worktree under `{{paths.worktrees}}`, a draft PR, {{owner.name}} merges. Never edit the live checkout. `automations/sync-skills.mjs` fast-forwards it to `origin/main`: every scheduled job runs it first{{#if roles.implementation}}, and so does the issue worker's precheck{{/if}}. To pick up a merge sooner, `git -C "{{paths.skills}}" pull --ff-only`.
 
 To add a role or take newer templates, ask an agent to run `project-crew` for {{project.name}}.

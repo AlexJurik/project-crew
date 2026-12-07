@@ -30,7 +30,7 @@ function readCrew() {
     team: crew.linear.team,
     project: crew.linear.project,
     maxIssues: Number(process.env.MAX_ISSUES ?? crew.roles?.implementation?.maxIssues ?? 1),
-    orca: process.env.ORCA_CLI_COMMAND ?? crew.tools?.orcaCli ?? "orca",
+    orca: process.env.ORCA_CLI_COMMAND || crew.tools?.orcaCli || "orca",
   };
 }
 

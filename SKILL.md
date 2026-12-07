@@ -13,7 +13,7 @@ A **crew** is a set of skills and scheduled jobs that lets agents work on one pr
 <root>/AGENTS.md, CLAUDE.md     every session: load <slug>, log on Linear, the never-rules
 <root>/skills/                  the project's skills repo (git, always on main)
 ├─ crew.json                    the project's facts and roles: the one input
-├─ crew.lock.json               which templates (project-crew commit) it was rendered from
+├─ crew.lock.json               the templates (project-crew commit) and the crew.json it was last rendered from
 ├─ <slug>/SKILL.md              parent: routing table, logging on Linear, the rules, scheduled runs
 ├─ <slug>/reference.md          facts that change: repos, data access, IDs, quirks
 ├─ <slug>-linear                the board: states, labels, issue template, "Proposing work"
@@ -21,7 +21,8 @@ A **crew** is a set of skills and scheduled jobs that lets agents work on one pr
 ├─ <slug>-pr-hygiene            daily open-PR check
 ├─ <slug>-product-owner, -scaling, -marketing, -sales, -daily-digest    roles that propose
 ├─ <slug>-<custom>              roles the owner describes
-└─ automations/                 ready-check.mjs (issue-worker precheck), sync-skills.mjs
+└─ automations/                 sync-skills.mjs (every job runs it first); with the issue worker also
+                                ready-check.mjs (its precheck) and worker-launch.mjs (checks a worker's model)
 Orca automations                one per scheduled role; each prompt only points at its skill
 Linear                          the crew's own project in the one team all crews share; labels, board guide
 ```
@@ -56,6 +57,7 @@ Learn what you can before asking. Read:
 - Each repo: `README`, `AGENTS.md`, the package manifest and its scripts (test, typecheck, dev), deploy config (`wrangler.*`, `vercel.json`, `fly.toml`, Dockerfile, CI workflows), migrations, and what the site says the product is.
 - Other crews: workspace folders next to this one holding `skills/crew.json`. Their `linear.team` is the shared team.
 - Tools you can reach: Linear (`list_teams`, `list_projects` in the shared team), Orca (`orca repo list`, `orca automations list`, and `node scripts/models.mjs` for the agents and models it can run), `gh auth status`, and MCP servers for analytics, SEO, payments or error tracking.
+- The Orca CLI's full path for `tools.orcaCli`: `ORCA_CLI_COMMAND` in an Orca session, else `where orca` (Windows) or `command -v orca`. Scheduled jobs and prechecks may not have `orca` on their PATH.
 
 Draft `crew.json` in your scratch folder from [templates/crew.example.json](templates/crew.example.json); [references/config.md](references/config.md) explains every field.
 
@@ -96,7 +98,7 @@ Tell the owner: what was created (skills, labels, automations and whether they a
 
 1. Make a worktree of the project's skills repo on a new branch (its rule 3.3).
 2. Edit `crew.json` there: enable or disable a role, change a schedule, add a custom role, or change `agents`. Ask the user what a new role should look at ([references/interview.md](references/interview.md), round 3). A new model: ask as "Picking models" says, then `node scripts/models.mjs <crew.json>`.
-3. `node scripts/update.mjs <worktree>`: it lists what changes. Then `--write`. It merges the role into the parent's routing table, the labels, the reference and the README while keeping hand-written text, and writes new skill files.
+3. `node scripts/update.mjs <worktree>`: it lists what changes. Then `--write`. It merges the role into the parent's routing table, the labels, the reference and the README while keeping hand-written text, and writes new skill files. It merges against the `crew.json` recorded in `crew.lock.json`, so committing `crew.json` first is fine. A lock without a `crew` field (rendered before that field existed) falls back to `HEAD:crew.json`: then run `update.mjs` before committing the `crew.json` change, or pass `--base-config <the old crew.json>`.
 4. Write the new skills' FILL sections; resolve any conflict markers; `check.mjs`.
 5. Removed role: `update.mjs` lists its files; `git rm` them after the user confirms. Its Orca automation: tell the owner, or remove it with their yes (`orca automations remove <id>`).
 6. Draft PR in the skills repo. After it merges: `scripts/automations.mjs <live crew.json> --apply` for new jobs, and the Linear labels for new Sources. A changed `agents.automation` doesn't reach jobs that exist: with the owner's yes, `orca automations edit <id> --provider <agent> --extra-agent-args="--model <id> --effort <level>"` for each.
@@ -111,10 +113,10 @@ Tell the owner: what was created (skills, labels, automations and whether they a
 
 Report, don't fix (each fix is mode B or C, or a step for the owner):
 
-- The live skills checkout is on a clean `main` and up to date (`node <skills>/automations/sync-skills.mjs`).
-- `check.mjs` on the skills repo is clean; `update.mjs` without `--write` shows nothing but "unchanged" (otherwise the project is behind its templates or `crew.json`).
+- The live skills checkout is on a clean `main` and up to date (`node <skills>/automations/sync-skills.mjs`; it fast-forwards a clean `main` as it checks, which is the one change the audit makes, and what every job does anyway).
+- `check.mjs` on the skills repo is clean; `update.mjs` without `--write` shows nothing but "unchanged" (otherwise the project is behind its templates or `crew.json`). With a lock that has no `crew` field, this only compares against `HEAD:crew.json`: say so in the report.
 - Every skill folder is linked in both skill folders ([references/install.md](references/install.md)).
 - `node scripts/models.mjs <crew.json>` prints `ok` for every agent: each is installed and its model and effort are still listed. "No model chosen" or a missing model: offer mode B.
-- Every automation in `crew.json` exists in Orca with the same schedule and the agent and model of `agents.automation` (`orca automations show <id>`), and its last runs succeeded (`orca automations runs --id <id>`); no automation for a disabled role.
+- Every automation in `crew.json` exists in Orca with the same schedule and the agent and model of `agents.automation` (`node scripts/automations.mjs <crew.json>` without `--apply` changes nothing and prints, for each job that exists, whether Orca runs the chosen agent and model), and its last runs succeeded (`orca automations runs --id <id>`); no automation for a disabled role.
 - `linear.team` is the team the other crews use, and `linear.project` exists in it. A crew with a team of its own: tell the owner, and offer the move in [references/linear-setup.md](references/linear-setup.md), "A crew that already has its own team".
 - Linear has every state and label the crew uses; no open issue in the project has had `agent-working` for more than a day.

@@ -30,6 +30,7 @@ Use whichever your session has:
   - comment: `orca linear comment add {{linear.team}}-12 --body-file <file> --json`
   - move: `orca linear status set {{linear.team}}-12 --to "In Review" --json`
   - link a PR: `orca linear attach {{linear.team}}-12 --url <pr-url> --title "<repo>#123 <title>" --json`
+  - add or remove one label, such as `agent-working`: `orca linear label add {{linear.team}}-12 --label <name> --json`, `orca linear label remove {{linear.team}}-12 --label <name> --json`
   - `--label` on save-issue replaces all labels; pass the full set.
 
 Write long bodies to a temp file outside the repos and pass `--body-file`.
@@ -41,7 +42,7 @@ Write long bodies to a temp file outside the repos and pass `--body-file`.
 | Triage | Any agent | A suggestion {{owner.name}} hasn't looked at |
 | Backlog | {{owner.name}} | Accepted, not scheduled |
 | Needs decision | Any agent | Blocked on {{owner.name}}; the latest comment holds the question |
-| Ready for agent | **{{owner.name}} only** | The queue the issue worker takes from, one issue at a time. Also how {{owner.name}} approves a design: moving the issue back here |
+| Ready for agent | **{{owner.name}} only** | The queue the issue worker takes from{{#if roles.implementation}}, at most {{roles.implementation.maxIssues}} at a time{{/if}}. Also how {{owner.name}} approves a design: moving the issue back here |
 | In Progress | The agent doing it | Work has started |
 | In Review | The agent doing it | Draft PRs linked, or a result waiting for {{owner.name}} to read |
 | Done | GitHub on merge, or the agent when no PR was needed | Finished |
@@ -56,14 +57,12 @@ Every issue gets:
 - **Source**, one: where it came from.
   - `session`: an interactive session (someone talking to an agent).
   - `follow-up`: found while an agent worked another issue.
-{{#each automations}}
-{{#if .source}}
-  - `{{.source}}`: the scheduled job "{{.name}}".
-{{/if}}
+{{#each sourceLabels}}
+  - `{{.name}}`: {{.what}}.
 {{/each}}
 - `human-only` when only {{owner.name}} can do it: deploys, production migrations, billing, merges, sign-ins.
 {{#if roles.implementation}}
-- `agent-working`: set and removed only by the agent working the issue for the issue worker. The precheck starts a new run only when no open issue has it.
+- `agent-working`: set and removed only by the agent working the issue for the issue worker. The precheck starts a new run only while fewer than {{roles.implementation.maxIssues}} open issues of the project have it.
 - `four-eyes`: {{owner.name}} wants design, build and an independent review/test for this issue, whatever its size (`{{project.slug}}-issue` section 2).
 {{/if}}
 
@@ -95,22 +94,22 @@ What {{owner.name}} decided. Agents don't reopen these.
 What not to touch.
 ```
 
-Put file lists, plans, queries and logs at the end in a collapsible section:
+Put file lists, plans, queries and logs at the end in a collapsible section (Linear opens one with `>>>` and its title, and closes it with `>>>` on its own line):
 
 ```
-+++ Agent notes
+>>> Agent notes
 …
-+++
+>>>
 ```
 
 ## Comments
 
 Agents may post through {{owner.name}}'s Linear account, so the author shown can be {{owner.name}}. The prefix is how everyone tells comments apart: **a comment without a `[name]` prefix is {{owner.name}}'s**, and it overrides the description.
 
-Start every comment with your name in brackets: `[claude]` or `[codex]` in a session, your role in the issue worker (`[parent]`, `[design]`, `[build]`, `[review]`), or the job's Source label such as `[product-owner]`. Say what happened, then what's next. For a hand-off:
+Start every comment with your name in brackets: your agent's name in a session (such as `[claude]` or `[codex]`), your role in the issue worker (`[parent]`, `[design]`, `[build]`, `[review]`), or the job's Source label such as `[product-owner]`. Say what happened, then what's next. For a hand-off:
 
 ```
-[claude] Ready for review.
+[<agent>] Ready for review.
 - PRs: <links>
 - Tests: <commands and results>
 - Not checked: <for example, not checked in a browser>

@@ -22,7 +22,7 @@ The one input of a crew. It lives at the root of the project's skills repo and i
 | `linear.project` | yes | This crew's own Linear project in that team. Every list, search and new issue is scoped to it. |
 | `linear.workspace`, `linear.projectUrl` | no | For the reference file. |
 | `linear.extraAreas` | no | Area labels that aren't repos (`seo`, `ops`). `skills` is always added. |
-| `tools.orcaCli` | no | Full path of the Orca CLI. Default `orca`. |
+| `tools.orcaCli` | yes, in practice | Full path of the Orca CLI, filled during discovery (`ORCA_CLI_COMMAND` in an Orca session, else `where orca` / `command -v orca`). Default `orca`, which works only where `orca` is on the PATH; scheduled jobs and prechecks may not have it. `ORCA_CLI_COMMAND`, when set and not empty, wins. |
 | `agents.design`, `agents.build`, `agents.review` | no* | What each four-eyes worker runs on: `{ "agent": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" }`. Ids come from `node scripts/models.mjs` (Orca's `agent installed` and `agent models`); the owner picks them in the interview. `model` and `effort` may be left out (the agent's default runs), and `effort` needs `model`. |
 | `agents.automation` | no* | The same for the scheduled jobs (Orca `--provider`, and `--extra-agent-args` for the model). |
 | `roles.<key>` | no | `true`, or `{ "enabled": true, "schedule": "…", "source": "…" }`. `source` renames the role's Source label and comment prefix when the shared team already uses the default name in another label group. Keys and defaults: [roles.md](roles.md). `roles.implementation.maxIssues` (default 1) is how many issues the worker may hold at once. |

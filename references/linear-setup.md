@@ -35,11 +35,11 @@ The MCP can't create states or turn on Triage. List what's missing for the owner
 
 ## 4. Labels
 
-Labels are the team's too, shared by every project in it. From `crew.json` (the derived `labels`; `node -e "import('<this skill>/scripts/crew.mjs').then(m => console.log(JSON.stringify(m.loadCrew('<crew.json>').labels, null, 2)))"`):
+Labels are the team's too, shared by every project in it. From `crew.json` (`node <this skill>/scripts/render.mjs <crew.json> --labels` prints them):
 
 - **Area**: each repo's `area`, `linear.extraAreas`, and `skills`.
 - **Type**: `Bug`, `Feature`, `Improvement`, `refactor`, `content`, `chore`, `research`.
-- **Source**: `session`, `follow-up`, and one per scheduled role.
+- **Source**: `session`, `follow-up`, and one per enabled role that proposes work, scheduled or not.
 - **Control**: `human-only`, and with implementation `agent-working` and `four-eyes`.
 
 `list_issue_labels` for the team with `includeGroups: true`. The team may keep them in label groups named Area, Source and Type; then create each new label inside its group (`save_issue_label` with `parent` = the group's id and `teamId` = the team's id), and only for names that don't exist.
@@ -70,7 +70,7 @@ Tell the owner, don't do: Linear's GitHub integration (links PRs whose branch ho
 
 ## When the owner changes the team's key or a project's name
 
-Linear renames every issue (`ABC-12` becomes `XYZ-12`; old links still open), but a filter on the old key returns nothing rather than an error. So every crew in the team must follow at once: in each crew's skills repo, a branch that sets `linear.team` (or `linear.project`) in `crew.json` and runs mode C, then the Orca automation prompts that name the team inline. Until that merges, the issue worker's precheck exits with "No issues in team …" (exit 2, shown in Orca's run history) instead of quietly finding nothing.
+Linear renames every issue (`ABC-12` becomes `XYZ-12`; old links still open), but a filter on the old key returns nothing rather than an error. So every crew in the team must follow at once: in each crew's skills repo, a branch that sets `linear.team` (or `linear.project`) in `crew.json` and runs mode C, then any Orca automation prompt that names the team or project inline (the prompts `automations.mjs` creates don't, but older or hand-made ones may: `orca automations list --json` and search the prompts). Until that merges, the issue worker's precheck exits with "No issues in team …" (exit 2, shown in Orca's run history) instead of quietly finding nothing.
 
 ## A crew that already has its own team
 

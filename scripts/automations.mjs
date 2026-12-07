@@ -2,29 +2,29 @@
 //
 // Usage: node automations.mjs <crew.json> [--apply] [--enabled]
 //
-// Without --apply it prints what it would create and changes nothing. With --apply it
-// creates every automation that doesn't exist yet (matched by name), switched off
-// unless --enabled is given. It never edits or removes an existing automation: list
-// the differences and let the owner decide.
+// Without --apply it changes nothing: it prints what it would create and, for each
+// automation that exists (matched by name), whether Orca runs it on the agent and
+// model crew.json chose. With --apply it creates every automation that doesn't exist
+// yet, switched off unless --enabled is given. It never edits or removes an existing
+// automation: list the differences and let the owner decide.
 //
 // Each automation runs in project.root (an existing workspace, not a new worktree per
 // run) and its prompt only points at the skills, so changing a skill changes the job.
 
 import { execFileSync } from "node:child_process";
-import { loadCrew } from "./crew.mjs";
+import { loadCrew, orcaCommand } from "./crew.mjs";
 
-function orcaPath(crew) {
-  return process.env.ORCA_CLI_COMMAND ?? crew.tools?.orcaCli ?? "orca";
-}
-
+// The prompt first brings the live skills checkout up to date, so merged skill PRs
+// reach every job, not only those behind the issue worker's precheck.
 function promptFor(crew, automation) {
   const skills = crew.paths.skills;
   const slug = crew.project.slug;
   return [
     `You run the scheduled job "${automation.name}".`,
     "",
-    `Read ${skills}/${slug}/SKILL.md, ${skills}/${slug}-linear/SKILL.md and ${skills}/${automation.skill}/SKILL.md, and follow them.`,
-    `If the last one doesn't exist, run \`git -C ${skills} pull --ff-only\` once; if it is still missing, end with "${automation.skill} is not merged yet." and stop.`,
+    `First run \`node "${skills}/automations/sync-skills.mjs"\` (it fast-forwards the skills to origin/main).`,
+    `Then read ${skills}/${slug}/SKILL.md, ${skills}/${slug}-linear/SKILL.md and ${skills}/${automation.skill}/SKILL.md, and follow them.`,
+    `If the last one doesn't exist, end with "${automation.skill} is not merged yet." and stop.`,
     "",
     `Nobody is watching this run: follow "Scheduled runs" in the ${slug} skill.`,
   ].join("\n");
@@ -56,9 +56,27 @@ function createArgs(crew, automation, enabled) {
   return args;
 }
 
-function existingNames(orca) {
+function existingByName(orca) {
   const output = execFileSync(orca, ["automations", "list", "--json"], { encoding: "utf8" });
-  return new Set(JSON.parse(output).result.automations.map((automation) => automation.name));
+  return new Map(JSON.parse(output).result.automations.map((automation) => [automation.name, automation]));
+}
+
+// The dry run works without Orca too (planning on another machine): then nothing exists.
+function existingOrNone(orca) {
+  try {
+    return existingByName(orca);
+  } catch {
+    console.log("(Orca not reachable: listing every job as new)");
+    return new Map();
+  }
+}
+
+// An existing job is never changed here; say whether it runs on what crew.json chose.
+function existingNote(crew, found) {
+  const wanted = { agent: crew.agents.automation.agent, args: modelArgs(crew.agents.automation) };
+  const has = { agent: found.agentId ?? "", args: found.extraAgentArgs ?? "" };
+  if (has.agent === wanted.agent && has.args === wanted.args) return "  (agent and model as chosen)";
+  return `  (Orca runs ${has.agent || "?"} ${has.args || "with no model args"}; crew.json wants ${wanted.agent} ${wanted.args || "with no model args"})`;
 }
 
 function main() {
@@ -68,19 +86,19 @@ function main() {
   const apply = argv.includes("--apply");
   const enabled = argv.includes("--enabled");
   const crew = loadCrew(config);
-  const orca = orcaPath(crew);
-  const existing = apply ? existingNames(orca) : new Set();
+  const orca = orcaCommand(crew);
+  const existing = apply ? existingByName(orca) : existingOrNone(orca);
 
   for (const automation of crew.automations) {
-    const line = `${automation.name}  [${automation.schedule} ${automation.timezone}]  skill ${automation.skill}${automation.precheck ? "  precheck" : ""}  on ${crew.agents.automation.label}`;
-    if (!apply) {
-      console.log(`would create  ${line}`);
+    const line = `${automation.name}  [${automation.schedule} ${automation.timezone}]  skill ${automation.skill}${automation.precheck ? "  precheck" : ""}`;
+    if (existing.has(automation.name)) {
+      console.log(`exists        ${line}${existingNote(crew, existing.get(automation.name))}`);
+    } else if (!apply) {
+      console.log(`would create  ${line}  on ${crew.agents.automation.label}`);
       console.log(promptFor(crew, automation).replace(/^/gm, "    | "));
-    } else if (existing.has(automation.name)) {
-      console.log(`exists        ${line}`);
     } else {
       execFileSync(orca, createArgs(crew, automation, enabled), { encoding: "utf8" });
-      console.log(`created       ${line}${enabled ? "" : "  (off)"}`);
+      console.log(`created       ${line}  on ${crew.agents.automation.label}${enabled ? "" : "  (off)"}`);
     }
   }
   if (!apply) console.log("\nNothing changed. Run again with --apply to create them (switched off unless --enabled).");

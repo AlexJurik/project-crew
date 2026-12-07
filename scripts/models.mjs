@@ -7,7 +7,7 @@
 //                                        as chosen (setup, mode B, the audit)
 // Variable: ORCA_CLI_COMMAND overrides tools.orcaCli (default `orca`).
 
-import { readFileSync } from "node:fs";
+import { orcaCommand, readCrewConfig } from "./crew.mjs";
 import {
   agentModels,
   chosenAgents,
@@ -16,18 +16,38 @@ import {
   resolveLaunch,
 } from "../templates/repo/automations/worker-launch.mjs";
 
-function orcaFor(config) {
-  return process.env.ORCA_CLI_COMMAND ?? config?.tools?.orcaCli ?? "orca";
+// An agent's models, or the reason Orca can't list them (some agents launch only on
+// their own configured model).
+function modelsOrReason(orca, agent) {
+  try {
+    return { models: agentModels(orca, agent) };
+  } catch (error) {
+    return { models: [], reason: error.message.split("\n")[0] };
+  }
 }
 
 function listCatalog(orca) {
   for (const agent of installedAgents(orca)) {
     console.log(`${agent.id}${agent.default ? " (Orca's default agent)" : ""}`);
-    for (const model of agentModels(orca, agent.id)) {
+    const { models, reason } = modelsOrReason(orca, agent.id);
+    if (reason) console.log(`  no model choice: ${reason}`);
+    for (const model of models) {
       const efforts = (model.efforts ?? []).map((effort) => effort.value).join(", ");
       console.log(`  ${model.id.padEnd(28)} ${model.label ?? ""}${model.isDefault ? " (default)" : ""}${efforts ? `  efforts: ${efforts}` : ""}`);
     }
   }
+}
+
+// One line per role: whether it can run as chosen.
+function checkChoice(orca, choice, installed, catalogs) {
+  if (!installed.includes(choice.agent)) return { problem: true, note: `agent not installed (installed: ${installed.join(", ")})` };
+  if (!choice.model) return { problem: false, note: "no model chosen: the agent's default runs, ask the owner" };
+  if (!catalogs.has(choice.agent)) catalogs.set(choice.agent, modelsOrReason(orca, choice.agent));
+  const { models, reason } = catalogs.get(choice.agent);
+  if (reason) return { problem: true, note: `a model is chosen but Orca can't list this agent's models (${reason})` };
+  const launch = resolveLaunch(choice, models);
+  if (launch.fallback) return { problem: true, note: `${launch.fallback}. Models: ${describeModels(models)}` };
+  return { problem: false, note: "ok" };
 }
 
 function checkCrew(orca, config) {
@@ -35,27 +55,18 @@ function checkCrew(orca, config) {
   const catalogs = new Map();
   let problems = 0;
   for (const [role, choice] of Object.entries(chosenAgents(config))) {
-    const chosen = [choice.agent, choice.model, choice.effort].filter(Boolean).join(" ");
-    if (!installed.includes(choice.agent)) {
-      problems++;
-      console.log(`${role.padEnd(11)} ${chosen}: agent not installed (installed: ${installed.join(", ")})`);
-      continue;
-    }
-    if (!catalogs.has(choice.agent)) catalogs.set(choice.agent, agentModels(orca, choice.agent));
-    const models = catalogs.get(choice.agent);
-    const launch = resolveLaunch(choice, models);
-    if (launch.fallback) problems++;
-    const note = launch.fallback ?? (choice.model ? "ok" : "no model chosen: the agent's default runs, ask the owner");
-    console.log(`${role.padEnd(11)} ${chosen}: ${note}${launch.fallback ? `. Models: ${describeModels(models)}` : ""}`);
+    const { problem, note } = checkChoice(orca, choice, installed, catalogs);
+    if (problem) problems++;
+    console.log(`${role.padEnd(11)} ${[choice.agent, choice.model, choice.effort].filter(Boolean).join(" ")}: ${note}`);
   }
   return problems;
 }
 
 function main() {
   const file = process.argv[2];
-  if (!file) return listCatalog(orcaFor());
-  const config = JSON.parse(readFileSync(file, "utf8"));
-  if (checkCrew(orcaFor(config), config)) process.exitCode = 1;
+  if (!file) return listCatalog(orcaCommand());
+  const config = readCrewConfig(file);
+  if (checkCrew(orcaCommand(config), config)) process.exitCode = 1;
 }
 
 try {
