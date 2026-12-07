@@ -50,6 +50,14 @@ function renderFails(crew, root) {
   }
 }
 
+function renderedWithSource(crew, root) {
+  const file = path.join(root, "source.json");
+  const out = path.join(root, "source-out");
+  writeFileSync(file, JSON.stringify({ ...crew, roles: { ...crew.roles, marketing: { enabled: true, source: "marketing-review" } } }));
+  run("render.mjs", [file, "--out", out]);
+  return readFileSync(path.join(out, `${crew.project.slug}-marketing`, "SKILL.md"), "utf8");
+}
+
 function checkFindings(dir) {
   try {
     run("check.mjs", [dir]);
@@ -70,6 +78,7 @@ function main() {
     const issueSkill = readFileSync(path.join(skills, `${crew.project.slug}-issue`, "SKILL.md"), "utf8");
     assert(issueSkill.includes(`project \`${crew.project.name}\``), "the issue worker takes issues from its own project");
     assert(renderFails({ ...crew, linear: { ...crew.linear, extraAreas: ["marketing"] } }, root), "an Area named like a Source is refused");
+    assert(renderedWithSource(crew, root).includes("Sign every comment `[marketing-review]`"), "a role's Source label can be renamed");
 
     const parent = path.join(skills, crew.project.slug, "SKILL.md");
     const filled = readFileSync(parent, "utf8").replace(/^<!-- FILL: 2–6 bullets.*$/m, HAND_WRITTEN);

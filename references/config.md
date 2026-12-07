@@ -21,11 +21,11 @@ The one input of a crew. It lives at the root of the project's skills repo and i
 | `linear.team` | yes | Key of the one team every crew shares (`SAM`). Never a team made for this crew. |
 | `linear.project` | yes | This crew's own Linear project in that team. Every list, search and new issue is scoped to it. |
 | `linear.workspace`, `linear.projectUrl` | no | For the reference file. |
-| `linear.extraAreas` | no | Area labels that aren't repos (`marketing`, `seo`). `skills` is always added. |
+| `linear.extraAreas` | no | Area labels that aren't repos (`seo`, `ops`). `skills` is always added. |
 | `tools.orcaCli` | no | Full path of the Orca CLI. Default `orca`. |
 | `tools.builder`, `tools.reviewer` | no | Orca agent ids for four eyes. Defaults `claude`, `codex`. |
 | `tools.automationAgent` | no | Agent that runs scheduled jobs. Default `claude`. |
-| `roles.<key>` | no | `true`, or `{ "enabled": true, "schedule": "…" }`. Keys and defaults: [roles.md](roles.md). `roles.implementation.maxIssues` (default 1) is how many issues the worker may hold at once. |
+| `roles.<key>` | no | `true`, or `{ "enabled": true, "schedule": "…", "source": "…" }`. `source` renames the role's Source label and comment prefix when the shared team already uses the default name in another label group. Keys and defaults: [roles.md](roles.md). `roles.implementation.maxIssues` (default 1) is how many issues the worker may hold at once. |
 | `custom[]` | no | `slug`, `title`, `purpose` (one sentence, ends with a full stop), `schedule` (or leave out), `proposesOnly`. |
 
 \* Missing text fields render as FILL markers, so `check.mjs` catches them.

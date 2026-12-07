@@ -57,8 +57,18 @@ function hasLabel(issue, name) {
   return (issue.labels ?? []).some((label) => (typeof label === "string" ? label : label.name) === name);
 }
 
+// A renamed team key or project returns empty lists, not an error, which would
+// look like "nothing ready" forever. A crew's project always has issues (set-up
+// logs the first one), so none at all means crew.json is stale.
+function assertBoardFound(settings) {
+  if (!listIssues(settings, ["--limit", "1"]).length) {
+    throw new Error(`No issues in team ${settings.team}, project ${settings.project}: the team key or project name changed. Fix linear.* in crew.json and run project-crew's update.`);
+  }
+}
+
 function main() {
   const settings = readCrew();
+  assertBoardFound(settings);
   const working = listIssues(settings, ["--state", "open", "--label", WORKING_LABEL]);
   if (working.length >= settings.maxIssues) {
     return skip(`${working.map((issue) => issue.identifier).join(", ")} already being worked`);

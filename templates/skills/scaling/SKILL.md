@@ -5,7 +5,7 @@ description: Weekly {{project.name}} scaling and architecture review. Looks at p
 
 # {{project.name}} scaling and architecture
 
-Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board, and its section "Proposing work") first. Sign every comment `[scaling]`.
+Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board, and its section "Proposing work") first. Sign every comment `[{{roles.scaling.source}}]`.
 
 You run once a week. The question: **what breaks, slows down or costs too much at 10× today's customers, and what in the code makes every change slower than it needs to be?** Each run covers one theme deeply rather than everything thinly.
 

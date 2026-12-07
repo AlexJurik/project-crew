@@ -135,7 +135,10 @@ function normalizeRoles(roles) {
     const given = roles[role.key];
     const enabled = given === true || Boolean(given?.enabled);
     const schedule = given?.schedule ?? role.automation?.schedule;
-    return [role.key, { ...(typeof given === "object" ? given : {}), enabled, schedule }];
+    // The Source label (and comment prefix) can be renamed when the shared team
+    // already uses the default name for something else, such as an Area.
+    const source = given?.source ?? role.automation?.source ?? null;
+    return [role.key, { ...(typeof given === "object" ? given : {}), enabled, schedule, source }];
   }));
 }
 
@@ -150,7 +153,7 @@ function buildAutomations(crew) {
     .map((role) => ({
       name: `${name} ${role.automation.name}`,
       skill: `${crew.project.slug}-${role.automation.skill}`,
-      source: role.automation.source,
+      source: crew.roles[role.key].source,
       schedule: crew.roles[role.key].schedule,
       precheck: role.automation.precheck ? `node ${forward(crew.skillsRepo.path)}/automations/ready-check.mjs` : null,
       timezone,

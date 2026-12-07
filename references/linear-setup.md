@@ -8,7 +8,7 @@ The board is where the crew meets: every agent logs there, and the owner steers 
 
 - `list_teams`. Other crews tell you which team is shared: their `crew.json` has it as `linear.team` (look in the workspace folders next to this project, or in their `<slug>/reference.md`). Use that one.
 - No other crew yet: use the workspace's only team. Several teams and no crew: ask the owner which one all products should share, and say that it will hold every product from now on.
-- Write its key in `linear.team`. Issue IDs carry it (`PUL-12`) whatever the project, so the slug and the key don't have to match.
+- Write its key in `linear.team`. Issue IDs carry it (`ABC-12`) whatever the project, so the slug and the key don't have to match.
 
 ## 2. The crew's project
 
@@ -42,7 +42,12 @@ Labels are the team's too, shared by every project in it. From `crew.json` (the 
 - **Source**: `session`, `follow-up`, and one per scheduled role.
 - **Control**: `human-only`, and with implementation `agent-working` and `four-eyes`.
 
-`list_issue_labels` for the team, then `save_issue_label` only for names that don't exist. An existing label with the same name is the same label: reuse it (another product's `web` Area works for this one too, because every query filters by project). An Area and a Source with the same name can't both exist; `crew.mjs` refuses such a `crew.json`. Never rename, recolor or retire a label another project uses.
+`list_issue_labels` for the team with `includeGroups: true`. The team may keep them in label groups named Area, Source and Type; then create each new label inside its group (`save_issue_label` with `parent` = the group's id and `teamId` = the team's id), and only for names that don't exist.
+
+- An existing label with the same name **in the right group** is the same label: reuse it (another product's `web` Area works for this one too, because every query filters by project). Update its description so it names every product that uses it.
+- A name taken **in another group** (the team has an Area `marketing` and this crew's marketing role wants Source `marketing`) can't be used. Give the role another Source in `crew.json`, such as `"marketing": { "enabled": true, "source": "marketing-review" }`; the skills and automations follow it.
+- Within one crew, `crew.mjs` refuses an Area and a Source with the same name.
+- Never rename, recolor or retire a label another project uses.
 
 ## 5. The board guide
 
@@ -62,6 +67,10 @@ The project's first issue: `Set up the agent crew`, Source `session`, Area `skil
 ## 7. Connections the owner makes
 
 Tell the owner, don't do: Linear's GitHub integration (links PRs whose branch holds the issue ID; add the new repos to it), and Orca's Linear connection (`orca linear connect`, an API key on stdin) so the precheck and `orca linear` work. Both are once per workspace, so a second crew usually has them already.
+
+## When the owner changes the team's key or a project's name
+
+Linear renames every issue (`ABC-12` becomes `XYZ-12`; old links still open), but a filter on the old key returns nothing rather than an error. So every crew in the team must follow at once: in each crew's skills repo, a branch that sets `linear.team` (or `linear.project`) in `crew.json` and runs mode C, then the Orca automation prompts that name the team inline. Until that merges, the issue worker's precheck exits with "No issues in team …" (exit 2, shown in Orca's run history) instead of quietly finding nothing.
 
 ## A crew that already has its own team
 
