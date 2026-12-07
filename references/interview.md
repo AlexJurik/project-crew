@@ -24,6 +24,12 @@ Two multi-select questions in one call:
 1. **"Which agents should build and look after the code?"**: Issue worker (builds approved issues into draft PRs), PR hygiene (daily check of open PRs), Scaling & architecture (weekly review of performance, cost and code). Recommend the first two.
 2. **"Which agents should look after the product and the business?"**: Product owner (weekly product review), Marketing (search, content, social), Sales (funnel, leads, outreach), Daily digest (yesterday's numbers). Recommend from [roles.md](roles.md), "Choosing".
 
+Then, when any chosen role is scheduled, one call about where the jobs run (see [automations.md](automations.md), "Pick the harness"):
+
+3. **"Where should the scheduled jobs run?"**: offer what `automations.mjs --detect` found and what other crews use, recommended first. Options: Orca, Windows Task Scheduler (Windows) or cron (macOS, Linux), Another scheduler (they name it: Claude Code cloud tasks, GitHub Actions, the Codex app…), No schedule (run roles by hand). Fills `scheduler.harness`, `scheduler.label`.
+4. **"Which agent runs them?"**: the agent CLIs detected (`claude`, `codex`), and its model as "Picking models" below says (without Orca, the model ids the agent's own CLI accepts). Fills `agents.automation`.
+5. Not Orca: **"How do unattended runs get their permissions?"**: an allow list in the project's agent settings (recommended), or a permission flag in the command. Fills `scheduler.command`. For the issue worker, also say that the precheck needs a Linear API key on this machine, set by the owner.
+
 Anything typed under "Other" becomes a custom role: ask for its purpose in one sentence, whether it only proposes or also does the work, and how often it runs.
 
 ## Round 3: each role's details

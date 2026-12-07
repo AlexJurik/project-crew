@@ -1,14 +1,15 @@
 // Checks the templates and scripts end to end on a throwaway project:
 // 1. renders the example crew and expects only FILL markers to be left,
 // 2. fills one section by hand, commits, enables another role,
-// 3. runs update.mjs and expects the role merged in and the hand-written text kept.
+// 3. runs update.mjs and expects the role merged in and the hand-written text kept,
+// 4. converts schedules, and plans the jobs for every scheduler without creating any.
 // Run it after changing a template or a script: node scripts/selftest.mjs
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { chosenAgents, resolveLaunch } from "../templates/repo/automations/worker-launch.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -90,7 +91,37 @@ function checkFindings(dir) {
   }
 }
 
-function main() {
+function renderedWithScheduler(crew, root, scheduler, roles = crew.roles) {
+  const file = path.join(root, `scheduler-${scheduler.harness}.json`);
+  const out = path.join(root, `scheduler-${scheduler.harness}-out`);
+  writeFileSync(file, JSON.stringify({ ...crew, scheduler, roles }));
+  run("render.mjs", [file, "--out", out]);
+  return { file, reference: readFileSync(path.join(out, crew.project.slug, "reference.md"), "utf8") };
+}
+
+async function checkSchedules() {
+  const { toCron, toDailyStarts } = await import(pathToFileURL(path.join(HERE, "schedule.mjs")).href);
+  assert(toCron("FREQ=WEEKLY;BYDAY=MO,TH;BYHOUR=10;BYMINUTE=0") === "0 10 * * 1,4", "an RRULE converts to cron");
+  const starts = toDailyStarts("*/30 8-19 * * *").starts;
+  assert(starts.length === 1 && starts[0].repeatMinutes === 30 && starts[0].durationMinutes === 691, "every 30 minutes over a day becomes one repeating start");
+  let refused = false;
+  try { toCron("FREQ=MONTHLY;BYHOUR=1"); } catch { refused = true; }
+  assert(refused, "a schedule it can't convert is refused");
+}
+
+function checkSchedulers(crew, root) {
+  const windows = renderedWithScheduler(crew, root, { harness: "windows-task" }, { ...crew.roles, implementation: { enabled: false } });
+  assert(windows.reference.includes("Run by Windows Task Scheduler on ") && !windows.reference.includes("## Orca"), "a crew without Orca renders no Orca section");
+  for (const harness of ["orca", "cron", "windows-task", "other", "none"]) {
+    const plan = run("automations.mjs", [windows.file, "--harness", harness]);
+    assert(plan.includes(`would create  ${crew.project.name} PR hygiene`), `jobs are planned for ${harness}`);
+  }
+  const other = renderedWithScheduler(crew, root, { harness: "other", label: "GitHub Actions" });
+  assert(other.reference.includes("Run by GitHub Actions"), "another scheduler is named in the reference");
+  assert(renderFails({ ...crew, scheduler: { harness: "other" } }, root), "another scheduler without a label is refused");
+}
+
+async function main() {
   const root = mkdtempSync(path.join(os.tmpdir(), "crew-selftest-"));
   try {
     const { crew, file } = writeConfig(root);
@@ -129,6 +160,11 @@ function main() {
     assert(JSON.parse(readFileSync(path.join(skills, "crew.lock.json"), "utf8")).crew.roles.sales.enabled, "the lock records the crew.json it rendered");
     assert(merged.includes(HAND_WRITTEN), "update keeps hand-written text");
     assert(report.includes(`new                        ${path.join(skills, `${crew.project.slug}-sales`, "SKILL.md")}`), "update writes the new role's skill");
+
+    const dryRun = execFileSync(process.execPath, [path.join(skills, "automations", "run-job.mjs"), `${crew.project.slug}-sales`, "--name", "test", "--dry-run"], { encoding: "utf8" });
+    assert(dryRun.includes("claude -p") && dryRun.includes(`${crew.project.slug}-sales/SKILL.md`), "run-job builds the agent command and prompt");
+    await checkSchedules();
+    checkSchedulers(crew, root);
     console.log("\nAll good.");
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -136,7 +172,7 @@ function main() {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

@@ -1,6 +1,6 @@
 # {{project.name}} skills
 
-Skills and automation scripts for every agent that works on {{project.name}} (Claude Code, Codex, Orca automations). The live copy is `{{paths.skills}}`, always on `main`. It was set up by the `project-crew` skill; `crew.json` holds the project's facts and roles, `crew.lock.json` the templates it was rendered from.
+Skills and automation scripts for every agent that works on {{project.name}} (Claude Code, Codex, and the scheduled jobs). The live copy is `{{paths.skills}}`, always on `main`. It was set up by the `project-crew` skill; `crew.json` holds the project's facts and roles, `crew.lock.json` the templates it was rendered from.
 
 - `{{project.slug}}`: the parent. Routing, the rules (section 3), logging on Linear, scheduled runs.
   - `reference.md`: facts that change (repos, data, IDs, known quirks).
@@ -11,7 +11,7 @@ Skills and automation scripts for every agent that works on {{project.name}} (Cl
 {{#each custom}}
 - {{.title}}: `{{.skill}}`
 {{/each}}
-- `automations/`: `sync-skills.mjs` (every scheduled job runs it first){{#if roles.implementation}}, `ready-check.mjs` (the issue worker's precheck), `worker-launch.mjs` (checks a four-eyes worker's agent and model with Orca and prints its launch flags){{/if}}.
+- `automations/`: `run-job.mjs` (runs one scheduled job headless: what every scheduler but Orca calls), `sync-skills.mjs` (every scheduled job runs it first){{#if roles.implementation}}, `ready-check.mjs` (the issue worker's precheck), `worker-launch.mjs` (checks a four-eyes worker's agent and model with Orca and prints its launch flags){{/if}}.
 
 Each rule is written once, in `{{project.slug}}/SKILL.md` section 3. Child skills point to it.
 
@@ -23,6 +23,8 @@ Each rule is written once, in `{{project.slug}}/SKILL.md` section 3. Child skill
 ## Scheduled jobs
 
 {{#if automations}}
+Run by {{scheduler.label}}. Run one now: {{scheduler.runNow}}.
+
 {{#each automations}}
 - **{{.name}}** (`{{.schedule}}`, {{.timezone}}): skill `{{.skill}}`.
 {{/each}}

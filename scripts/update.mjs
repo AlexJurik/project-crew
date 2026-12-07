@@ -26,7 +26,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import os from "node:os";
 import path from "node:path";
 import { crewFromConfig, loadCrew, plannedFiles, readCrewConfig } from "./crew.mjs";
-import { CREW_ROOT, readLock, writeLock } from "./lock.mjs";
+import { CREW_ROOT, crewCommit, readLock, writeLock } from "./lock.mjs";
 import { render } from "./template.mjs";
 
 function git(args, options = {}) {
@@ -47,9 +47,12 @@ function parseArgs(argv) {
 
 // The template text at the commit the project was rendered from; current text when
 // that commit is unknown or the template didn't exist then.
+// A project rendered from uncommitted templates at the current HEAD (a template
+// being changed here) gets the working copy too.
 function oldTemplate(lockCommit, template) {
-  const commit = lockCommit?.split("+")[0];
-  if (commit && commit !== "unknown") {
+  const [commit, dirty] = lockCommit?.split("+") ?? [];
+  const renderedFromWorkingCopy = dirty && commit === crewCommit().split("+")[0];
+  if (commit && commit !== "unknown" && !renderedFromWorkingCopy) {
     try {
       return git(["-C", CREW_ROOT, "show", `${commit}:templates/${template}`], { stdio: ["ignore", "pipe", "ignore"] });
     } catch {

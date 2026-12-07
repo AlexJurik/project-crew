@@ -34,6 +34,9 @@
     "review": { "agent": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" },
     "automation": { "agent": "claude", "model": "claude-opus-5-5", "effort": "high" }
   },
+  "scheduler": {
+    "harness": "orca"
+  },
   "roles": {
     "implementation": { "enabled": true, "schedule": "*/30 8-19 * * *", "maxIssues": 1 },
     "prHygiene": { "enabled": true },

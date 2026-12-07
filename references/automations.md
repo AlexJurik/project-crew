@@ -1,36 +1,92 @@
 # Automations
 
-Scheduled roles run as Orca automations. Each runs in the workspace root, and its prompt only points at the parent, the Linear skill and the role's skill: changing a skill changes the job, with nothing to edit in Orca.
+Scheduled roles run as jobs in the scheduler the owner picks: `scheduler.harness` in `crew.json`. Every job runs in the workspace root, and its prompt only points at the parent, the Linear skill and the role's skill: changing a skill changes the job, with nothing to edit in the scheduler.
+
+| `scheduler.harness` | Where the jobs run | `automations.mjs --apply` | Issue-worker precheck |
+|---|---|---|---|
+| `orca` | Orca automations (Orca must be running) | creates them | Orca's own `--precheck`, asks Linear through Orca |
+| `cron` | the user's crontab (macOS, Linux) | creates them | `run-job.mjs --precheck`, asks Linear's API |
+| `windows-task` | Windows Task Scheduler, folder `project-crew` | creates them | `run-job.mjs --precheck`, asks Linear's API |
+| `other` | anything else the user names in `scheduler.label`: Claude Code cloud scheduled tasks, GitHub Actions, launchd, the Codex app, a CI runner | prints what each job needs; you set them up with that scheduler's own tools | `run-job.mjs --precheck` where the scheduler runs a command; none where it starts an agent itself |
+| `none` | nowhere: the owner runs roles by hand | nothing | — |
+
+Crews made before the field existed have no `scheduler` and count as `orca`.
+
+## Pick the harness
+
+1. **Detect.** `node <this skill>/scripts/automations.mjs --detect` lists the schedulers this machine has (Orca, cron, Task Scheduler), the agent CLIs (`claude`, `codex`) and the machine's time zone. Also look at other crews' `crew.json` (`scheduler.harness`): one scheduler for all the owner's crews is easier to watch.
+2. **Ask** (interview round 2). Recommend, in order: what the owner's other crews use; Orca when it is installed (it shows runs, skips the agent when the precheck says so, and has the four-eyes workers); else the OS scheduler (`windows-task` on Windows, `cron` elsewhere). Offer `other` for a scheduler they name and `none`.
+3. **Ask how unattended runs get permissions** when the harness is not Orca. Nobody answers a permission prompt in a scheduled run, so the agent needs them up front. Offer, safest first:
+   - an allow list in the root's `.claude/settings.json` (Claude Code) or a Codex profile, with `scheduler.command` left at its default;
+   - a permission flag in `scheduler.command`, which replaces the default command line, so repeat the model there: `["claude", "-p", "--model", "<id>", "--permission-mode", "acceptEdits"]` or `["codex", "exec", "-m", "<id>", "--full-auto", "-"]`. Never pick a skip-all-permissions flag yourself: name it as an option and let the owner choose it.
+4. Write `scheduler` and `agents.automation` (agent, and the model and effort the owner picks, as in SKILL.md "Picking models") into `crew.json`.
 
 ## Before
 
-- Orca installed and running; the CLI path in `tools.orcaCli` (`ORCA_CLI_COMMAND` inside Orca sessions).
-- The root registered in Orca: `orca repo list`; if missing, `orca repo add --path <root> --kind folder` (or `--kind git` when the root is a repo). Ask first: it shows in the user's Orca sidebar.
-- For the issue worker: Orca connected to Linear (`orca linear team list` works), because the precheck asks Linear through Orca.
+- **orca**: Orca installed and running. Put the CLI's full path in `tools.orcaCli` (it is `ORCA_CLI_COMMAND` inside Orca sessions). Register the root in Orca: check `orca repo list`, and if it is missing, run `orca repo add --path <root> --kind folder` (or `--kind git` when the root is a repo). Ask first, because it shows in the user's Orca sidebar. For the issue worker, Orca must be connected to Linear (`orca linear team list` works).
+- **cron, windows-task, and `other` that runs commands**: Node 18+ and the agent CLI on the machine. The agent must be signed in. For the issue worker, a Linear personal API key, for the precheck. The owner puts it in the `LINEAR_API_KEY` user environment variable or in `~/.project-crew/linear-api-key`. Never put it in the skills repo, `crew.json` or the crontab. The machine must be on and the user logged in at the job's time, because Task Scheduler jobs run only while the user is logged on.
+- **`other` that starts an agent itself** (a cloud scheduler): every repo the job needs must be reachable there (on GitHub), and so must Linear (a connector) and any data source the role reads. The prompt names the skills by their local path. Point it at where the scheduler checks out the skills repo, and tell the owner which roles lose what (a cloud job can't read a local database).
 
 ## Create
 
 ```
 node <this skill>/scripts/automations.mjs <skills repo>/crew.json            # shows the plan
-node <this skill>/scripts/automations.mjs <skills repo>/crew.json --apply    # creates them, switched off
+node <this skill>/scripts/automations.mjs <skills repo>/crew.json --apply    # orca, cron, windows-task: creates them, switched off
+node <this skill>/scripts/automations.mjs <skills repo>/crew.json --json     # every job's name, schedule, prompt and command
 ```
 
-It skips names that exist and never edits or removes one. To change one that exists (a schedule moved in `crew.json`), show the user the difference and, with their yes, `orca automations edit <id> --trigger "<schedule>"`.
+`--harness <id>` previews another scheduler without changing `crew.json`. The script skips names that already exist. It never edits or removes a job. Without `--apply` it changes nothing and lists the jobs that already exist; in Orca it also says whether each runs on the agent and model of `agents.automation`, which is what an audit needs. When the scheduler can't be reached, it still plans.
 
-What it creates per job: `--trigger` from the role's schedule, `--timezone` from `project.timezone`, `--provider` `agents.automation.agent` and, when a model was chosen, `--extra-agent-args="--model <id> --effort <level>"`, `--repo path:<root> --workspace-mode existing`, and for the issue worker `--precheck 'node "<skills>/automations/ready-check.mjs"'` (exit 0 runs the job, anything else skips it without starting an agent). Every prompt first runs `node "<skills>/automations/sync-skills.mjs"`, so merged skill PRs reach each job even without the issue worker.
+Every prompt first runs `node "<skills>/automations/sync-skills.mjs"`, so merged skill PRs reach each job even without the issue worker.
 
-Without `--apply` the script changes nothing. For a job that already exists it says whether Orca runs it on the agent and model of `agents.automation`, which is what an audit needs.
+What each job is:
+
+- **orca**: `orca automations create` with `--trigger` (the role's schedule), `--timezone` (`project.timezone`), `--provider` (`agents.automation.agent`), and, when a model was chosen, `--extra-agent-args="--model <id> --effort <level>"`. It also passes `--repo path:<root> --workspace-mode existing` and the prompt. The issue worker also gets `--precheck 'node "<skills>/automations/ready-check.mjs"'`. When the precheck exits 0, the job runs. Any other exit skips it without starting an agent.
+- **cron**: a `# project-crew: <name>` line, then the job line. When the job is off, the job line is commented out. The job line runs `cd <root> && PATH=<the PATH at creation> node <skills>/automations/run-job.mjs <skill> --name "<name>"`. RRULE schedules are converted to cron.
+- **windows-task**: the task `\project-crew\<name>`. It runs `node "<skills>/automations/run-job.mjs" <skill> --name "<name>"` in the root, only while the user is logged on, and never twice at once. Evenly spaced runs (every 30 minutes, 8:00–19:30) become one trigger that repeats. Other schedules get one trigger for each time of day, 48 at most.
+- **other**: create each job with the scheduler's own tool. For Claude Code cloud tasks, that is the `schedule` skill. For GitHub Actions, it is a workflow file in a repo, made through a branch and a PR. Use the job's `schedule` (`cron` in `--json` for schedulers that want cron), `timezone`, and either the `command` (schedulers that run a command in the root) or the `prompt` (schedulers that start an agent themselves). Write in the reference file, section "Scheduled jobs", which scheduler holds the jobs and how to see their runs.
+
+cron and Task Scheduler use the machine's clock, not `project.timezone`. The script warns when the two differ and does not convert the times. Either set the schedule in the machine's time, or tell the owner.
+
+## run-job.mjs
+
+`<skills>/automations/run-job.mjs <skill> --name "<job>" [--precheck] [--dry-run]` is the harness-neutral way to run a job. cron and Task Scheduler call it. Any scheduler that can run a command can call it. The owner can call it to run a job now. It:
+
+1. skips the run when the same job is still running;
+2. with `--precheck`, runs `ready-check.mjs`, which also syncs the skills, and stops unless it exits 0. Without `--precheck`, it syncs the skills itself;
+3. starts the agent in the root with the prompt on stdin. That is `scheduler.command` when set; otherwise it is built from `agents.automation`: `claude -p --model <id> --effort <level>` or `codex exec -m <id> -c model_reasoning_effort=<level> -`, without the model flags when no model was chosen. `{prompt}` in `scheduler.command` puts the prompt in an argument instead;
+4. logs everything to `~/.project-crew/logs/<slug>/<skill>/<time>.log`.
+
+Exit codes: the agent's, 0 when the run was skipped, and 2 when the precheck failed (a wrong key, a stale `crew.json`).
 
 ## Test and switch on
 
-- `orca automations run <id>` runs a job now (it skips the precheck). Each run is a full agent run: ask before running them all. A good first test is one proposing role and, with an issue in Ready for agent, the issue worker.
-- `orca automations runs --id <id>` shows past runs, including `skipped_precheck`.
-- Switch on with the owner's yes: `orca automations edit <id>` with `--enabled` (check `orca automations edit --help` for the current flag), or in Orca's Automations screen.
+- **Run one now.** Each run is a full agent run, so ask before running them all. A good first test is one proposing role, and the issue worker when an issue is in Ready for agent.
+  - orca: `orca automations run <id>` (it skips the precheck).
+  - Everything else: `node <skills>/automations/run-job.mjs <skill> --name "<job>"`, or `--dry-run` to see the command and prompt without running.
+- **Past runs.**
+  - orca: `orca automations runs --id <id>`, which includes `skipped_precheck`.
+  - cron and windows-task: the logs above.
+  - other: the scheduler's own history.
+- **Switch on** only with the owner's yes.
+  - orca: `orca automations edit <id>` with `--enabled` (check `orca automations edit --help`), or Orca's Automations screen.
+  - cron: uncomment the job line (`crontab -e`).
+  - windows-task: `schtasks /Change /TN "\project-crew\<name>" /ENABLE`.
+  - other: the scheduler's own switch.
 
-## A job that writes into a repo each run
+## Change, move or remove a job
 
-Jobs that make a commit per run (a blog job that drafts a post) are better in a new worktree per run: `--repo path:<repo> --workspace-mode new-per-run --base-branch origin/main`. `automations.mjs` doesn't create those; make them by hand for a custom role that needs it, and record it in the reference file's Orca section.
+- **A schedule that moved in `crew.json`.** Show the owner the difference. With their yes, change it in the scheduler:
+  - orca: `orca automations edit <id> --trigger "<schedule>"`;
+  - cron: `crontab -e`;
+  - windows-task: delete the task and run `--apply` again;
+  - other: the scheduler's own tool.
+- **A different harness.** Set `scheduler` in `crew.json` (mode B), then run `--apply` for the new harness. Remove the old jobs only with the owner's yes, so that no job runs twice:
+  - orca: `orca automations remove <id>`;
+  - cron: delete both lines;
+  - windows-task: `schtasks /Delete /TN "\project-crew\<name>"`.
+- **A job that writes into a repo each run** (a blog job that drafts a post) is better in a new worktree per run. In Orca, that is `--repo path:<repo> --workspace-mode new-per-run --base-branch origin/main`. Elsewhere, have the role's skill make its own worktree (parent rule 3.3). `automations.mjs` doesn't create these jobs: make them by hand for a custom role that needs one, and record it in the reference file's "Scheduled jobs" section.
 
 ## Without Orca
 
-The skills work in any agent session. Without Orca there is no precheck and no four-eyes workers: run the issue worker in one-agent mode, and schedule jobs with whatever the user has (a cron entry that starts `claude -p "<the prompt automations.mjs prints>"` in the root, or a cloud scheduled task when the repos are reachable there). Write what was set up in the reference file.
+The four-eyes issue worker starts its design, build and review agents as Orca workers. Without Orca, the issue worker works in one-agent mode only ([roles.md](roles.md)). The scheduled jobs themselves don't need Orca.
