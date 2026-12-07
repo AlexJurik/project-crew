@@ -1,13 +1,22 @@
 ---
 name: {{project.slug}}-linear
-description: How to create, find and update issues on the {{project.name}} Linear board (team {{linear.team}}, project {{linear.project}}): tools, states, labels, the issue template, duplicate checks, and how scheduled roles propose work. Child of the {{project.slug}} skill; load it whenever a {{project.name}} session logs work, findings or decisions on Linear.
+description: How to create, find and update issues on the {{project.name}} Linear board (project {{linear.project}} in the shared team {{linear.team}}): tools, states, labels, the issue template, duplicate checks, and how scheduled roles propose work. Child of the {{project.slug}} skill; load it whenever a {{project.name}} session logs work, findings or decisions on Linear.
 ---
 
 # The {{project.name}} Linear board
 
 Parent: `{{project.slug}}` (it says *when* to log). This skill says *how*.
 
-Board: team `{{linear.team}}`, project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}}. The people's guide is the project document "How this board works".
+Board: project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}} in team `{{linear.team}}`. The people's guide is the project document "How this board works".
+
+## The team is shared; the project is yours
+
+Team `{{linear.team}}` holds other products too, each in its own Linear project. Their issues have the same `{{linear.team}}-` prefix, the same states and the same labels. So:
+
+- **Every list and search filters by project `{{linear.project}}`** (`project` in `list_issues`, `--project "{{linear.project}}"` in Orca). A team-only query returns other products' issues.
+- **Every issue you create is in project `{{linear.project}}`.**
+- **Never read, comment on, move or label an issue of another project**, even when its ID or title looks like yours. If one turns up, check its project before you act.
+- States and labels belong to the team: never rename or delete one; other projects use it.
 
 ## Tools
 
@@ -15,8 +24,8 @@ Use whichever your session has:
 
 - **Linear MCP** (`linear` or `linear-server`): `list_issues`, `get_issue`, `list_comments`, `save_issue`, `save_comment`, `save_document`.
 - **Orca CLI** (any Orca session; where the executable is: `{{project.slug}}/reference.md`; Orca's `orca-linear` skill documents every command):
-  - find: `orca linear list-issues --team {{linear.team}} --query "<words>" --state open --json`
-  - read: `orca linear issue {{linear.team}}-12 --json`
+  - find: `orca linear list-issues --team {{linear.team}} --project "{{linear.project}}" --query "<words>" --state open --json`
+  - read: `orca linear issue {{linear.team}}-12 --json` (check that its project is `{{linear.project}}`)
   - create: `orca linear save-issue --team {{linear.team}} --project "{{linear.project}}" --title "…" --body-file <file> --state Triage --label <label> --label <label> --json`
   - comment: `orca linear comment add {{linear.team}}-12 --body-file <file> --json`
   - move: `orca linear status set {{linear.team}}-12 --to "In Review" --json`
@@ -60,7 +69,7 @@ Every issue gets:
 
 ## Before creating: look for duplicates
 
-Search open issues and those closed in the last 60 days with two or three distinctive words from your title. If one matches, comment on it instead. Link related issues ("related to {{linear.team}}-n", or `relatedTo` / `blockedBy` in `save_issue`).
+Search project `{{linear.project}}`'s open issues and those closed in the last 60 days with two or three distinctive words from your title. If one matches, comment on it instead. Link related issues ("related to {{linear.team}}-n", or `relatedTo` / `blockedBy` in `save_issue`).
 
 ## Writing an issue
 
@@ -119,7 +128,7 @@ The scheduled roles that review and suggest (product owner, scaling, marketing, 
 - Build, publish, post, send messages or emails, or change setup in any tool. Drafts go in issues.
 - Write a customer's or person's name or email into Linear or a report.
 
-**Ground first.** Read the open issues in your area and your Source's issues from the last 90 days, **Canceled** ones too: Canceled means {{owner.name}} said no, so propose it again only with new evidence and say what is new. Read your last report and its comments: {{owner.name}}'s comments there ("file idea 4", "drop 2", "dig into 3") are instructions for this run; do them first.
+**Ground first.** Read project `{{linear.project}}`'s open issues in your area and its issues with your Source from the last 90 days, **Canceled** ones too: Canceled means {{owner.name}} said no, so propose it again only with new evidence and say what is new. Read your last report and its comments: {{owner.name}}'s comments there ("file idea 4", "drop 2", "dig into 3") are instructions for this run; do them first.
 
 **Rank ideas** by impact on the goal ({{project.goal}}), then confidence (numbers, customer words, a competitor fact; a hunch alone is low), then effort after looking at the code. Drop hunch-only ideas unless they are cheap to test; then propose the test.
 

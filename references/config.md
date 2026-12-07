@@ -18,7 +18,8 @@ The one input of a crew. It lives at the root of the project's skills repo and i
 | `skillsRepo.github` | no | `owner/repo`, when it has a remote. |
 | `worktreesDir` | no | Where agents make worktrees. Default `<root>/wt`. |
 | `repos[]` | no | `folder` (under root), `github`, `what` (one line), `area` (its Linear Area label). |
-| `linear.team`, `linear.project` | yes | Team key (`BD`) and project name. |
+| `linear.team` | yes | Key of the one team every crew shares (`SAM`). Never a team made for this crew. |
+| `linear.project` | yes | This crew's own Linear project in that team. Every list, search and new issue is scoped to it. |
 | `linear.workspace`, `linear.projectUrl` | no | For the reference file. |
 | `linear.extraAreas` | no | Area labels that aren't repos (`marketing`, `seo`). `skills` is always added. |
 | `tools.orcaCli` | no | Full path of the Orca CLI. Default `orca`. |

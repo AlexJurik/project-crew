@@ -15,7 +15,7 @@ const EXAMPLE = path.join(HERE, "..", "templates", "crew.example.json");
 const HAND_WRITTEN = "   - Brightdesk has no phone support.";
 
 function run(script, args, cwd) {
-  return execFileSync(process.execPath, [path.join(HERE, script), ...args], { encoding: "utf8", cwd });
+  return execFileSync(process.execPath, [path.join(HERE, script), ...args], { encoding: "utf8", cwd, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 function git(args, cwd) {
@@ -39,6 +39,17 @@ function writeConfig(root) {
   return { crew, file };
 }
 
+function renderFails(crew, root) {
+  const file = path.join(root, "clash.json");
+  writeFileSync(file, JSON.stringify(crew));
+  try {
+    run("render.mjs", [file, "--out", path.join(root, "clash-out")]);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 function checkFindings(dir) {
   try {
     run("check.mjs", [dir]);
@@ -56,6 +67,9 @@ function main() {
     run("render.mjs", [file]);
     const findings = checkFindings(skills);
     assert(findings.length > 0 && findings.every((line) => line.includes("  FILL  ")), "render leaves only FILL markers");
+    const issueSkill = readFileSync(path.join(skills, `${crew.project.slug}-issue`, "SKILL.md"), "utf8");
+    assert(issueSkill.includes(`project \`${crew.project.name}\``), "the issue worker takes issues from its own project");
+    assert(renderFails({ ...crew, linear: { ...crew.linear, extraAreas: ["marketing"] } }, root), "an Area named like a Source is refused");
 
     const parent = path.join(skills, crew.project.slug, "SKILL.md");
     const filled = readFileSync(parent, "utf8").replace(/^<!-- FILL: 2–6 bullets.*$/m, HAND_WRITTEN);

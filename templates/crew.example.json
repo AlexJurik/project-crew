@@ -20,10 +20,10 @@
   ],
   "linear": {
     "workspace": "Sam's workspace",
-    "team": "BD",
+    "team": "SAM",
     "project": "Brightdesk",
     "projectUrl": "",
-    "extraAreas": ["marketing"]
+    "extraAreas": ["seo"]
   },
   "tools": {
     "orcaCli": "C:/Users/sam/AppData/Local/Programs/orca/resources/bin/orca.exe",

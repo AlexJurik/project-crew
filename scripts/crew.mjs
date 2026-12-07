@@ -69,7 +69,9 @@ const IMPLEMENTATION_EXTRA = [
 export function loadCrew(file) {
   const config = JSON.parse(readFileSync(file, "utf8"));
   validate(config, file);
-  return withDerived(config);
+  const crew = withDerived(config);
+  validateLabels(crew);
+  return crew;
 }
 
 function validate(config, file) {
@@ -77,6 +79,12 @@ function validate(config, file) {
   const missing = required.filter((key) => key.split(".").reduce((value, part) => value?.[part], config) === undefined);
   if (missing.length) throw new Error(`${file} is missing: ${missing.join(", ")}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(config.project.slug)) throw new Error("project.slug must be lower-case letters, digits and dashes");
+}
+
+// Labels are the shared team's: an Area and a Source can't have the same name.
+function validateLabels(crew) {
+  const clash = crew.labels.areas.filter((area) => crew.labels.sources.includes(area));
+  if (clash.length) throw new Error(`Area and Source labels share a name: ${clash.join(", ")}. Rename the Area in crew.json.`);
 }
 
 // Text the templates print. Missing ones render as FILL markers, so check.mjs finds them.

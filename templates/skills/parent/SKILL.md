@@ -47,11 +47,11 @@ Load every child skill that matches, before you start.
 
 ## 2. Log the work on Linear
 
-The Linear board (team `{{linear.team}}`, project `{{linear.project}}`) is the one place where work from every session and agent comes together. {{owner.name}} reads it instead of scrolling through sessions. `{{project.slug}}-linear` says how to write issues.
+The Linear board (project `{{linear.project}}` in team `{{linear.team}}`) is the one place where work from every session and agent comes together. {{owner.name}} reads it instead of scrolling through sessions. The team is shared with other products: work only with issues in project `{{linear.project}}`. `{{project.slug}}-linear` says how to write issues.
 
 | What happened in your session | What goes on the board |
 |---|---|
-| You start real work: a code or content change, a PR, an investigation, a data pull | One issue for it. Find an open one first; create it in **In Progress** with Source `session` if there is none. Comment when you start. |
+| You start real work: a code or content change, a PR, an investigation, a data pull | One issue for it. Find an open one in the project first; create it in **In Progress** with Source `session` if there is none. Comment when you start. |
 | You open or update a PR | Link the PR on the issue. Move it to **In Review**. |
 | You finish work that needs no PR (an investigation, a report, a config change) | A comment with the result, then **Done**. |
 | You stop before finishing | A comment: what is done, what is left, what blocks you. Leave it **In Progress**. |

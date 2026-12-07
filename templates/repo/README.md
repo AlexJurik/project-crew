@@ -4,7 +4,7 @@ Skills and automation scripts for every agent that works on {{project.name}} (Cl
 
 - `{{project.slug}}`: the parent. Routing, the rules (section 3), logging on Linear, scheduled runs.
   - `reference.md`: facts that change (repos, data, IDs, known quirks).
-- `{{project.slug}}-linear`: how to use the Linear board (team {{linear.team}}) and how roles propose work.
+- `{{project.slug}}-linear`: how to use the Linear board (project {{linear.project}} in the shared team {{linear.team}}) and how roles propose work.
 {{#each enabledRoles}}
 - {{.title}}: {{#each .skills}}`{{.}}` {{/each}}
 {{/each}}

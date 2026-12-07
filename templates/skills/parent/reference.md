@@ -30,7 +30,7 @@ Facts that change. Keep them here, once; skills link to this file. Fix a fact he
 
 ## Linear
 
-- Workspace {{linear.workspace}}, team `{{linear.team}}`, project `{{linear.project}}`{{#if linear.projectUrl}}: {{linear.projectUrl}}{{/if}}.
+- Workspace {{linear.workspace}}, project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}} in team `{{linear.team}}`. The team is shared with other products, each in its own project: filter by project (`{{project.slug}}-linear`).
 - Board guide: the project document "How this board works".
 - Linear's GitHub app links PRs whose branch holds the issue ID.
 
