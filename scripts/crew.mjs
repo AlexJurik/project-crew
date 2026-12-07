@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { chosenAgents } from "../templates/repo/automations/worker-launch.mjs";
 
 // The catalog. A role's skills are named <slug>-<suffix>; its automation (if any)
 // runs the skill named in automation.skill and signs with automation.source.
@@ -64,6 +65,7 @@ const ALWAYS = [
 
 const IMPLEMENTATION_EXTRA = [
   { template: "repo/automations/ready-check.mjs", out: () => "automations/ready-check.mjs", copy: true },
+  { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
 ];
 
 export function loadCrew(file) {
@@ -79,6 +81,8 @@ function validate(config, file) {
   const missing = required.filter((key) => key.split(".").reduce((value, part) => value?.[part], config) === undefined);
   if (missing.length) throw new Error(`${file} is missing: ${missing.join(", ")}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(config.project.slug)) throw new Error("project.slug must be lower-case letters, digits and dashes");
+  const effortOnly = Object.entries(chosenAgents(config)).filter(([, choice]) => choice.effort && !choice.model).map(([role]) => role);
+  if (effortOnly.length) throw new Error(`agents.${effortOnly.join(", agents.")}: an effort needs a model (Orca takes --effort only with --model)`);
 }
 
 // Labels are the shared team's: an Area and a Source can't have the same name.
@@ -95,6 +99,7 @@ function fillMarker(key) {
 }
 
 function withDefaults(config) {
+  const agents = describeAgents(config);
   const project = { timezone: "UTC", ...config.project };
   for (const key of PROJECT_TEXT) project[key] ??= fillMarker(`project.${key}`);
   const worktreesDir = config.worktreesDir ?? path.join(config.project.root, "wt");
@@ -109,9 +114,25 @@ function withDefaults(config) {
       github: config.skillsRepo.github ?? "",
     },
     linear: { workspace: "", projectUrl: "", ...config.linear },
-    tools: { orcaCli: "orca", builder: "claude", reviewer: "codex", automationAgent: "claude", ...config.tools },
+    // tools.builder, tools.reviewer and tools.automationAgent are what templates before
+    // `agents` read; update.mjs renders those as the merge base, so keep them filled.
+    tools: { orcaCli: "orca", ...legacyTools(agents), ...config.tools },
+    agents,
     repos: config.repos ?? [],
   };
+}
+
+// Each agent as the templates print it: the agent, and the model and effort the
+// owner chose, or "its default model" when none was chosen.
+function describeAgents(config) {
+  return Object.fromEntries(Object.entries(chosenAgents(config)).map(([role, choice]) => {
+    const model = choice.model ? `${choice.model}${choice.effort ? ` at ${choice.effort}` : ""}` : "its default model";
+    return [role, { ...choice, label: `${choice.agent}, ${model}` }];
+  }));
+}
+
+function legacyTools(agents) {
+  return { builder: agents.build.agent, reviewer: agents.review.agent, automationAgent: agents.automation.agent };
 }
 
 function withDerived(config) {
