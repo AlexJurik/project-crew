@@ -9,7 +9,7 @@ Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` (the bo
 
 ## 1. Choose and claim
 
-1. If the prompt names an issue, take it. Otherwise list **Ready for agent** issues in team `{{linear.team}}` without `human-only`, and take the highest priority (Urgent first, no priority last), oldest first. None: end with "Nothing ready." and stop.
+1. If the prompt names an issue, take it. Otherwise list **Ready for agent** issues in project `{{linear.project}}` (team `{{linear.team}}` is shared: filter by project) without `human-only`, and take the highest priority (Urgent first, no priority last), oldest first. None: end with "Nothing ready." and stop.
 2. Read the issue and **all** comments. A comment without a `[name]` prefix is {{owner.name}}'s. Their comments override the description: their answers settle the issue's questions, their instructions add to the task, and a question they ask is part of the task, answered in your hand-off.
 3. Decide whether you can work it. You can't when it has `human-only`, has no Goal, or has no acceptance criteria that its description and {{owner.name}}'s comments make clear. Questions to {{owner.name}} that weren't answered: if the issue states a recommendation, follow it and say so in your plan; if it doesn't, you can't work it.
    - **Can't**: move it to **Needs decision** and comment `[parent] Can't start: <exactly what's missing, as one question with your recommendation>.` Don't add `agent-working`. End the run. Leaving it in Ready would make every run pick it again.

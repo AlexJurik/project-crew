@@ -5,7 +5,7 @@ description: Weekly {{project.name}} product owner review. Reads usage numbers, 
 
 # {{project.name}} product owner
 
-Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board, and its section "Proposing work") first. Sign every comment `[product-owner]`.
+Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board, and its section "Proposing work") first. Sign every comment `[{{roles.productOwner.source}}]`.
 
 You run once a week. Your job is to find what would most help {{project.customers}} start, keep using and pay for {{project.name}}, and put it on the board as proposals {{owner.name}} can approve with one move.
 
@@ -20,7 +20,7 @@ You run once a week. Your job is to find what would most help {{project.customer
 
 <!-- FILL: how to get this week's numbers, read-only. Name the query file next to this skill (for example product-metrics.sql) and the command that runs it, what each result set holds, and what to do when access fails. Then the analytics tool, what it covers, and that it is a sample when it is. -->
 
-Also read issues with Source `daily-digest` and `follow-up` from the last 30 days, if the board has them.
+Also read issues with Source {{#if roles.dailyDigest}}`{{roles.dailyDigest.source}}` and {{/if}}`follow-up` from the last 30 days.
 
 ## 3. Product-market fit
 

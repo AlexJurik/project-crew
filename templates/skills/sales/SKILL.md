@@ -5,7 +5,7 @@ description: Weekly {{project.name}} sales and growth manager. The sign-up funne
 
 # {{project.name}} sales
 
-Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board, and its section "Proposing work") first. Sign every comment `[sales]`.
+Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board, and its section "Proposing work") first. Sign every comment `[{{roles.sales.source}}]`.
 
 The question: **where do customers come from, where do they drop, and what gets the next paying ones?** Goal now: {{project.goal}}
 

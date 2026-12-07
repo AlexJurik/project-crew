@@ -23,7 +23,7 @@ A **crew** is a set of skills and scheduled jobs that lets agents work on one pr
 ├─ <slug>-<custom>              roles the owner describes
 └─ automations/                 ready-check.mjs (issue-worker precheck), sync-skills.mjs
 Orca automations                one per scheduled role; each prompt only points at its skill
-Linear                          team + project, states, Area / Type / Source labels, board guide
+Linear                          the crew's own project in the one team all crews share; labels, board guide
 ```
 
 The roles and their defaults are in [references/roles.md](references/roles.md). The flow every crew shares: agents log work on the board; proposing roles file ideas into **Triage** and questions into **Needs decision**; the owner moves what they approve to **Ready for agent**; the issue worker builds it into draft PRs; the owner merges.
@@ -33,7 +33,8 @@ The roles and their defaults are in [references/roles.md](references/roles.md). 
 1. **Show the plan before anything leaves this machine or changes shared setup**: Linear labels and documents, a GitHub repo, Orca automations, skill links in the user's home folder, a workspace `AGENTS.md`. One confirmed plan covers what it lists; anything not listed needs its own yes.
 2. **Never overwrite.** `render.mjs` skips files that exist. Once a project's skills repo exists, change it the way its rule 3.8 says: a worktree, a branch, a draft PR.
 3. **Templates hold no project facts.** A fact goes in `crew.json`; project prose goes in a FILL section. If a template needs changing for every project, change it in this repo (a branch and a PR if it has a remote) and bring projects up to date with mode C.
-4. **Scripts need Node 18+.** Run them from this skill's folder: `node <this skill>/scripts/<script>.mjs`.
+4. **One Linear team for all crews; one project per crew. Never create a team** or ask the owner to: extra teams need a paid Linear plan. The crew's skills and scripts work only with issues in its own project.
+5. **Scripts need Node 18+.** Run them from this skill's folder: `node <this skill>/scripts/<script>.mjs`.
 
 ## Pick the mode
 
@@ -52,7 +53,8 @@ Learn what you can before asking. Read:
 
 - The workspace root: its folders, which are git repos (`git -C <dir> remote -v`), and any `AGENTS.md`, `CLAUDE.md` or skills already there.
 - Each repo: `README`, `AGENTS.md`, the package manifest and its scripts (test, typecheck, dev), deploy config (`wrangler.*`, `vercel.json`, `fly.toml`, Dockerfile, CI workflows), migrations, and what the site says the product is.
-- Tools you can reach: Linear (`list_teams`, `list_projects`), Orca (`orca repo list`, `orca automations list`), `gh auth status`, and MCP servers for analytics, SEO, payments or error tracking.
+- Other crews: workspace folders next to this one holding `skills/crew.json`. Their `linear.team` is the shared team.
+- Tools you can reach: Linear (`list_teams`, `list_projects` in the shared team), Orca (`orca repo list`, `orca automations list`), `gh auth status`, and MCP servers for analytics, SEO, payments or error tracking.
 
 Draft `crew.json` in your scratch folder from [templates/crew.example.json](templates/crew.example.json); [references/config.md](references/config.md) explains every field.
 
@@ -62,7 +64,7 @@ Ask only what discovery didn't answer, in the rounds of [references/interview.md
 
 ### A3. Plan and confirm
 
-Show one plan: the skills to create, the `crew.json`, the Linear changes (labels to create, states the owner must add by hand), the automations (created switched off), the skill links, the workspace `AGENTS.md`, and the GitHub repo if wanted. Ask once: go, or what to change.
+Show one plan: the skills to create, the `crew.json`, the Linear changes (the project to create in the shared team, labels to create, states the owner must add by hand), the automations (created switched off), the skill links, the workspace `AGENTS.md`, and the GitHub repo if wanted. Ask once: go, or what to change.
 
 ### A4. Create the skills repo
 
@@ -75,7 +77,7 @@ Show one plan: the skills to create, the `crew.json`, the Linear changes (labels
 
 ### A5. Linear
 
-Follow [references/linear-setup.md](references/linear-setup.md): check the team and states, create the missing labels, write the board guide, log the setup as the board's first issue.
+Follow [references/linear-setup.md](references/linear-setup.md): find the shared team, create the crew's project in it, check the states, create the missing labels, write the board guide, and log the setup as the project's first issue.
 
 ### A6. Install
 
@@ -112,4 +114,5 @@ Report, don't fix (each fix is mode B or C, or a step for the owner):
 - `check.mjs` on the skills repo is clean; `update.mjs` without `--write` shows nothing but "unchanged" (otherwise the project is behind its templates or `crew.json`).
 - Every skill folder is linked in both skill folders ([references/install.md](references/install.md)).
 - Every automation in `crew.json` exists in Orca with the same schedule, and its last runs succeeded (`orca automations runs --id <id>`); no automation for a disabled role.
-- Linear has every state and label the crew uses; no open issue has had `agent-working` for more than a day.
+- `linear.team` is the team the other crews use, and `linear.project` exists in it. A crew with a team of its own: tell the owner, and offer the move in [references/linear-setup.md](references/linear-setup.md), "A crew that already has its own team".
+- Linear has every state and label the crew uses; no open issue in the project has had `agent-working` for more than a day.

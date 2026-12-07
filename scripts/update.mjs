@@ -4,6 +4,7 @@
 // newer templates (an upgrade).
 //
 // Usage: node update.mjs <skills worktree> [--base-config <old crew.json>] [--write]
+//                        [--workspace-out <dir>]
 //
 // Per file it does a three-way merge with `git merge-file`:
 //   base   = the old templates (at crew.lock.json's crewCommit) rendered with the old
@@ -14,6 +15,10 @@
 // Without --write it only reports. With --write it writes merged files (conflicts are
 // marked <<<<<<< ours / >>>>>>> theirs for you to resolve), new files, and an updated
 // crew.lock.json. Files of removed roles are listed, never deleted.
+// The workspace files (AGENTS.md, CLAUDE.md in the project root) are read from the
+// root but never written there: the root may be a main checkout other sessions use.
+// With --workspace-out the merged text goes to that folder, to apply through the
+// root's own branch and PR.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -30,13 +35,14 @@ function git(args, options = {}) {
 }
 
 function parseArgs(argv) {
-  const args = { repo: undefined, baseConfig: undefined, write: false };
+  const args = { repo: undefined, baseConfig: undefined, write: false, workspaceOut: undefined };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--base-config") args.baseConfig = argv[++i];
+    else if (argv[i] === "--workspace-out") args.workspaceOut = argv[++i];
     else if (argv[i] === "--write") args.write = true;
     else args.repo = argv[i];
   }
-  if (!args.repo) throw new Error("Usage: node update.mjs <skills worktree> [--base-config <old crew.json>] [--write]");
+  if (!args.repo) throw new Error("Usage: node update.mjs <skills worktree> [--base-config <old crew.json>] [--write] [--workspace-out <dir>]");
   return args;
 }
 
@@ -107,6 +113,12 @@ function planFile(file, context) {
   return { target, status: merged.conflicts ? `merged, ${merged.conflicts} conflict(s)` : "merged", text: merged.text };
 }
 
+// Skill files are written where they are; workspace files only into --workspace-out.
+function writeTarget(file, plan, args) {
+  if (!file.workspace) return plan.target;
+  return args.workspaceOut ? path.join(args.workspaceOut, path.basename(plan.target)) : undefined;
+}
+
 function writeLock(repo, files) {
   const lock = {
     crewCommit: currentCrewCommit(),
@@ -130,10 +142,12 @@ function main() {
 
     for (const file of files) {
       const plan = planFile(file, context);
-      console.log(`${plan.status.padEnd(26)} ${plan.target}`);
-      if (args.write && plan.text !== undefined) {
-        mkdirSync(path.dirname(plan.target), { recursive: true });
-        writeFileSync(plan.target, plan.text);
+      const writeTo = writeTarget(file, plan, args);
+      const note = file.workspace && plan.text !== undefined ? `  -> ${writeTo ?? "not written (pass --workspace-out <dir>)"}` : "";
+      console.log(`${plan.status.padEnd(26)} ${plan.target}${note}`);
+      if (args.write && writeTo && plan.text !== undefined) {
+        mkdirSync(path.dirname(writeTo), { recursive: true });
+        writeFileSync(writeTo, plan.text);
       }
     }
     const kept = new Set(files.map((file) => file.out));

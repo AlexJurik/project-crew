@@ -13,7 +13,7 @@ Confirm or ask:
 | Markets and languages | `project.markets`, `project.languages` |
 | The owner's first name (shown in skills as the person who decides) and time zone | `owner.name`, `project.timezone` |
 | Short name for skills (`slug`), and where the skills repo goes (default `<root>/skills`) | `project.slug`, `skillsRepo.path` |
-| Linear: which team and project (list them); or should the owner create a new team first | `linear.*` |
+| Linear: confirm the shared team (from other crews, or the only team) and the project name for this product. Never offer a new team ([linear-setup.md](linear-setup.md)) | `linear.*` |
 
 The skills repo on GitHub is a separate yes (`skillsRepo.github`), private by default.
 

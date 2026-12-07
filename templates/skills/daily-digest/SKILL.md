@@ -5,7 +5,7 @@ description: Daily {{project.name}} digest of yesterday's numbers (sign-ups, usa
 
 # {{project.name}} daily digest
 
-Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board) first. Sign every comment `[daily-digest]`.
+Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board) first. Sign every comment `[{{roles.dailyDigest.source}}]`.
 
 Read-only: never write to any database, and don't edit, commit or push anything.
 
@@ -25,4 +25,4 @@ Your final message, short and plain:
 
 ## 3. Log on Linear
 
-If the flag line names something to act on (a sharp drop, failing payments, an error spike, feedback that asks for a change): comment on a matching open issue, otherwise create a **Triage** issue with Source `daily-digest`. At most 3 new issues a run. Nothing to act on means nothing to log. Add the issue IDs at the end of the digest.
+If the flag line names something to act on (a sharp drop, failing payments, an error spike, feedback that asks for a change): comment on a matching open issue, otherwise create a **Triage** issue with Source `{{roles.dailyDigest.source}}`. At most 3 new issues a run. Nothing to act on means nothing to log. Add the issue IDs at the end of the digest.

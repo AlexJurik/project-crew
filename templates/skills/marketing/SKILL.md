@@ -5,7 +5,7 @@ description: Weekly {{project.name}} marketing manager. Search and content (SEO,
 
 # {{project.name}} marketing
 
-Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board, and its section "Proposing work") first. Sign every comment `[marketing]`.
+Load `{{project.slug}}` (rules) and `{{project.slug}}-linear` (the board, and its section "Proposing work") first. Sign every comment `[{{roles.marketing.source}}]`.
 
 The goal: more of the right visitors ({{project.customers}}) reaching the product and signing up. Markets: {{project.markets}}. Languages: {{project.languages}}.
 
