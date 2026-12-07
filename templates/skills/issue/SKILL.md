@@ -1,6 +1,6 @@
 ---
 name: {{project.slug}}-issue
-description: Work one {{project.name}} Linear issue from Ready for agent to a hand-off. First size it; a small issue is done by one agent with its own tools, a large one runs four eyes ({{tools.builder}} design, {{tools.builder}} builder, {{tools.reviewer}} reviewer/tester as Orca workers, with {{owner.name}} approving the design). Child of the {{project.slug}} skill; load it when a prompt names a {{linear.team}} issue to work, says "pick up", or comes from the "{{project.name}} issue worker" automation.
+description: Work one {{project.name}} Linear issue from Ready for agent to a hand-off. First size it; a small issue is done by one agent with its own tools, a large one runs four eyes (design, builder and reviewer/tester as Orca workers on the models {{owner.name}} chose, with {{owner.name}} approving the design). Child of the {{project.slug}} skill; load it when a prompt names a {{linear.team}} issue to work, says "pick up", or comes from the "{{project.name}} issue worker" automation.
 ---
 
 # Working a {{project.name}} issue
@@ -47,13 +47,19 @@ You do the work yourself, with your own tools (your subagents may search and rea
 
 ## 4. Four eyes
 
-You are the parent: you write no code and no design. You brief three Orca workers and pass results between them. Load Orca's `orchestration` skill. Start each worker with `orca orchestration worker-start --environment local --worktree current --agent <agent> --spec-file <file> --task-title "{{linear.team}}-n <role>"`, write briefs to temp files, then **end your turn**: Orca wakes you with the result. Never poll.
+You are the parent: you write no code and no design. You brief three Orca workers and pass results between them. Load Orca's `orchestration` skill. Start each worker with `orca orchestration worker-start --environment local --worktree current <launch flags> --spec-file <file> --task-title "{{linear.team}}-n <role>"`, write briefs to temp files, then **end your turn**: Orca wakes you with the result. Never poll.
 
-| Role | Agent | Skill | Changes code? |
-|---|---|---|---|
-| Design | `{{tools.builder}}` | `{{project.slug}}-design` | No |
-| Builder | `{{tools.builder}}` | `{{project.slug}}-build` | Yes |
-| Reviewer / tester | `{{tools.reviewer}}` | `{{project.slug}}-review` | No |
+| Role | Launch | Runs on ({{owner.name}}'s choice) | Skill | Changes code? |
+|---|---|---|---|---|
+| Design | `design` | {{agents.design.label}} | `{{project.slug}}-design` | No |
+| Builder | `build` | {{agents.build.label}} | `{{project.slug}}-build` | Yes |
+| Reviewer / tester | `review` | {{agents.review.label}} | `{{project.slug}}-review` | No |
+
+**Launch flags.** Never pick an agent or a model yourself. Before starting a worker, run `node {{paths.skills}}/automations/worker-launch.mjs <launch>`. It checks the choice in `crew.json` against what Orca has installed and prints the flags to pass (`--agent … --model … --effort …`):
+
+- **Exit 0**: use the flags as printed.
+- **Exit 3**: the chosen model or effort is gone, and the printed flags fall back to the agent's default. When someone is watching (an interactive session), stop and ask them which model to use, offering what the script listed. In a scheduled run, use the printed flags, say so in your next comment (`[parent] <role> ran on <agent>'s default: <the script's reason>`), and file one **Needs decision** issue, `Pick a new model for the <role> worker`, with the models the script listed and your recommendation (comment on it instead if one is open).
+- **Exit 4**: the agent isn't installed. Comment the script's message, move the issue to **Needs decision**, remove `agent-working`, stop.
 
 Every brief names the issue (ID, title, URL), the skill to follow, and what to deliver in `worker_done`.
 
@@ -73,7 +79,7 @@ Move the issue to **In Review** (or **Done** when no PR was needed, with the res
 - Size: one agent | four eyes
 - Design: <design note link, or "plan above">
 - PRs: <links>
-- Review / test: <"self-review" or "APPROVE by {{tools.reviewer}} after n round(s)">; <one line of test evidence>
+- Review / test: <"self-review" or "APPROVE by <the reviewer's agent and model> after n round(s)">; <one line of test evidence>
 - Tests: <commands and results>
 - Your questions: <answers to questions {{owner.name}} asked in comments, or leave out>
 - Not checked: <…>
