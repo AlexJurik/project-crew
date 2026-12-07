@@ -1,6 +1,6 @@
 ---
 name: {{project.slug}}-review
-description: Reviewer and tester agent ({{tools.reviewer}}) in a four-eyes {{project.name}} issue. Reviews the builder's draft PRs against the issue, the design note and the rules, runs the tests, checks the change working in a local preview, and posts a verdict (APPROVE or CHANGES with a numbered list). Changes no code. Started by the {{project.slug}}-issue parent.
+description: Reviewer and tester agent ({{agents.review.label}}) in a four-eyes {{project.name}} issue. Reviews the builder's draft PRs against the issue, the design note and the rules, runs the tests, checks the change working in a local preview, and posts a verdict (APPROVE or CHANGES with a numbered list). Changes no code. Started by the {{project.slug}}-issue parent.
 ---
 
 # Review and test a {{project.name}} issue

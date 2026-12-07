@@ -30,13 +30,20 @@ function promptFor(crew, automation) {
   ].join("\n");
 }
 
+// The chosen model goes in as extra agent arguments (Orca accepts --model and --effort
+// there for Claude, Codex and the other agents it knows). None chosen: the agent's default.
+function modelArgs(choice) {
+  if (!choice.model) return "";
+  return choice.effort ? `--model ${choice.model} --effort ${choice.effort}` : `--model ${choice.model}`;
+}
+
 function createArgs(crew, automation, enabled) {
   const args = [
     "automations", "create",
     "--name", automation.name,
     "--trigger", automation.schedule,
     "--timezone", automation.timezone,
-    "--provider", crew.tools?.automationAgent ?? "claude",
+    "--provider", crew.agents.automation.agent,
     "--repo", `path:${crew.paths.root}`,
     "--workspace-mode", "existing",
     "--prompt", promptFor(crew, automation),
@@ -44,6 +51,8 @@ function createArgs(crew, automation, enabled) {
     "--json",
   ];
   if (automation.precheck) args.splice(args.length - 1, 0, "--precheck", automation.precheck);
+  const model = modelArgs(crew.agents.automation);
+  if (model) args.splice(args.length - 1, 0, `--extra-agent-args=${model}`);
   return args;
 }
 
@@ -63,7 +72,7 @@ function main() {
   const existing = apply ? existingNames(orca) : new Set();
 
   for (const automation of crew.automations) {
-    const line = `${automation.name}  [${automation.schedule} ${automation.timezone}]  skill ${automation.skill}${automation.precheck ? "  precheck" : ""}`;
+    const line = `${automation.name}  [${automation.schedule} ${automation.timezone}]  skill ${automation.skill}${automation.precheck ? "  precheck" : ""}  on ${crew.agents.automation.label}`;
     if (!apply) {
       console.log(`would create  ${line}`);
       console.log(promptFor(crew, automation).replace(/^/gm, "    | "));

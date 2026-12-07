@@ -32,13 +32,25 @@ Only for chosen roles, only what you couldn't find. Batch up to 4 per call.
 
 | Role | Ask |
 |---|---|
-| implementation | Which agent builds and which reviews (defaults: claude builds, codex reviews). Working hours for the issue worker. Is four eyes wanted for large issues? |
+| implementation | The agent and model for design, build and review ("Picking models" below). Working hours for the issue worker. Is four eyes wanted for large issues? |
 | productOwner | Where usage numbers come from (database, analytics), where feedback arrives, the main competitors |
 | scaling | Hosting and database, where metrics and bills are, known pain (slow pages, limits close) |
 | marketing | SEO tool and Search Console access, analytics, the site's repo, paid tool budget per run |
 | sales | Where sign-ups and payments are recorded, outreach rules or no-gos per market, current offers |
 | dailyDigest | Which numbers matter every morning, where they come from, the admin link |
-| any scheduled role | Day and time if the default doesn't fit |
+| any scheduled role | Day and time if the default doesn't fit. The agent and model the jobs run on (`agents.automation`, "Picking models") |
+
+## Picking models
+
+Never write an agent or model id from memory: offer only what this machine's Orca can run. `node <this skill>/scripts/models.mjs` lists the installed agents, each one's models (the default marked) and the effort levels each model takes. No Orca: leave `agents` out and say in the plan that every agent runs on its default.
+
+One `AskUserQuestion` call, one question per choice: design, build, review, and (when a role is scheduled) the scheduled jobs. Each question has 2 to 4 options from that list, the agent, model and effort together ("Codex, gpt-6.2-sol, xhigh"), with your recommendation first:
+
+- **Build and design**: the strongest model of the agent that writes the code, at high effort.
+- **Review**: a different agent than build, when two are installed, so the review is independent; its strongest model, at the highest effort below the extreme ones (`xhigh` over `max`).
+- **Scheduled jobs**: the build agent's strongest model at high effort; a cheaper one is fine for daily jobs that only read and summarise. Say what a run costs when the owner asks.
+
+An answer under "Other" must match an id in the list; if it doesn't, show the closest ones and ask again. Write the picks to `agents` in `crew.json`, then `node <this skill>/scripts/models.mjs <crew.json>` must print `ok` for each.
 
 ## Round 4: rules and facts
 

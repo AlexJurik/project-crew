@@ -17,7 +17,7 @@ node <this skill>/scripts/automations.mjs <skills repo>/crew.json --apply    # c
 
 It skips names that exist and never edits or removes one. To change one that exists (a schedule moved in `crew.json`), show the user the difference and, with their yes, `orca automations edit <id> --trigger "<schedule>"`.
 
-What it creates per job: `--trigger` from the role's schedule, `--timezone` from `project.timezone`, `--provider` `tools.automationAgent`, `--repo path:<root> --workspace-mode existing`, and for the issue worker `--precheck "node <skills>/automations/ready-check.mjs"` (exit 0 runs the job, anything else skips it without starting an agent).
+What it creates per job: `--trigger` from the role's schedule, `--timezone` from `project.timezone`, `--provider` `agents.automation.agent` and, when a model was chosen, `--extra-agent-args="--model <id> --effort <level>"`, `--repo path:<root> --workspace-mode existing`, and for the issue worker `--precheck "node <skills>/automations/ready-check.mjs"` (exit 0 runs the job, anything else skips it without starting an agent).
 
 ## Test and switch on
 
