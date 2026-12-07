@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { chosenAgents, resolveLaunch } from "../templates/repo/automations/worker-launch.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE = path.join(HERE, "..", "templates", "crew.example.json");
@@ -58,6 +59,22 @@ function renderedWithSource(crew, root) {
   return readFileSync(path.join(out, `${crew.project.slug}-marketing`, "SKILL.md"), "utf8");
 }
 
+// The launcher against a made-up model list: as chosen, a model gone, an effort gone.
+function checkLaunch() {
+  const models = [
+    { id: "gpt-new", isDefault: false, efforts: [{ value: "high" }, { value: "xhigh" }] },
+    { id: "gpt-old", isDefault: true, efforts: [] },
+  ];
+  const flags = (choice) => resolveLaunch(choice, models);
+  assert(flags({ agent: "codex", model: "gpt-new", effort: "xhigh" }).flags.join(" ") === "--agent codex --model gpt-new --effort xhigh", "a listed model and effort launch as chosen");
+  const gone = flags({ agent: "codex", model: "gpt-gone", effort: "xhigh" });
+  assert(gone.flags.join(" ") === "--agent codex" && gone.fallback, "a model that is gone falls back to the agent's default, with a reason");
+  const noEffort = flags({ agent: "codex", model: "gpt-new", effort: "ultra" });
+  assert(noEffort.flags.join(" ") === "--agent codex --model gpt-new" && noEffort.fallback, "an effort that is gone drops the effort, with a reason");
+  const legacy = chosenAgents({ tools: { builder: "claude", reviewer: "codex" } });
+  assert(legacy.design.agent === "claude" && legacy.review.agent === "codex" && !legacy.review.model, "older crews keep tools.builder and tools.reviewer");
+}
+
 function checkFindings(dir) {
   try {
     run("check.mjs", [dir]);
@@ -79,6 +96,10 @@ function main() {
     assert(issueSkill.includes(`project \`${crew.project.name}\``), "the issue worker takes issues from its own project");
     assert(renderFails({ ...crew, linear: { ...crew.linear, extraAreas: ["marketing"] } }, root), "an Area named like a Source is refused");
     assert(renderedWithSource(crew, root).includes("Sign every comment `[marketing-review]`"), "a role's Source label can be renamed");
+    assert(issueSkill.includes(`| Reviewer / tester | \`review\` | ${crew.agents.review.agent}, ${crew.agents.review.model} at ${crew.agents.review.effort} |`), "the issue worker names the chosen review model");
+    assert(issueSkill.includes("automations/worker-launch.mjs <launch>"), "the issue worker checks the model before starting a worker");
+    assert(renderFails({ ...crew, agents: { ...crew.agents, build: { agent: "claude", effort: "high" } } }, root), "an effort without a model is refused");
+    checkLaunch();
 
     const parent = path.join(skills, crew.project.slug, "SKILL.md");
     const filled = readFileSync(parent, "utf8").replace(/^<!-- FILL: 2–6 bullets.*$/m, HAND_WRITTEN);

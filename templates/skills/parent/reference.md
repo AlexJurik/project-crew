@@ -44,7 +44,11 @@ Facts that change. Keep them here, once; skills link to this file. Fix a fact he
 {{/each}}
 {{/if}}
 {{#if roles.implementation}}
-- Workers: `orca orchestration worker-start --environment local --worktree current --agent {{tools.builder}}|{{tools.reviewer}} --spec-file <file>`. Briefs go in files; never heredocs.
+- Workers: `orca orchestration worker-start --environment local --worktree current <flags from automations/worker-launch.mjs> --spec-file <file>`. Briefs go in files; never heredocs.
+- Models {{owner.name}} chose (`agents` in `crew.json`): design {{agents.design.label}}; build {{agents.build.label}}; review {{agents.review.label}}. To change one, a session runs project-crew mode B, which offers what `orca agent models` lists.
+{{/if}}
+{{#if automations}}
+- Scheduled jobs run on {{agents.automation.label}}.
 {{/if}}
 
 ## Known quirks
