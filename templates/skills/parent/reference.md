@@ -34,21 +34,30 @@ Facts that change. Keep them here, once; skills link to this file. Fix a fact he
 - Board guide: the project document "How this board works".
 - Linear's GitHub app links PRs whose branch holds the issue ID.
 
+## Scheduled jobs
+
+{{#if automations}}
+Run by {{scheduler.label}} on {{agents.automation.label}}, in `{{paths.root}}`, time zone {{project.timezone}}. Each job's prompt only points at its skill, so changing a skill changes the job.
+
+{{#each automations}}
+- **{{.name}}** (`{{.schedule}}`): skill `{{.skill}}`{{#if .precheck}}, precheck `{{.precheck}}`{{/if}}.
+{{/each}}
+
+- Run one now: {{scheduler.runNow}}.
+- Past runs: {{scheduler.history}}.
+{{else}}
+None.
+{{/if}}
+<!-- FILL: anything about this crew's scheduler an agent must know (how the unattended runs get their permissions, where the Linear API key for the precheck lives, a job made by hand). Delete this line if there is nothing. -->
+{{#if usesOrca}}
+
 ## Orca
 
 - CLI: `ORCA_CLI_COMMAND` in Orca sessions, else `{{tools.orcaCli}}`.
-{{#if automations}}
-- Automations (workspace `{{paths.root}}`, time zone {{project.timezone}}). Each prompt only points at its skill:
-{{#each automations}}
-  - **{{.name}}** (`{{.schedule}}`): skill `{{.skill}}`{{#if .precheck}}, precheck `{{.precheck}}`{{/if}}.
-{{/each}}
-{{/if}}
 {{#if roles.implementation}}
 - Workers: `orca orchestration worker-start --environment local --worktree current <flags from automations/worker-launch.mjs> --spec-file <file>`. Briefs go in files; never heredocs.
 - Models {{owner.name}} chose (`agents` in `crew.json`): design {{agents.design.label}}; build {{agents.build.label}}; review {{agents.review.label}}. To change one, a session runs project-crew mode B, which offers what `orca agent models` lists.
 {{/if}}
-{{#if automations}}
-- Scheduled jobs run on {{agents.automation.label}}.
 {{/if}}
 
 ## Known quirks

@@ -1,6 +1,6 @@
 # project-crew
 
-A skill that gives any software project an agent crew: its own skill set, a Linear board that coordinates the work, and scheduled Orca jobs. It generalizes the Pulz8 setup (parent skill with routing and rules, a Linear skill, an issue worker that works alone or with four eyes, roles that only propose, automations).
+A skill that gives any software project an agent crew: its own skill set, a Linear board that coordinates the work, and scheduled jobs in the scheduler the user picks (Orca, cron, Windows Task Scheduler, or another). It generalizes the Pulz8 setup (parent skill with routing and rules, a Linear skill, an issue worker that works alone or with four eyes, roles that only propose, automations).
 
 Start with [SKILL.md](SKILL.md).
 
@@ -10,13 +10,18 @@ references/              roles, interview, crew.json fields, Linear setup, insta
 templates/
   crew.example.json      a filled crew.json for a made-up project
   skills/<role>/SKILL.md the project skills, with {{tags}} and FILL markers
-  repo/                  README, .gitattributes, automations/ (ready-check.mjs, sync-skills.mjs)
+  repo/                  README, .gitattributes, automations/ (run-job.mjs, sync-skills.mjs, ready-check.mjs, worker-launch.mjs)
   workspace/             AGENTS.md and CLAUDE.md for the project root
 scripts/
-  render.mjs             crew.json -> a new skill set (never overwrites)
+  render.mjs             crew.json -> a new skill set (never overwrites); --labels prints the Linear labels
   update.mjs             three-way merge of template or crew.json changes into an existing set
   check.mjs              lists FILL markers and tags still left
-  automations.mjs        crew.json -> Orca automations (dry run; --apply creates them switched off)
+  automations.mjs        crew.json -> scheduled jobs in Orca, cron or Task Scheduler (dry run compares with
+                         what exists; --apply creates them switched off), a spec for any other scheduler, --detect
+  harnesses.mjs          one adapter per scheduler, and detection
+  schedule.mjs           cron and RRULE schedules, converted for each scheduler
+  models.mjs             the agents and models Orca can run; checks a crew.json's picks
+  lock.mjs, crew.mjs     crew.lock.json, and crew.json plus what the templates derive from it
   selftest.mjs           end-to-end check of the templates and scripts
 ```
 

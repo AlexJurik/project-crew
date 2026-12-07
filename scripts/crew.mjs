@@ -12,6 +12,7 @@ export const ROLES = [
     key: "implementation",
     title: "Implementation",
     skills: ["issue", "design", "build", "review"],
+    defaults: { maxIssues: 1 },
     automation: { name: "issue worker", skill: "issue", source: null, schedule: "*/30 8-19 * * *", precheck: true },
   },
   {
@@ -59,6 +60,7 @@ const ALWAYS = [
   { template: "repo/README.md", out: () => "README.md" },
   { template: "repo/gitattributes", out: () => ".gitattributes", copy: true },
   { template: "repo/automations/sync-skills.mjs", out: () => "automations/sync-skills.mjs", copy: true },
+  { template: "repo/automations/run-job.mjs", out: () => "automations/run-job.mjs", copy: true },
   { template: "workspace/AGENTS.md", out: () => "AGENTS.md", workspace: true },
   { template: "workspace/CLAUDE.md", out: () => "CLAUDE.md", workspace: true, copy: true },
 ];
@@ -68,8 +70,25 @@ const IMPLEMENTATION_EXTRA = [
   { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
 ];
 
+// crew.json as written, before anything is derived (what crew.lock.json stores).
+export function readCrewConfig(file) {
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+// Where the scheduled jobs run. `other` is any scheduler the user names
+// (scheduler.label): Claude Code cloud tasks, GitHub Actions, launchd, Codex…
+export const HARNESSES = {
+  orca: { label: "Orca" },
+  cron: { label: "cron" },
+  "windows-task": { label: "Windows Task Scheduler" },
+  other: { label: undefined },
+  none: { label: "nobody (jobs are run by hand)" },
+};
+
 export function loadCrew(file) {
-  const config = JSON.parse(readFileSync(file, "utf8"));
+  return crewFromConfig(readCrewConfig(file), file);
+}
+
+export function crewFromConfig(config, file = "crew.json") {
   validate(config, file);
   const crew = withDerived(config);
   validateLabels(crew);
@@ -83,6 +102,13 @@ function validate(config, file) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(config.project.slug)) throw new Error("project.slug must be lower-case letters, digits and dashes");
   const effortOnly = Object.entries(chosenAgents(config)).filter(([, choice]) => choice.effort && !choice.model).map(([role]) => role);
   if (effortOnly.length) throw new Error(`agents.${effortOnly.join(", agents.")}: an effort needs a model (Orca takes --effort only with --model)`);
+  const harness = config.scheduler?.harness ?? "orca";
+  if (!(harness in HARNESSES)) throw new Error(`scheduler.harness must be one of: ${Object.keys(HARNESSES).join(", ")}`);
+  if (harness === "other" && !config.scheduler?.label) throw new Error('scheduler.label is required with scheduler.harness "other": name the scheduler');
+  const command = config.scheduler?.command;
+  if (command !== undefined && !(Array.isArray(command) && command.length && command.every((part) => typeof part === "string"))) {
+    throw new Error("scheduler.command must be a non-empty array of strings");
+  }
 }
 
 // Labels are the shared team's: an Area and a Source can't have the same name.
@@ -118,6 +144,7 @@ function withDefaults(config) {
     // `agents` read; update.mjs renders those as the merge base, so keep them filled.
     tools: { orcaCli: "orca", ...legacyTools(agents), ...config.tools },
     agents,
+    scheduler: withSchedulerDefaults(config.scheduler),
     repos: config.repos ?? [],
   };
 }
@@ -135,6 +162,12 @@ function legacyTools(agents) {
   return { builder: agents.build.agent, reviewer: agents.review.agent, automationAgent: agents.automation.agent };
 }
 
+// Crews made before the field existed ran their jobs in Orca.
+function withSchedulerDefaults(scheduler = {}) {
+  const harness = scheduler.harness ?? "orca";
+  return { ...scheduler, harness, label: scheduler.label ?? HARNESSES[harness].label, isOrca: harness === "orca" };
+}
+
 function withDerived(config) {
   const base = withDefaults(config);
   const roles = normalizeRoles(base.roles ?? {});
@@ -146,8 +179,11 @@ function withDerived(config) {
   const crew = { ...base, roles, custom };
   crew.enabledRoles = ROLES.filter((role) => roles[role.key].enabled).map((role) => describeRole(crew, role));
   crew.automations = buildAutomations(crew);
+  crew.sourceLabels = buildSourceLabels(crew);
   crew.labels = buildLabels(crew);
   crew.paths = { skills: forward(base.skillsRepo.path), root: forward(base.project.root), worktrees: forward(base.worktreesDir) };
+  crew.scheduler = { ...crew.scheduler, ...schedulerHowTo(crew) };
+  crew.usesOrca = crew.scheduler.isOrca || roles.implementation.enabled;
   return crew;
 }
 
@@ -159,7 +195,8 @@ function normalizeRoles(roles) {
     // The Source label (and comment prefix) can be renamed when the shared team
     // already uses the default name for something else, such as an Area.
     const source = given?.source ?? role.automation?.source ?? null;
-    return [role.key, { ...(typeof given === "object" ? given : {}), enabled, schedule, source }];
+    const settings = { ...role.defaults, ...(typeof given === "object" ? given : {}) };
+    return [role.key, { ...settings, enabled, schedule, source }];
   }));
 }
 
@@ -176,18 +213,54 @@ function buildAutomations(crew) {
       skill: `${crew.project.slug}-${role.automation.skill}`,
       source: crew.roles[role.key].source,
       schedule: crew.roles[role.key].schedule,
-      precheck: role.automation.precheck ? `node ${forward(crew.skillsRepo.path)}/automations/ready-check.mjs` : null,
+      precheck: role.automation.precheck ? `node "${forward(crew.skillsRepo.path)}/automations/ready-check.mjs"` : null,
       timezone,
     }));
   const custom = crew.custom.filter((role) => role.schedule)
     .map((role) => ({ name: role.automationName, skill: role.skill, source: role.slug, schedule: role.schedule, precheck: null, timezone }));
+  return [...builtIn, ...custom].map((job) => ({ ...job, run: runCommand(crew, job) }));
+}
+
+// The harness-neutral way to run a job: what cron, Task Scheduler and the like call.
+function runCommand(crew, job) {
+  return `node "${forward(crew.skillsRepo.path)}/automations/run-job.mjs" ${job.skill} --name "${job.name}"${job.precheck ? " --precheck" : ""}`;
+}
+
+// How to run a job now and where its past runs are, per harness (for the reference).
+function schedulerHowTo(crew) {
+  const runJob = `\`node "${forward(crew.skillsRepo.path)}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`;
+  const logs = `\`~/.project-crew/logs/${crew.project.slug}/<skill>/\``;
+  const howTo = {
+    orca: { runNow: "`orca automations run <id>` (it skips the precheck)", history: "`orca automations runs --id <id>`, or Orca's Automations screen" },
+    cron: { runNow: runJob, history: `the logs in ${logs}; the jobs: \`crontab -l\`, each under a \`# project-crew:\` line` },
+    "windows-task": { runNow: `${runJob}, or \`schtasks /Run /TN "\\project-crew\\<job>"\``, history: `the logs in ${logs}; the jobs: Task Scheduler, folder \`project-crew\`` },
+    other: { runNow: runJob, history: `${crew.scheduler.label}'s own run history, and the logs in ${logs} when it calls run-job.mjs` },
+    none: { runNow: runJob, history: `the logs in ${logs}` },
+  };
+  return howTo[crew.scheduler.harness];
+}
+
+// Every enabled role that signs its comments gets a Source label, scheduled or not:
+// a role run only by hand still files issues with it.
+function buildSourceLabels(crew) {
+  const scheduled = new Map(crew.automations.map((automation) => [automation.source, automation.name]));
+  const describe = (source, title) => (scheduled.has(source) ? `the scheduled job "${scheduled.get(source)}"` : `the ${title} role, run by hand`);
+  const builtIn = ROLES.filter((role) => crew.roles[role.key].enabled && crew.roles[role.key].source)
+    .map((role) => ({ name: crew.roles[role.key].source, what: describe(crew.roles[role.key].source, role.title.toLowerCase()) }));
+  const custom = crew.custom.map((role) => ({ name: role.slug, what: describe(role.slug, role.title.toLowerCase()) }));
   return [...builtIn, ...custom];
 }
 
 function buildLabels(crew) {
   const areas = [...new Set([...(crew.repos ?? []).map((repo) => repo.area), ...(crew.linear.extraAreas ?? []), "skills"])].filter(Boolean);
-  const sources = ["session", "follow-up", ...crew.automations.map((automation) => automation.source).filter(Boolean)];
+  const sources = ["session", "follow-up", ...crew.sourceLabels.map((label) => label.name)];
   return { areas, sources: [...new Set(sources)], types: ["Bug", "Feature", "Improvement", "refactor", "content", "chore", "research"] };
+}
+
+// The Orca CLI: ORCA_CLI_COMMAND in Orca sessions (an empty value counts as unset),
+// else tools.orcaCli, else `orca` on PATH.
+export function orcaCommand(config) {
+  return process.env.ORCA_CLI_COMMAND || config?.tools?.orcaCli || "orca";
 }
 
 export function plannedFiles(crew) {

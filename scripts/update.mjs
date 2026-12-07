@@ -8,7 +8,8 @@
 //
 // Per file it does a three-way merge with `git merge-file`:
 //   base   = the old templates (at crew.lock.json's crewCommit) rendered with the old
-//            crew.json (--base-config, else the one committed at HEAD),
+//            crew.json: --base-config, else the one crew.lock.json recorded at the
+//            last render or update, else (older locks) the one committed at HEAD,
 //   theirs = the current templates rendered with the new crew.json (the working copy),
 //   ours   = the file as it is in the skills repo.
 // Run it in a worktree of the skills repo on a new branch, never in the live checkout.
@@ -24,11 +25,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { loadCrew, plannedFiles } from "./crew.mjs";
+import { crewFromConfig, loadCrew, plannedFiles, readCrewConfig } from "./crew.mjs";
+import { CREW_ROOT, crewCommit, readLock, writeLock } from "./lock.mjs";
 import { render } from "./template.mjs";
-
-const CREW_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function git(args, options = {}) {
   return execFileSync("git", args, { encoding: "utf8", ...options });
@@ -46,21 +45,14 @@ function parseArgs(argv) {
   return args;
 }
 
-function currentCrewCommit() {
-  const quiet = { stdio: ["ignore", "pipe", "ignore"] };
-  try {
-    const commit = git(["-C", CREW_ROOT, "rev-parse", "HEAD"], quiet).trim();
-    return git(["-C", CREW_ROOT, "status", "--porcelain", "templates"], quiet).trim() ? `${commit}+uncommitted` : commit;
-  } catch {
-    return "unknown";
-  }
-}
-
 // The template text at the commit the project was rendered from; current text when
 // that commit is unknown or the template didn't exist then.
+// A project rendered from uncommitted templates at the current HEAD (a template
+// being changed here) gets the working copy too.
 function oldTemplate(lockCommit, template) {
-  const commit = lockCommit?.split("+")[0];
-  if (commit && commit !== "unknown") {
+  const [commit, dirty] = lockCommit?.split("+") ?? [];
+  const renderedFromWorkingCopy = dirty && commit === crewCommit().split("+")[0];
+  if (commit && commit !== "unknown" && !renderedFromWorkingCopy) {
     try {
       return git(["-C", CREW_ROOT, "show", `${commit}:templates/${template}`], { stdio: ["ignore", "pipe", "ignore"] });
     } catch {
@@ -74,10 +66,13 @@ function renderWith(text, file, crew) {
   return file.copy ? text : render(text, crew, file.item);
 }
 
-function loadBaseCrew(args, tmp) {
-  const file = args.baseConfig ?? path.join(tmp, "base-crew.json");
-  if (!args.baseConfig) writeFileSync(file, git(["-C", args.repo, "show", "HEAD:crew.json"]));
-  return loadCrew(file);
+// The crew.json the files were last rendered with. A committed crew.json may already
+// hold the change being applied, so HEAD is only the fallback for older locks.
+function loadBaseCrew(args, lock) {
+  if (args.baseConfig) return loadCrew(args.baseConfig);
+  if (lock.crew) return crewFromConfig(lock.crew, "crew.lock.json");
+  const committed = git(["-C", args.repo, "show", "HEAD:crew.json"], { stdio: ["ignore", "pipe", "pipe"] });
+  return crewFromConfig(JSON.parse(committed), "HEAD:crew.json");
 }
 
 function targetFor(file, crew, repo) {
@@ -119,23 +114,14 @@ function writeTarget(file, plan, args) {
   return args.workspaceOut ? path.join(args.workspaceOut, path.basename(plan.target)) : undefined;
 }
 
-function writeLock(repo, files) {
-  const lock = {
-    crewCommit: currentCrewCommit(),
-    renderedAt: new Date().toISOString(),
-    files: files.map((file) => ({ out: file.workspace ? `<project root>/${file.out}` : file.out, template: file.template })),
-  };
-  writeFileSync(path.join(repo, "crew.lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
-}
-
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const tmp = mkdtempSync(path.join(os.tmpdir(), "crew-update-"));
   try {
-    const newCrew = loadCrew(path.join(args.repo, "crew.json"));
-    const baseCrew = loadBaseCrew(args, tmp);
-    const lockFile = path.join(args.repo, "crew.lock.json");
-    const lock = existsSync(lockFile) ? JSON.parse(readFileSync(lockFile, "utf8")) : { crewCommit: "unknown" };
+    const crewFile = path.join(args.repo, "crew.json");
+    const newCrew = loadCrew(crewFile);
+    const lock = readLock(args.repo);
+    const baseCrew = loadBaseCrew(args, lock);
     const files = plannedFiles(newCrew);
     const baseFiles = new Map(plannedFiles(baseCrew).map((file) => [file.out, file]));
     const context = { newCrew, baseCrew, baseFiles, lock, repo: args.repo, tmp };
@@ -154,7 +140,7 @@ function main() {
     for (const [out, file] of baseFiles) {
       if (!kept.has(out)) console.log(`${"role removed: delete?".padEnd(26)} ${targetFor(file, baseCrew, args.repo)}`);
     }
-    if (args.write) writeLock(args.repo, files);
+    if (args.write) writeLock(args.repo, readCrewConfig(crewFile), files);
     else console.log("\nNothing written. Run again with --write.");
   } finally {
     rmSync(tmp, { recursive: true, force: true });

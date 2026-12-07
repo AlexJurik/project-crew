@@ -78,7 +78,7 @@ If Linear is unreachable, finish the work, then say in your final message exactl
 
 ## 4. Scheduled runs
 
-Orca runs some of these skills on a schedule ({{project.slug}}/reference.md lists them). In a scheduled run:
+Some of these skills run as scheduled jobs ({{project.slug}}/reference.md, "Scheduled jobs", lists them and where they run). In a scheduled run:
 
 - Nobody is watching. Never stop to ask or wait for approval in the terminal. Questions go on the board as **Needs decision** issues with your recommendation; where a skill would ask, take the cautious choice and say so in your final message.
 - Sign every comment with the job's Source label in brackets, such as `[product-owner]`.

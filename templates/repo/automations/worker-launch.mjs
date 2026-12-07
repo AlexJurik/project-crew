@@ -12,7 +12,7 @@
 //           agent's models, for the owner to pick again.
 //   exit 4  nothing: the agent isn't installed. stderr lists the installed agents.
 //   exit 2  Orca or crew.json couldn't be read.
-// Variable: ORCA_CLI_COMMAND overrides tools.orcaCli.
+// Variable: ORCA_CLI_COMMAND overrides tools.orcaCli (an empty value counts as unset).
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -84,7 +84,7 @@ function main() {
   const role = process.argv[2];
   if (!AGENT_ROLES.includes(role)) throw new Error(`Usage: node worker-launch.mjs <${AGENT_ROLES.join("|")}>`);
   const config = JSON.parse(readFileSync(path.join(SKILLS_DIR, "crew.json"), "utf8"));
-  const orca = process.env.ORCA_CLI_COMMAND ?? config.tools?.orcaCli ?? "orca";
+  const orca = process.env.ORCA_CLI_COMMAND || config.tools?.orcaCli || "orca";
   const choice = chosenAgents(config)[role];
 
   const installed = installedAgents(orca).map((agent) => agent.id);
@@ -93,7 +93,8 @@ function main() {
     process.exitCode = MISSING_AGENT;
     return;
   }
-  const models = agentModels(orca, choice.agent);
+  // No model chosen: nothing to check, and some agents can't list models at all.
+  const models = choice.model ? agentModels(orca, choice.agent) : [];
   const launch = resolveLaunch(choice, models);
   console.log(launch.flags.join(" "));
   if (launch.fallback) {
