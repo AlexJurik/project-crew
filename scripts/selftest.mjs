@@ -1,0 +1,86 @@
+// Checks the templates and scripts end to end on a throwaway project:
+// 1. renders the example crew and expects only FILL markers to be left,
+// 2. fills one section by hand, commits, enables another role,
+// 3. runs update.mjs and expects the role merged in and the hand-written text kept.
+// Run it after changing a template or a script: node scripts/selftest.mjs
+
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const EXAMPLE = path.join(HERE, "..", "templates", "crew.example.json");
+const HAND_WRITTEN = "   - Brightdesk has no phone support.";
+
+function run(script, args, cwd) {
+  return execFileSync(process.execPath, [path.join(HERE, script), ...args], { encoding: "utf8", cwd });
+}
+
+function git(args, cwd) {
+  return execFileSync("git", ["-c", "user.name=selftest", "-c", "user.email=selftest@example.invalid", ...args], { cwd, encoding: "utf8" });
+}
+
+function assert(condition, message) {
+  if (!condition) throw new Error(`FAIL: ${message}`);
+  console.log(`ok   ${message}`);
+}
+
+function writeConfig(root) {
+  const crew = JSON.parse(readFileSync(EXAMPLE, "utf8"));
+  crew.project.root = root;
+  crew.skillsRepo.path = path.join(root, "skills");
+  crew.worktreesDir = path.join(root, "wt");
+  crew.roles.sales.enabled = false;
+  mkdirSync(crew.skillsRepo.path, { recursive: true });
+  const file = path.join(crew.skillsRepo.path, "crew.json");
+  writeFileSync(file, JSON.stringify(crew, null, 2));
+  return { crew, file };
+}
+
+function checkFindings(dir) {
+  try {
+    run("check.mjs", [dir]);
+    return [];
+  } catch (error) {
+    return error.stdout.trim().split("\n");
+  }
+}
+
+function main() {
+  const root = mkdtempSync(path.join(os.tmpdir(), "crew-selftest-"));
+  try {
+    const { crew, file } = writeConfig(root);
+    const skills = crew.skillsRepo.path;
+    run("render.mjs", [file]);
+    const findings = checkFindings(skills);
+    assert(findings.length > 0 && findings.every((line) => line.includes("  FILL  ")), "render leaves only FILL markers");
+
+    const parent = path.join(skills, crew.project.slug, "SKILL.md");
+    const filled = readFileSync(parent, "utf8").replace(/^<!-- FILL: 2–6 bullets.*$/m, HAND_WRITTEN);
+    writeFileSync(parent, filled);
+    git(["init", "-q", "-b", "main"], skills);
+    git(["add", "-A"], skills);
+    git(["commit", "-qm", "init"], skills);
+
+    crew.roles.sales.enabled = true;
+    writeFileSync(file, JSON.stringify(crew, null, 2));
+    const report = run("update.mjs", [skills, "--write"]);
+    const merged = readFileSync(parent, "utf8");
+    assert(!report.includes("conflict"), "update merges without conflicts");
+    assert(merged.includes(`\`${crew.project.slug}-sales\``), "update adds the new role to the routing table");
+    assert(merged.includes(HAND_WRITTEN), "update keeps hand-written text");
+    assert(report.includes(`new                        ${path.join(skills, `${crew.project.slug}-sales`, "SKILL.md")}`), "update writes the new role's skill");
+    console.log("\nAll good.");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

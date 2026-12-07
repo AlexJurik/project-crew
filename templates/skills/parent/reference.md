@@ -1,0 +1,52 @@
+# {{project.name}} reference
+
+Facts that change. Keep them here, once; skills link to this file. Fix a fact here when you find it wrong.
+
+## The product
+
+- {{project.summary}}
+- Customers: {{project.customers}}.
+- Goal now: {{project.goal}}
+- Markets: {{project.markets}}. Languages: {{project.languages}}.
+<!-- FILL: plans and prices, the main features, and where the product's own words live (site copy, glossary). Keep it to what an agent must look up. -->
+
+## Repos
+
+| Folder under `{{paths.root}}` | GitHub | What | Linear Area |
+|---|---|---|---|
+{{#each repos}}
+| `{{.folder}}` | {{.github}} | {{.what}} | `{{.area}}` |
+{{/each}}
+| `{{skillsRepo.folder}}` | {{#if skillsRepo.github}}{{skillsRepo.github}}{{else}}none yet{{/if}} | These skills and the automation scripts | `skills` |
+| `{{worktreesFolder}}` | none | Agents' own git worktrees | — |
+
+## Local preview
+
+<!-- FILL: how to run each repo locally (commands, ports, env files a new worktree lacks, test accounts or demo modes). -->
+
+## Data agents may read
+
+<!-- FILL: each source with how to reach it read-only: production database (command, read-only user), analytics (tool and project id, what it covers and since when), SEO tool, payments dashboard. Say what each does NOT cover. -->
+
+## Linear
+
+- Workspace {{linear.workspace}}, team `{{linear.team}}`, project `{{linear.project}}`{{#if linear.projectUrl}}: {{linear.projectUrl}}{{/if}}.
+- Board guide: the project document "How this board works".
+- Linear's GitHub app links PRs whose branch holds the issue ID.
+
+## Orca
+
+- CLI: `ORCA_CLI_COMMAND` in Orca sessions, else `{{tools.orcaCli}}`.
+{{#if automations}}
+- Automations (workspace `{{paths.root}}`, time zone {{project.timezone}}). Each prompt only points at its skill:
+{{#each automations}}
+  - **{{.name}}** (`{{.schedule}}`): skill `{{.skill}}`{{#if .precheck}}, precheck `{{.precheck}}`{{/if}}.
+{{/each}}
+{{/if}}
+{{#if roles.implementation}}
+- Workers: `orca orchestration worker-start --environment local --worktree current --agent {{tools.builder}}|{{tools.reviewer}} --spec-file <file>`. Briefs go in files; never heredocs.
+{{/if}}
+
+## Known quirks
+
+<!-- FILL: checks that always fail on branches, tools that misbehave on this OS, anything that cost an agent time once. Empty is fine at the start: write "None yet." -->

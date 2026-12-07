@@ -1,0 +1,44 @@
+# crew.json
+
+The one input of a crew. It lives at the root of the project's skills repo and is committed with it; `ready-check.mjs` reads it at run time. Example: [../templates/crew.example.json](../templates/crew.example.json). Paths may use forward slashes on Windows.
+
+| Field | Required | Meaning |
+|---|---|---|
+| `crewVersion` | yes | `1`. |
+| `project.name` | yes | The product's name as people write it. Used in skill text and automation names. |
+| `project.slug` | yes | Lower-case, digits and dashes. The parent skill's name and the prefix of every other skill. |
+| `project.root` | yes | The workspace folder holding the repos. Automations run here; `AGENTS.md` goes here. |
+| `project.summary` | no* | One or two sentences: what it is. |
+| `project.customers` | no* | Who uses and pays, in plain words ("gyms and their coaches"). |
+| `project.goal` | no* | The goal now, measurable. Proposing roles rank by it. |
+| `project.markets`, `project.languages` | no* | Where it sells, which languages it ships. |
+| `project.timezone` | no | IANA zone for automations. Default `UTC`. |
+| `owner.name` | yes | The person who decides. Skills say "only <owner> moves issues to Ready for agent". |
+| `skillsRepo.path` | yes | Where the project's skills repo lives (usually `<root>/skills`). |
+| `skillsRepo.github` | no | `owner/repo`, when it has a remote. |
+| `worktreesDir` | no | Where agents make worktrees. Default `<root>/wt`. |
+| `repos[]` | no | `folder` (under root), `github`, `what` (one line), `area` (its Linear Area label). |
+| `linear.team`, `linear.project` | yes | Team key (`BD`) and project name. |
+| `linear.workspace`, `linear.projectUrl` | no | For the reference file. |
+| `linear.extraAreas` | no | Area labels that aren't repos (`marketing`, `seo`). `skills` is always added. |
+| `tools.orcaCli` | no | Full path of the Orca CLI. Default `orca`. |
+| `tools.builder`, `tools.reviewer` | no | Orca agent ids for four eyes. Defaults `claude`, `codex`. |
+| `tools.automationAgent` | no | Agent that runs scheduled jobs. Default `claude`. |
+| `roles.<key>` | no | `true`, or `{ "enabled": true, "schedule": "…" }`. Keys and defaults: [roles.md](roles.md). `roles.implementation.maxIssues` (default 1) is how many issues the worker may hold at once. |
+| `custom[]` | no | `slug`, `title`, `purpose` (one sentence, ends with a full stop), `schedule` (or leave out), `proposesOnly`. |
+
+\* Missing text fields render as FILL markers, so `check.mjs` catches them.
+
+## What the scripts derive
+
+`scripts/crew.mjs` adds to the context the templates see:
+
+- `enabledRoles`: each enabled built-in role with its skill names.
+- `automations`: name (`<name> <role>`), skill, schedule, time zone, Source label, precheck.
+- `labels.areas`, `labels.sources`, `labels.types`: what Linear needs.
+- `paths.root`, `paths.skills`, `paths.worktrees`: forward-slash paths.
+- `skillsRepo.folder`, `worktreesFolder`: relative to the root, for the reference table.
+
+## Template syntax
+
+`{{a.b}}` a value (missing is an error), `{{#if a.b}}…{{else}}…{{/if}}`, `{{#unless …}}`, `{{#each list}}…{{.field}}…{{/each}}`. A role object counts as true when `enabled` is true. A block tag alone on its line takes the line with it. `<!-- FILL: … -->` marks prose the agent writes.

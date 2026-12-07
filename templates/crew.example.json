@@ -1,0 +1,52 @@
+{
+  "crewVersion": 1,
+  "project": {
+    "name": "Brightdesk",
+    "slug": "brightdesk",
+    "summary": "Brightdesk is a shared inbox and help desk for small online shops.",
+    "customers": "small online shops and their support staff",
+    "goal": "The first 20 paying shops.",
+    "markets": "Germany and Austria first, then the rest of the EU",
+    "languages": "English and German",
+    "timezone": "Europe/Berlin",
+    "root": "C:/Projects/brightdesk"
+  },
+  "owner": { "name": "Sam" },
+  "skillsRepo": { "path": "C:/Projects/brightdesk/skills", "github": "sam-example/brightdesk-skills" },
+  "worktreesDir": "C:/Projects/brightdesk/wt",
+  "repos": [
+    { "folder": "app", "github": "sam-example/brightdesk-app", "what": "The web app and its API", "area": "app" },
+    { "folder": "site", "github": "sam-example/brightdesk-site", "what": "brightdesk.example, the site and the blog", "area": "site" }
+  ],
+  "linear": {
+    "workspace": "Sam's workspace",
+    "team": "BD",
+    "project": "Brightdesk",
+    "projectUrl": "",
+    "extraAreas": ["marketing"]
+  },
+  "tools": {
+    "orcaCli": "C:/Users/sam/AppData/Local/Programs/orca/resources/bin/orca.exe",
+    "builder": "claude",
+    "reviewer": "codex",
+    "automationAgent": "claude"
+  },
+  "roles": {
+    "implementation": { "enabled": true, "schedule": "*/30 8-19 * * *", "maxIssues": 1 },
+    "prHygiene": { "enabled": true },
+    "productOwner": { "enabled": true },
+    "scaling": { "enabled": true, "schedule": "FREQ=WEEKLY;BYDAY=WE;BYHOUR=10;BYMINUTE=0" },
+    "marketing": { "enabled": true },
+    "sales": { "enabled": false },
+    "dailyDigest": { "enabled": true }
+  },
+  "custom": [
+    {
+      "slug": "support",
+      "title": "Support triage",
+      "purpose": "Reads yesterday's support tickets about Brightdesk itself and files the bugs and confusing screens they point to.",
+      "schedule": "FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+      "proposesOnly": true
+    }
+  ]
+}

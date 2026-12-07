@@ -1,0 +1,37 @@
+# {{project.name}} skills
+
+Skills and automation scripts for every agent that works on {{project.name}} (Claude Code, Codex, Orca automations). The live copy is `{{paths.skills}}`, always on `main`. It was set up by the `project-crew` skill; `crew.json` holds the project's facts and roles, `crew.lock.json` the templates it was rendered from.
+
+- `{{project.slug}}`: the parent. Routing, the rules (section 3), logging on Linear, scheduled runs.
+  - `reference.md`: facts that change (repos, data, IDs, known quirks).
+- `{{project.slug}}-linear`: how to use the Linear board (team {{linear.team}}) and how roles propose work.
+{{#each enabledRoles}}
+- {{.title}}: {{#each .skills}}`{{.}}` {{/each}}
+{{/each}}
+{{#each custom}}
+- {{.title}}: `{{.skill}}`
+{{/each}}
+- `automations/`: `sync-skills.mjs`{{#if roles.implementation}}, `ready-check.mjs` (the issue worker's precheck){{/if}}.
+
+Each rule is written once, in `{{project.slug}}/SKILL.md` section 3. Child skills point to it.
+
+## How agents find these skills
+
+- Every skill folder is linked (a directory junction) into `%USERPROFILE%\.claude\skills` and `%USERPROFILE%\.agents\skills`, so Claude Code and Codex list them.
+- `{{paths.root}}/AGENTS.md` (and `CLAUDE.md`, which imports it) holds the rules no session may skip and tells every session to load `{{project.slug}}`.
+
+## Scheduled jobs
+
+{{#if automations}}
+{{#each automations}}
+- **{{.name}}** (`{{.schedule}}`, {{.timezone}}): skill `{{.skill}}`.
+{{/each}}
+{{else}}
+None.
+{{/if}}
+
+## Changing a skill
+
+Like code: a branch in a worktree under `{{paths.worktrees}}`, a draft PR, {{owner.name}} merges. Never edit the live checkout. `automations/sync-skills.mjs` fast-forwards it to `origin/main`{{#if roles.implementation}} (the issue worker's precheck runs it every time){{/if}}; to pick up a merge sooner, `git -C {{paths.skills}} pull --ff-only`.
+
+To add a role or take newer templates, ask an agent to run `project-crew` for {{project.name}}.
