@@ -80,6 +80,7 @@ If Linear is unreachable, finish the work, then say in your final message exactl
 
 Some of these skills run as scheduled jobs ({{project.slug}}/reference.md, "Scheduled jobs", lists them and where they run). In a scheduled run:
 
+- First run `node "{{paths.skills}}/automations/sync-skills.mjs"`. It fast-forwards the skills checkout and the project's checkouts to `origin/main`, and leaves one alone when it is not on a clean `main`. Repeat any line that says "not synced" or "sync failed" in your final message.
 - Nobody is watching. Never stop to ask or wait for approval in the terminal. Questions go on the board as **Needs decision** issues with your recommendation; where a skill would ask, take the cautious choice and say so in your final message.
 - Sign every comment with the job's Source label in brackets, such as `[product-owner]`.
 - Add at most 3 new issues per run. Proposing roles never move issues out of Triage or Needs decision (`{{project.slug}}-linear`, "Proposing work").

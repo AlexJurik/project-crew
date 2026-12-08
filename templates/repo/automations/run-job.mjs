@@ -3,8 +3,9 @@
 // start a command) calls it; you can too, to run a job now.
 //
 // 1. It skips the run when the same job is still running.
-// 2. --precheck: runs ready-check.mjs (which also syncs the skills) and stops unless
-//    it exits 0. Otherwise it syncs the skills itself (sync-skills.mjs).
+// 2. --precheck: runs ready-check.mjs (which also syncs the checkouts) and stops
+//    unless it exits 0. Otherwise it syncs the skills and project checkouts itself
+//    (sync-skills.mjs).
 // 3. It starts the agent in project.root with the job's prompt on stdin, and waits.
 //
 // Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]
@@ -21,7 +22,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { syncSkills } from "./sync-skills.mjs";
+import { syncCheckouts } from "./sync-skills.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(HERE, "..");
@@ -37,7 +38,7 @@ export function jobPrompt({ skills, slug, name, skill }) {
   return [
     `You run the scheduled job "${name}".`,
     "",
-    `First run \`node "${skills}/automations/sync-skills.mjs"\` (it fast-forwards the skills to origin/main).`,
+    `First run \`node "${skills}/automations/sync-skills.mjs"\` (it fast-forwards the skills and the project checkouts to origin/main).`,
     `Then read ${skills}/${slug}/SKILL.md, ${skills}/${slug}-linear/SKILL.md and ${skills}/${skill}/SKILL.md, and follow them.`,
     `If the last one doesn't exist, end with "${skill} is not merged yet." and stop.`,
     "",
@@ -150,7 +151,7 @@ function main() {
       const status = precheck(fd);
       if (status !== 0) return status === 1 ? 0 : 2;
     } else {
-      log(fd, syncSkills());
+      log(fd, syncCheckouts());
     }
     const status = startAgent(crew, prompt, fd);
     log(fd, `job "${args.name}" ended ${new Date().toISOString()} with exit code ${status}`);
