@@ -114,7 +114,7 @@ Tell the owner: what was created (skills, labels, scheduled jobs, where they run
 
 Report, don't fix (each fix is mode B or C, or a step for the owner):
 
-- The live skills checkout is on a clean `main` and up to date (`node <skills>/automations/sync-skills.mjs`; it fast-forwards a clean `main` as it checks, which is the one change the audit makes, and what every job does anyway).
+- The live skills checkout and the project's checkouts are on a clean `main` and up to date (`node <skills>/automations/sync-skills.mjs`; it fast-forwards a clean `main` as it checks, which is the one change the audit makes, and what every job does anyway).
 - `check.mjs` on the skills repo is clean; `update.mjs` without `--write` shows nothing but "unchanged" (otherwise the project is behind its templates or `crew.json`). With a lock that has no `crew` field, this only compares against `HEAD:crew.json`: say so in the report.
 - Every skill folder is linked in both skill folders ([references/install.md](references/install.md)).
 - `node scripts/models.mjs <crew.json>` prints `ok` for every agent: each is installed and its model and effort are still listed. "No model chosen" or a missing model: offer mode B.

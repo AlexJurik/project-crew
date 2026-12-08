@@ -37,7 +37,7 @@ node <this skill>/scripts/automations.mjs <skills repo>/crew.json --json     # e
 
 `--harness <id>` previews another scheduler without changing `crew.json`. The script skips names that already exist. It never edits or removes a job. Without `--apply` it changes nothing and lists the jobs that already exist; in Orca it also says whether each runs on the agent and model of `agents.automation`, which is what an audit needs. When the scheduler can't be reached, it still plans.
 
-Every prompt first runs `node "<skills>/automations/sync-skills.mjs"`, so merged skill PRs reach each job even without the issue worker.
+Every prompt first runs `node "<skills>/automations/sync-skills.mjs"`, and the parent skill's "Scheduled runs" says so too, for jobs made before the prompt had that line. It fast-forwards the skills checkout and each repo in `crew.json` (`repos`, under `project.root`) to `origin/main`, so merged skill PRs reach each job even without the issue worker, and sessions read current code. It leaves a checkout alone, and says why, when it is not on a clean `main` or has no remote.
 
 What each job is:
 
@@ -53,7 +53,7 @@ cron and Task Scheduler use the machine's clock, not `project.timezone`. The scr
 `<skills>/automations/run-job.mjs <skill> --name "<job>" [--precheck] [--dry-run]` is the harness-neutral way to run a job. cron and Task Scheduler call it. Any scheduler that can run a command can call it. The owner can call it to run a job now. It:
 
 1. skips the run when the same job is still running;
-2. with `--precheck`, runs `ready-check.mjs`, which also syncs the skills, and stops unless it exits 0. Without `--precheck`, it syncs the skills itself;
+2. with `--precheck`, runs `ready-check.mjs`, which also syncs the skills and project checkouts, and stops unless it exits 0. Without `--precheck`, it syncs them itself;
 3. starts the agent in the root with the prompt on stdin. That is `scheduler.command` when set; otherwise it is built from `agents.automation`: `claude -p --model <id> --effort <level>` or `codex exec -m <id> -c model_reasoning_effort=<level> -`, without the model flags when no model was chosen. `{prompt}` in `scheduler.command` puts the prompt in an argument instead;
 4. logs everything to `~/.project-crew/logs/<slug>/<skill>/<time>.log`.
 

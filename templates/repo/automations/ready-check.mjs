@@ -7,7 +7,7 @@
 // other result skips the run, so an empty queue costs no agent time. A crashed run
 // leaves agent-working behind and blocks new runs until the owner removes the
 // label: that is on purpose.
-// Before checking, it fast-forwards the live skills checkout (sync-skills.mjs).
+// Before checking, it fast-forwards the live skills and project checkouts (sync-skills.mjs).
 //
 // It asks Linear through Orca (`orca linear`) when the jobs run in Orca, and
 // through Linear's API otherwise, with a personal API key from LINEAR_API_KEY or
@@ -26,7 +26,7 @@ import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { syncSkills } from "./sync-skills.mjs";
+import { syncCheckouts } from "./sync-skills.mjs";
 
 const SKILLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WORKING_LABEL = "agent-working";
@@ -126,7 +126,7 @@ function skip(reason) {
 }
 
 try {
-  console.log(syncSkills());
+  console.log(syncCheckouts());
   await main();
 } catch (error) {
   console.error(error.message);
