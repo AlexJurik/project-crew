@@ -31,7 +31,7 @@ import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, 
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { commandLine, headlessCommand, reportCapture, spawnAgent, stopAgent } from "./agent-command.mjs";
+import { awaitAgent, commandLine, headlessCommand, reportCapture, spawnAgent } from "./agent-command.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(HERE, "..");
@@ -140,22 +140,12 @@ function supervise(dir) {
   child.stdin.on("error", () => {}); // An agent that exits early closes its stdin.
   child.stdin.end(readFileSync(path.join(dir, "brief.md")));
   writeStatus(dir, { ...status, state: "running", supervisorPid: process.pid, agentPid: child.pid });
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    stopAgent(child);
-  }, status.timeoutMinutes * 60_000);
-  let finished = false;
-  const finish = (code, error) => {
-    if (finished) return;
-    finished = true;
-    clearTimeout(timer);
+  awaitAgent(child, status.timeoutMinutes * 60_000).then(({ code, timedOut, error }) => {
     for (const fd of new Set([log, stdout])) closeSync(fd);
     const state = timedOut ? "timeout" : code === 0 ? "done" : "failed";
-    writeStatus(dir, { ...readStatus(dir), state, exitCode: code, error, endedAt: new Date().toISOString() });
-  };
-  child.on("error", (error) => finish(null, `could not start the agent: ${error.message}`));
-  child.on("exit", (code) => finish(code));
+    const startError = error ? `could not start the agent: ${error.message}` : undefined;
+    writeStatus(dir, { ...readStatus(dir), state, exitCode: code, error: startError, endedAt: new Date().toISOString() });
+  });
 }
 
 // ---- wait -------------------------------------------------------------------------
