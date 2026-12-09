@@ -17,16 +17,17 @@
 // Output goes to ~/.project-crew/logs/<slug>/<skill>/<time>.log (CREW_LOGS_DIR
 // overrides ~/.project-crew/logs). Exit code: the agent's, 0 for a skipped run, 2
 // when the precheck fails.
-// The agent is stopped after CREW_JOB_TIMEOUT_MINUTES (default 180). It gets that
-// deadline as CREW_JOB_DEADLINE (an ISO time), so the four-eyes workers it starts
-// (worker-run.mjs) end before it does.
+// The agent, and everything it started, is stopped after CREW_JOB_TIMEOUT_MINUTES
+// (default 180), and the run exits 1. The agent gets that deadline as
+// CREW_JOB_DEADLINE (an ISO time), so the four-eyes workers it starts (worker-run.mjs)
+// end before it does.
 
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { commandLine, headlessCommand, spawnAgentSync } from "./agent-command.mjs";
+import { commandLine, headlessCommand, spawnAgent, stopAgent } from "./agent-command.mjs";
 import { syncCheckouts } from "./sync-skills.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -125,6 +126,34 @@ function precheck(fd) {
   return result.status ?? 2;
 }
 
+// Runs the agent to its end, or stops it and everything it started at the time limit
+// (a plain timeout would stop only the Windows shell it runs under). Resolves to its
+// exit code, 1 when it couldn't start or ran out of time.
+function waitForAgent(argv, { input, ...options }, fd) {
+  return new Promise((resolve) => {
+    const child = spawnAgent(argv, { ...options, stdio: ["pipe", fd, fd] });
+    child.stdin.on("error", () => {}); // An agent that exits early closes its stdin.
+    child.stdin.end(input);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stopAgent(child);
+    }, TIMEOUT_MS);
+    const finish = (code) => {
+      clearTimeout(timer);
+      resolve(timedOut ? 1 : (code ?? 1));
+    };
+    child.on("error", (error) => {
+      log(fd, `could not start the agent: ${error.message}`);
+      finish(1);
+    });
+    child.on("exit", (code) => {
+      if (timedOut) log(fd, `stopped the agent: past the time limit of ${TIMEOUT_MS / 60_000} minutes`);
+      finish(code);
+    });
+  });
+}
+
 function startAgent(crew, { prompt, agent }, fd) {
   const [program, ...rest] = agentCommand(crew, agent);
   const inline = rest.some((arg) => arg.includes("{prompt}"));
@@ -133,12 +162,10 @@ function startAgent(crew, { prompt, agent }, fd) {
   const argv = [program, ...rest.map((arg) => arg.replaceAll("{prompt}", oneLine))];
   log(fd, `$ ${commandLine(argv)}${inline ? "" : "  < prompt"}`);
   const env = { ...process.env, CREW_JOB_DEADLINE: new Date(Date.now() + TIMEOUT_MS).toISOString() };
-  const result = spawnAgentSync(argv, { cwd: crew.project.root, env, input: inline ? "" : prompt, stdio: ["pipe", fd, fd], timeout: TIMEOUT_MS });
-  if (result.error) log(fd, `could not start the agent: ${result.error.message}`);
-  return result.status ?? 1;
+  return waitForAgent(argv, { cwd: crew.project.root, env, input: inline ? "" : prompt }, fd);
 }
 
-function main() {
+async function main() {
   const args = parseArgs(process.argv.slice(2));
   const crew = JSON.parse(readFileSync(path.join(SKILLS_DIR, "crew.json"), "utf8"));
   const slug = crew.project.slug;
@@ -163,7 +190,7 @@ function main() {
     } else {
       log(fd, syncCheckouts());
     }
-    const status = startAgent(crew, { prompt, agent: args.agent }, fd);
+    const status = await startAgent(crew, { prompt, agent: args.agent }, fd);
     log(fd, `job "${args.name}" ended ${new Date().toISOString()} with exit code ${status}`);
     return status;
   } finally {
@@ -174,7 +201,7 @@ function main() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    process.exitCode = main();
+    process.exitCode = await main();
   } catch (error) {
     console.error(error.message);
     process.exitCode = 2;
