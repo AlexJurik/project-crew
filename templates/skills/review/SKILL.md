@@ -22,7 +22,7 @@ Read the issue (all comments), the design note, and each PR's diff (`gh pr diff 
 ## Test
 
 1. Run the tests and type checks in the builder's worktrees. Don't edit files there; if a run changes tracked files, `git -C <worktree> checkout -- .` and say so.
-2. See it work in a local preview (`{{project.slug}}/reference.md`), started from the builder's worktree. Walk through each acceptance criterion. For anything visible, screenshots at 375 px and 1280 px, light and dark, with Orca's browser (`orca-cli` skill), attached to your comment. Stop the servers you started.
+2. See it work in a local preview (`{{project.slug}}/reference.md`), started from the builder's worktree. Walk through each acceptance criterion. For anything visible, screenshots at 375 px and 1280 px, light and dark, with Orca's browser (`orca-cli` skill), attached to your comment. Keep the PID of every server you start and stop only those PIDs, never by name or command-line pattern (`{{project.slug}}/reference.md`, "Local preview").
 3. Say exactly what you couldn't test locally. <!-- FILL: what can't be tested locally in this project (hardware, payments, email delivery), or delete this comment. -->
 
 ## Verdict

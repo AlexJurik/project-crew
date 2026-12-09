@@ -12,6 +12,7 @@ Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` first. 
 - One worktree per repo you change, per `{{project.slug}}` rule 3.3, named `<issue-id>-<repo>` under `{{paths.worktrees}}`, on the branch you were given.
 - If the issue links an open PR, continue on that PR's branch: `git -C <repo> worktree add {{paths.worktrees}}/<issue-id>-<repo> <pr-branch>` after `fetch`, rebase onto origin/main, push with `--force-with-lease`. No second PR.
 - Local preview: see `{{project.slug}}/reference.md`.
+- Keep the PID of every server you start and stop only those PIDs when you are done, never by name or command-line pattern (`{{project.slug}}/reference.md`, "Local preview").
 
 ## How
 

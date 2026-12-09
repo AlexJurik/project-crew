@@ -15,6 +15,8 @@ Skills and automation scripts for every agent that works on {{project.name}} (Cl
 
 Each rule is written once, in `{{project.slug}}/SKILL.md` section 3. Child skills point to it.
 
+<!-- FILL: skills and files this project keeps by hand, outside project-crew (workflows, prompts, data files), or delete this comment. -->
+
 ## How agents find these skills
 
 - Every skill folder is linked (a directory junction) into `%USERPROFILE%\.claude\skills` and `%USERPROFILE%\.agents\skills`, so Claude Code and Codex list them.

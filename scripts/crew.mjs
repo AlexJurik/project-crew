@@ -100,15 +100,38 @@ function validate(config, file) {
   const missing = required.filter((key) => key.split(".").reduce((value, part) => value?.[part], config) === undefined);
   if (missing.length) throw new Error(`${file} is missing: ${missing.join(", ")}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(config.project.slug)) throw new Error("project.slug must be lower-case letters, digits and dashes");
-  const effortOnly = Object.entries(chosenAgents(config)).filter(([, choice]) => choice.effort && !choice.model).map(([role]) => role);
-  if (effortOnly.length) throw new Error(`agents.${effortOnly.join(", agents.")}: an effort needs a model (Orca takes --effort only with --model)`);
+  const choices = [
+    ...Object.entries(chosenAgents(config)).map(([role, choice]) => [`agents.${role}`, choice]),
+    ...jobAgentOverrides(config),
+  ];
+  const effortOnly = choices.filter(([, choice]) => choice.effort && !choice.model).map(([where]) => where);
+  if (effortOnly.length) throw new Error(`${effortOnly.join(", ")}: an effort needs a model (Orca takes --effort only with --model)`);
   const harness = config.scheduler?.harness ?? "orca";
   if (!(harness in HARNESSES)) throw new Error(`scheduler.harness must be one of: ${Object.keys(HARNESSES).join(", ")}`);
   if (harness === "other" && !config.scheduler?.label) throw new Error('scheduler.label is required with scheduler.harness "other": name the scheduler');
+  const extraSources = config.linear.extraSources;
+  if (extraSources !== undefined && !(Array.isArray(extraSources) && extraSources.every((source) => source?.name && source?.what))) {
+    throw new Error("linear.extraSources must be a list of { \"name\": …, \"what\": … }");
+  }
   const command = config.scheduler?.command;
   if (command !== undefined && !(Array.isArray(command) && command.length && command.every((part) => typeof part === "string"))) {
     throw new Error("scheduler.command must be a non-empty array of strings");
   }
+}
+
+export function jobAgentOverrides(config) {
+  const roles = Object.entries(config.roles ?? {})
+    .filter(([, given]) => given?.agent)
+    .map(([key, given]) => [`roles.${key}.agent`, agentChoice(given.agent)]);
+  const custom = (config.custom ?? [])
+    .filter((role) => role.agent)
+    .map((role) => [`custom ${role.slug}.agent`, agentChoice(role.agent)]);
+  return [...roles, ...custom];
+}
+
+function agentChoice(given) {
+  const choice = typeof given === "string" ? { agent: given } : given;
+  return { agent: choice.agent ?? "", model: choice.model ?? "", effort: choice.effort ?? "" };
 }
 
 // Labels are the shared team's: an Area and a Source can't have the same name.
@@ -152,10 +175,19 @@ function withDefaults(config) {
 // Each agent as the templates print it: the agent, and the model and effort the
 // owner chose, or "its default model" when none was chosen.
 function describeAgents(config) {
-  return Object.fromEntries(Object.entries(chosenAgents(config)).map(([role, choice]) => {
-    const model = choice.model ? `${choice.model}${choice.effort ? ` at ${choice.effort}` : ""}` : "its default model";
-    return [role, { ...choice, label: `${choice.agent}, ${model}` }];
-  }));
+  return Object.fromEntries(Object.entries(chosenAgents(config)).map(([role, choice]) => [role, describeAgent(choice)]));
+}
+
+function describeAgent(choice) {
+  const model = choice.model ? `${choice.model}${choice.effort ? ` at ${choice.effort}` : ""}` : "its default model";
+  return { ...choice, label: `${choice.agent}, ${model}` };
+}
+
+function jobAgent(crew, override) {
+  if (!override) return { agent: crew.agents.automation, ownAgent: false };
+  const choice = agentChoice(override);
+  const agent = describeAgent({ ...choice, agent: choice.agent || crew.agents.automation.agent });
+  return { agent, ownAgent: agent.label !== crew.agents.automation.label };
 }
 
 function legacyTools(agents) {
@@ -215,15 +247,22 @@ function buildAutomations(crew) {
       schedule: crew.roles[role.key].schedule,
       precheck: role.automation.precheck ? `node "${forward(crew.skillsRepo.path)}/automations/ready-check.mjs"` : null,
       timezone,
+      ...jobAgent(crew, crew.roles[role.key].agent),
     }));
   const custom = crew.custom.filter((role) => role.schedule)
-    .map((role) => ({ name: role.automationName, skill: role.skill, source: role.slug, schedule: role.schedule, precheck: null, timezone }));
+    .map((role) => ({ name: role.automationName, skill: role.skill, source: role.slug, schedule: role.schedule, precheck: null, timezone, ...jobAgent(crew, role.agent) }));
   return [...builtIn, ...custom].map((job) => ({ ...job, run: runCommand(crew, job) }));
 }
 
 // The harness-neutral way to run a job: what cron, Task Scheduler and the like call.
 function runCommand(crew, job) {
-  return `node "${forward(crew.skillsRepo.path)}/automations/run-job.mjs" ${job.skill} --name "${job.name}"${job.precheck ? " --precheck" : ""}`;
+  return `node "${forward(crew.skillsRepo.path)}/automations/run-job.mjs" ${job.skill} --name "${job.name}"${job.precheck ? " --precheck" : ""}${agentFlags(job)}`;
+}
+
+function agentFlags(job) {
+  if (!job.ownAgent) return "";
+  const { agent, model, effort } = job.agent;
+  return ` --agent ${agent}${model ? ` --model ${model}` : ""}${effort ? ` --effort ${effort}` : ""}`;
 }
 
 // How to run a job now and where its past runs are, per harness (for the reference).
@@ -248,7 +287,8 @@ function buildSourceLabels(crew) {
   const builtIn = ROLES.filter((role) => crew.roles[role.key].enabled && crew.roles[role.key].source)
     .map((role) => ({ name: crew.roles[role.key].source, what: describe(crew.roles[role.key].source, role.title.toLowerCase()) }));
   const custom = crew.custom.map((role) => ({ name: role.slug, what: describe(role.slug, role.title.toLowerCase()) }));
-  return [...builtIn, ...custom];
+  const extra = (crew.linear.extraSources ?? []).map(({ name, what }) => ({ name, what }));
+  return [...builtIn, ...custom, ...extra];
 }
 
 function buildLabels(crew) {

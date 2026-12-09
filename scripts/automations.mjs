@@ -91,13 +91,12 @@ function jobLine(job) {
 
 function printPlan(crew, harness, adapter) {
   const existing = adapter ? existingOrNone(crew, adapter) : new Map();
-  const agent = crew.agents.automation.label;
   for (const job of crew.automations) {
     if (existing.has(job.name)) {
-      console.log(`exists        ${jobLine(job)}${adapter.note?.(crew, existing.get(job.name)) ?? ""}`);
+      console.log(`exists        ${jobLine(job)}${adapter.note?.(crew, job, existing.get(job.name)) ?? ""}`);
       continue;
     }
-    console.log(`would create  ${jobLine(job)}  on ${agent}`);
+    console.log(`would create  ${jobLine(job)}  on ${job.agent.label}`);
     try {
       const lines = adapter ? adapter.describe(crew, job) : describeByHand(crew, job);
       console.log(lines.map((line) => `    | ${line}`).join("\n"));
@@ -123,15 +122,14 @@ function describeByHand(crew, job) {
 
 function apply(crew, adapter, enabled) {
   const existing = adapter.existing(crew);
-  const agent = crew.agents.automation.label;
   for (const job of crew.automations) {
     if (existing.has(job.name)) {
-      console.log(`exists        ${jobLine(job)}${adapter.note?.(crew, existing.get(job.name)) ?? ""}`);
+      console.log(`exists        ${jobLine(job)}${adapter.note?.(crew, job, existing.get(job.name)) ?? ""}`);
       continue;
     }
     try {
       adapter.create(crew, job, enabled);
-      console.log(`created       ${jobLine(job)}  on ${agent}${enabled ? "" : "  (off)"}`);
+      console.log(`created       ${jobLine(job)}  on ${job.agent.label}${enabled ? "" : "  (off)"}`);
     } catch (error) {
       console.log(`FAILED        ${jobLine(job)}\n    | ${error.message}`);
       process.exitCode = 1;

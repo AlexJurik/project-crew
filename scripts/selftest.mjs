@@ -99,6 +99,42 @@ function renderedWithScheduler(crew, root, scheduler, roles = crew.roles) {
   return { file, reference: readFileSync(path.join(out, crew.project.slug, "reference.md"), "utf8") };
 }
 
+function renderedFile(crew, root, name, file) {
+  const config = path.join(root, `${name}.json`);
+  const out = path.join(root, `${name}-out`);
+  writeFileSync(config, JSON.stringify(crew));
+  run("render.mjs", [config, "--out", out]);
+  return { config, text: readFileSync(path.join(out, file), "utf8") };
+}
+
+function checkJobAgents(crew, root) {
+  const digest = `${crew.project.name} daily digest`;
+  const { config, text } = renderedFile(crew, root, "job-agent", path.join(crew.project.slug, "reference.md"));
+  assert(text.includes(`skill \`${crew.project.slug}-daily-digest\`, on claude, claude-sonnet-5-5.`) && !text.includes(`skill \`${crew.project.slug}-pr-hygiene\`, on`), "the reference names a job's own agent, and only that one");
+  const plan = run("automations.mjs", [config, "--harness", "orca"]);
+  assert(plan.includes(`--name "${digest}" --trigger "FREQ=DAILY;BYHOUR=8;BYMINUTE=30" --timezone ${crew.project.timezone} --provider claude --extra-agent-args="--model claude-sonnet-5-5" `), "Orca gets a job's own agent and model");
+  const jobs = JSON.parse(run("automations.mjs", [config, "--harness", "none", "--json"])).jobs;
+  assert(jobs.find((job) => job.name === digest).command.endsWith("--agent claude --model claude-sonnet-5-5"), "the run-job command passes a job's own agent and model");
+  assert(!jobs.find((job) => job.name === `${crew.project.name} PR hygiene`).command.includes("--agent"), "a job without its own agent runs on agents.automation");
+  const effortOnly = { ...crew, roles: { ...crew.roles, prHygiene: { enabled: true, agent: { agent: "claude", effort: "high" } } } };
+  assert(renderFails(effortOnly, root), "a job's effort without a model is refused");
+}
+
+function checkExtraSources(crew, root) {
+  const extraSources = [{ name: "daily-seo", what: "the job \"Brightdesk daily SEO\" (made by hand)" }];
+  const withExtra = { ...crew, linear: { ...crew.linear, extraSources } };
+  assert(labelsOf(withExtra, root).sources.includes("daily-seo"), "an extra Source reaches the labels");
+  const linear = renderedFile(withExtra, root, "extra-source", path.join(`${crew.project.slug}-linear`, "SKILL.md")).text;
+  assert(linear.includes("- `daily-seo`: the job \"Brightdesk daily SEO\" (made by hand)."), "an extra Source is listed in the Linear skill");
+  assert(renderFails({ ...withExtra, linear: { ...withExtra.linear, extraSources: [{ name: "seo", what: "x" }] } }, root), "an extra Source named like an Area is refused");
+}
+
+function checkRunJobOverride(skills, slug) {
+  const runJob = path.join(skills, "automations", "run-job.mjs");
+  const dryRun = execFileSync(process.execPath, [runJob, `${slug}-sales`, "--name", "test", "--model", "claude-sonnet-5-5", "--dry-run"], { encoding: "utf8" });
+  assert(dryRun.includes("claude -p --model claude-sonnet-5-5\n"), "run-job takes a job's own model over agents.automation");
+}
+
 async function checkSchedules() {
   const { toCron, toDailyStarts } = await import(pathToFileURL(path.join(HERE, "schedule.mjs")).href);
   assert(toCron("FREQ=WEEKLY;BYDAY=MO,TH;BYHOUR=10;BYMINUTE=0") === "0 10 * * 1,4", "an RRULE converts to cron");
@@ -163,6 +199,9 @@ async function main() {
 
     const dryRun = execFileSync(process.execPath, [path.join(skills, "automations", "run-job.mjs"), `${crew.project.slug}-sales`, "--name", "test", "--dry-run"], { encoding: "utf8" });
     assert(dryRun.includes("claude -p") && dryRun.includes(`${crew.project.slug}-sales/SKILL.md`), "run-job builds the agent command and prompt");
+    checkRunJobOverride(skills, crew.project.slug);
+    checkJobAgents(crew, root);
+    checkExtraSources(crew, root);
     await checkSchedules();
     checkSchedulers(crew, root);
     console.log("\nAll good.");

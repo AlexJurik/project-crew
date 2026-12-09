@@ -34,6 +34,8 @@ When the numbers are small, count customers, not percentages, and say how many c
 | Monetize | Do trials turn into paying customers? |
 | Love | What do they ask for or complain about? |
 
+<!-- FILL: where each step's numbers come from (result set and column, analytics), or delete this comment. -->
+
 Write a short verdict: where {{project.name}} stands on fit (no fit yet / weak signal / pull in one segment / clear pull), the evidence, and what would change your mind. Compare with last week's report; say what moved.
 
 ## 4. Competition
@@ -54,6 +56,9 @@ From the leaking step, the feedback, the gaps the competition shows, and what th
 - **Feature**: something new for customers.
 - **Improvement**: a current feature made easier, faster or more useful.
 - **Missing**: a gap a customer hits (a broken or absent step, something every competitor has).
+{{#unless roles.scaling}}
+- **Scaling**: what breaks or costs too much at 10× the customers (support load, onboarding by hand, performance, billing operations); the `codebase-design` vocabulary helps.
+{{/unless}}
 
 Score and rank them as "Proposing work" says. The `make` skill's validation and launch chapters and `marketing-ideas` help with framing.
 

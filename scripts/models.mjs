@@ -3,11 +3,12 @@
 // Usage: node models.mjs                 lists the installed agents, their models and
 //                                        each model's effort levels (for the interview)
 //        node models.mjs <crew.json>     checks agents.design|build|review|automation
-//                                        against that list; exits 1 when one can't run
-//                                        as chosen (setup, mode B, the audit)
+//                                        and each job's own agent (roles.<key>.agent,
+//                                        custom[].agent) against that list; exits 1 when
+//                                        one can't run as chosen (setup, mode B, the audit)
 // Variable: ORCA_CLI_COMMAND overrides tools.orcaCli (default `orca`).
 
-import { orcaCommand, readCrewConfig } from "./crew.mjs";
+import { jobAgentOverrides, orcaCommand, readCrewConfig } from "./crew.mjs";
 import {
   agentModels,
   chosenAgents,
@@ -54,12 +55,18 @@ function checkCrew(orca, config) {
   const installed = installedAgents(orca).map((agent) => agent.id);
   const catalogs = new Map();
   let problems = 0;
-  for (const [role, choice] of Object.entries(chosenAgents(config))) {
+  for (const [where, choice] of choicesToCheck(config)) {
     const { problem, note } = checkChoice(orca, choice, installed, catalogs);
     if (problem) problems++;
-    console.log(`${role.padEnd(11)} ${[choice.agent, choice.model, choice.effort].filter(Boolean).join(" ")}: ${note}`);
+    console.log(`${where.padEnd(11)} ${[choice.agent, choice.model, choice.effort].filter(Boolean).join(" ")}: ${note}`);
   }
   return problems;
+}
+
+function choicesToCheck(config) {
+  const agents = chosenAgents(config);
+  const jobs = jobAgentOverrides(config).map(([where, choice]) => [where, { ...choice, agent: choice.agent || agents.automation.agent }]);
+  return [...Object.entries(agents), ...jobs];
 }
 
 function main() {
