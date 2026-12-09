@@ -4,11 +4,11 @@
 // 3. runs update.mjs and expects the role merged in and the hand-written text kept,
 // 4. converts schedules, and plans the jobs for every scheduler without creating any,
 // 5. renders crews whose four-eyes workers run in Orca, as CLI runs, or not at all, and
-//    runs worker-launch.mjs and worker-run.mjs against a stand-in agent.
+//    runs worker-launch.mjs, worker-run.mjs and run-job.mjs against a stand-in agent.
 // Run it after changing a template or a script: node scripts/selftest.mjs
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -177,15 +177,17 @@ function checkWorkerValidation(crew, root) {
 }
 
 // A stand-in agent CLI on a PATH of its own: answers --version, rejects --model gone,
-// sleeps STANDIN_SLEEP_MS, prints STANDIN_REPLY, and logs each headless run.
+// sleeps STANDIN_SLEEP_MS, prints STANDIN_REPLY, logs each headless run, and writes
+// its pid to STANDIN_PID_FILE when that is set.
 function standInAgent(root) {
   const bin = path.join(root, "bin");
   mkdirSync(bin, { recursive: true });
   const script = path.join(bin, "stand-in.mjs");
-  writeFileSync(script, `import { appendFileSync } from "node:fs";
+  writeFileSync(script, `import { appendFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 if (args.includes("--version")) { console.log("stand-in 1.0"); process.exit(0); }
 appendFileSync(process.env.STANDIN_CALLS, args.join(" ") + "\\n");
+if (process.env.STANDIN_PID_FILE) writeFileSync(process.env.STANDIN_PID_FILE, String(process.pid));
 const model = args[args.indexOf("--model") + 1];
 if (args.includes("--model") && model === "gone") { console.error("unknown model gone"); process.exit(1); }
 setTimeout(() => console.log(process.env.STANDIN_REPLY ?? "OK"), Number(process.env.STANDIN_SLEEP_MS ?? 0));
@@ -245,12 +247,43 @@ function checkWorkerRun({ cli, standIn }, root) {
   assert(start({ CREW_JOB_DEADLINE: new Date(Date.now() - 1000).toISOString() }).status === 6, "start refuses when the scheduled run is out of time");
 }
 
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+// run-job.mjs runs the agent to its end; past CREW_JOB_TIMEOUT_MINUTES it stops the
+// agent and everything under it (on Windows the agent runs under cmd.exe, which alone
+// isn't enough to stop).
+function checkRunJob({ cli, standIn }, root) {
+  const pidFile = path.join(root, "job-agent.pid");
+  const logs = path.join(root, "logs");
+  const env = { ...standIn.env, CREW_LOGS_DIR: logs, STANDIN_PID_FILE: pidFile };
+  const runJob = (name, extraEnv) => runScript(path.join(cli.out, "automations", "run-job.mjs"), [`${cli.config.project.slug}-${name}`, "--name", name], { ...env, ...extraEnv });
+  assert(runJob("quick", {}).status === 0, "run-job exits with the agent's exit code");
+  const started = Date.now();
+  const job = runJob("slow", { CREW_JOB_TIMEOUT_MINUTES: "0.05", STANDIN_SLEEP_MS: "30000" });
+  const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
+  const leftBehind = pid > 0 && isAlive(pid);
+  if (leftBehind) process.kill(pid);
+  const logDir = path.join(logs, cli.config.project.slug, `${cli.config.project.slug}-slow`);
+  const logText = readdirSync(logDir).filter((file) => file.endsWith(".log")).map((file) => readFileSync(path.join(logDir, file), "utf8")).join("");
+  assert(job.status === 1 && Date.now() - started < 25_000 && logText.includes("past the time limit"), "a job past its time limit exits 1 and logs why, before its agent would have ended");
+  assert(pid > 0 && !leftBehind, "a job past its time limit leaves no agent process behind");
+}
+
 async function checkWorkers(crew, root) {
   checkOrcaWorkers(crew.skillsRepo.path, crew.project.slug);
   checkCliWorkers(crew, root);
   checkNoWorkers(crew, root);
   checkWorkerValidation(crew, root);
-  checkWorkerRun(checkCliLaunch(crew, root), root);
+  const launched = checkCliLaunch(crew, root);
+  checkWorkerRun(launched, root);
+  checkRunJob(launched, root);
 }
 
 async function main() {
