@@ -2,11 +2,13 @@
 // 1. renders the example crew and expects only FILL markers to be left,
 // 2. fills one section by hand, commits, enables another role,
 // 3. runs update.mjs and expects the role merged in and the hand-written text kept,
-// 4. converts schedules, and plans the jobs for every scheduler without creating any.
+// 4. converts schedules, and plans the jobs for every scheduler without creating any,
+// 5. renders crews whose four-eyes workers run in Orca, as CLI runs, or not at all, and
+//    runs worker-launch.mjs and worker-run.mjs against a stand-in agent.
 // Run it after changing a template or a script: node scripts/selftest.mjs
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -157,6 +159,136 @@ function checkSchedulers(crew, root) {
   assert(renderFails({ ...crew, scheduler: { harness: "other" } }, root), "another scheduler without a label is refused");
 }
 
+// ---- Four-eyes workers: Orca, CLI runs, none ---------------------------------------
+
+const WORKER_SKILL_FILES = ["issue", "design", "build", "review"];
+const BROWSER = "Playwright MCP (`mcp__playwright__*`)";
+
+function renderVariant(crew, root, name, change) {
+  const config = change(JSON.parse(JSON.stringify(crew)));
+  const out = path.join(root, `${name}-out`);
+  writeFileSync(path.join(root, `${name}.json`), JSON.stringify(config));
+  run("render.mjs", [path.join(root, `${name}.json`), "--out", out]);
+  writeFileSync(path.join(out, "crew.json"), JSON.stringify(config));
+  const read = (suffix) => readFileSync(path.join(out, `${crew.project.slug}${suffix ? `-${suffix}` : ""}`, suffix ? "SKILL.md" : "reference.md"), "utf8");
+  return { out, config, read, has: (file) => existsSync(path.join(out, file)) };
+}
+
+function checkOrcaWorkers(skills, slug) {
+  const read = (suffix) => readFileSync(path.join(skills, `${slug}-${suffix}`, "SKILL.md"), "utf8");
+  const issue = read("issue");
+  assert(issue.includes("orca orchestration worker-start") && issue.includes("orca orchestration send --to dispatch:") && issue.includes("Orca's browser, `orca-cli` skill"), "an Orca crew's issue worker starts Orca workers and screenshots with Orca's browser");
+  assert(["design", "build", "review"].every((role) => read(role).includes("worker_done")), "an Orca crew's workers report with worker_done");
+  assert(read("review").includes("Orca's browser (`orca-cli` skill)"), "an Orca crew's reviewer screenshots with Orca's browser");
+  assert(readFileSync(path.join(skills, slug, "reference.md"), "utf8").includes("## Orca") && !existsSync(path.join(skills, "automations", "worker-run.mjs")), "an Orca crew has the Orca reference section and no worker-run.mjs");
+}
+
+function checkCliWorkers(crew, root) {
+  const cli = renderVariant(crew, root, "cli", (config) => ({ ...config, scheduler: { harness: "cron" }, tools: { browser: BROWSER } }));
+  const withOrca = [...WORKER_SKILL_FILES, ""].filter((suffix) => /orca/i.test(cli.read(suffix)));
+  assert(!withOrca.length, `a CLI crew's issue, worker skills and reference don't mention Orca${withOrca.length ? ` (found in: ${withOrca.join(", ")})` : ""}`);
+  const issue = cli.read("issue");
+  assert(issue.includes('worker-run.mjs" start') && issue.includes('worker-run.mjs" wait') && issue.includes('worker-launch.mjs" <launch>'), "a CLI crew's issue worker starts and waits for workers with worker-run.mjs");
+  assert(issue.includes(BROWSER) && cli.read("review").includes(BROWSER), "a CLI crew screenshots with the browser in tools.browser");
+  assert(cli.has("automations/worker-run.mjs") && cli.has("automations/agent-command.mjs"), "a CLI crew gets worker-run.mjs and agent-command.mjs");
+  const noBrowser = renderVariant(crew, root, "cli-nobrowser", (config) => ({ ...config, scheduler: { harness: "cron" } }));
+  const marker = noBrowser.read("issue").split("\n").findIndex((line) => line.includes("<!-- FILL: tools.browser -->")) + 1;
+  const issueFile = `${crew.project.slug}-issue${path.sep}SKILL.md:${marker}  FILL`;
+  assert(marker > 0 && checkFindings(noBrowser.out).some((line) => line.includes(issueFile)), "a CLI crew without tools.browser gets a FILL for it");
+  return cli;
+}
+
+function checkNoWorkers(crew, root) {
+  const none = renderVariant(crew, root, "none", (config) => ({ ...config, scheduler: { harness: "cron" }, roles: { ...config.roles, implementation: { ...config.roles.implementation, workers: "none" } } }));
+  const issue = none.read("issue");
+  assert(issue.includes("one-agent mode") && !issue.includes("## 4. Four eyes"), "a crew without workers says one-agent mode and has no four-eyes section");
+  assert(["design", "build", "review"].every((role) => !none.has(`${crew.project.slug}-${role}/SKILL.md`)), "a crew without workers gets no design, build or review skill");
+}
+
+function checkWorkerValidation(crew, root) {
+  const implementation = (workers) => ({ ...crew.roles, implementation: { ...crew.roles.implementation, workers } });
+  assert(renderFails({ ...crew, scheduler: { harness: "cron" }, roles: implementation("orca") }, root), "Orca workers with cron jobs are refused");
+  assert(renderFails({ ...crew, roles: implementation("threads") }, root), "an unknown workers mode is refused");
+  assert(renderFails({ ...crew, agents: { ...crew.agents, build: { ...crew.agents.build, args: "--full-auto" } } }, root), "agents.<role>.args that isn't a string array is refused");
+}
+
+// A stand-in agent CLI on a PATH of its own: answers --version, rejects --model gone,
+// sleeps STANDIN_SLEEP_MS, prints STANDIN_REPLY, and logs each headless run.
+function standInAgent(root) {
+  const bin = path.join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  const script = path.join(bin, "stand-in.mjs");
+  writeFileSync(script, `import { appendFileSync } from "node:fs";
+const args = process.argv.slice(2);
+if (args.includes("--version")) { console.log("stand-in 1.0"); process.exit(0); }
+appendFileSync(process.env.STANDIN_CALLS, args.join(" ") + "\\n");
+const model = args[args.indexOf("--model") + 1];
+if (args.includes("--model") && model === "gone") { console.error("unknown model gone"); process.exit(1); }
+setTimeout(() => console.log(process.env.STANDIN_REPLY ?? "OK"), Number(process.env.STANDIN_SLEEP_MS ?? 0));
+`);
+  if (process.platform === "win32") writeFileSync(path.join(bin, "claude.cmd"), `@"${process.execPath}" "${script}" %*\r\n`);
+  else {
+    writeFileSync(path.join(bin, "claude"), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+    chmodSync(path.join(bin, "claude"), 0o755);
+  }
+  const system = process.platform === "win32" ? [path.join(process.env.SystemRoot ?? "C:/Windows", "System32")] : ["/usr/bin", "/bin"];
+  const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
+  const home = path.join(root, "home");
+  const env = { ...process.env, [pathKey]: [bin, path.dirname(process.execPath), ...system].join(path.delimiter), HOME: home, USERPROFILE: home, STANDIN_CALLS: path.join(root, "calls.txt") };
+  writeFileSync(env.STANDIN_CALLS, "");
+  return { env, calls: () => readFileSync(env.STANDIN_CALLS, "utf8").split("\n").filter(Boolean).length };
+}
+
+function runScript(file, args, env) {
+  return spawnSync(process.execPath, [file, ...args], { encoding: "utf8", env, timeout: 60_000 });
+}
+
+function checkCliLaunch(crew, root) {
+  const cli = renderVariant(crew, root, "cli-launch", (config) => ({
+    ...config,
+    project: { ...config.project, root },
+    scheduler: { harness: "cron" },
+    tools: { browser: BROWSER },
+    agents: { ...config.agents, design: { agent: "claude", model: "good", effort: "high" }, build: { agent: "claude", model: "gone", effort: "high" }, review: { agent: "codex", model: "x" } },
+  }));
+  const standIn = standInAgent(root);
+  const launch = (role) => runScript(path.join(cli.out, "automations", "worker-launch.mjs"), [role], standIn.env);
+  const good = launch("design");
+  assert(good.status === 0 && good.stdout.trim() === "--agent claude --model good --effort high", "without Orca, a model the CLI runs launches as chosen");
+  const gone = launch("build");
+  assert(gone.status === 3 && gone.stdout.trim() === "--agent claude", "without Orca, a model the CLI rejects falls back to the agent's default");
+  assert(launch("review").status === 4, "without Orca, an agent whose CLI isn't installed exits 4");
+  const calls = standIn.calls();
+  assert(launch("design").status === 0 && standIn.calls() === calls, "a checked pick isn't probed again within a day");
+  return { cli, standIn };
+}
+
+function checkWorkerRun({ cli, standIn }, root) {
+  const script = path.join(cli.out, "automations", "worker-run.mjs");
+  const brief = path.join(root, "brief.md");
+  writeFileSync(brief, "Reply with REPORT.");
+  const env = { ...standIn.env, CREW_WORKERS_DIR: path.join(root, "workers"), STANDIN_SLEEP_MS: "2000", STANDIN_REPLY: "REPORT" };
+  const start = (extraEnv = {}) => runScript(script, ["start", "--issue", "SAM-1", "--role", "build", "--agent", "claude", "--brief", brief], { ...env, ...extraEnv });
+  const started = start();
+  const id = started.stdout.trim();
+  assert(started.status === 0 && id === "SAM-1/build-1", "worker-run start prints the worker's id");
+  assert(runScript(script, ["wait", id, "--minutes", "0.01"], env).status === 5, "wait exits 5 while the worker runs");
+  const done = runScript(script, ["wait", id], env);
+  assert(done.status === 0 && done.stdout.includes("REPORT"), "wait exits 0 with the worker's report");
+  const slow = start({ CREW_WORKER_TIMEOUT_MINUTES: "0.01" }).stdout.trim();
+  const timedOut = runScript(script, ["wait", slow], env);
+  assert(timedOut.status === 1 && timedOut.stdout.includes("time limit"), "a worker past its time limit is stopped and wait exits 1");
+  assert(start({ CREW_JOB_DEADLINE: new Date(Date.now() - 1000).toISOString() }).status === 6, "start refuses when the scheduled run is out of time");
+}
+
+async function checkWorkers(crew, root) {
+  checkOrcaWorkers(crew.skillsRepo.path, crew.project.slug);
+  checkCliWorkers(crew, root);
+  checkNoWorkers(crew, root);
+  checkWorkerValidation(crew, root);
+  checkWorkerRun(checkCliLaunch(crew, root), root);
+}
+
 async function main() {
   const root = mkdtempSync(path.join(os.tmpdir(), "crew-selftest-"));
   try {
@@ -204,6 +336,7 @@ async function main() {
     checkExtraSources(crew, root);
     await checkSchedules();
     checkSchedulers(crew, root);
+    await checkWorkers(crew, root);
     console.log("\nAll good.");
   } finally {
     rmSync(root, { recursive: true, force: true });

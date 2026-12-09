@@ -11,7 +11,7 @@ Skills and automation scripts for every agent that works on {{project.name}} (Cl
 {{#each custom}}
 - {{.title}}: `{{.skill}}`
 {{/each}}
-- `automations/`: `run-job.mjs` (runs one scheduled job headless: what every scheduler but Orca calls), `sync-skills.mjs` (every scheduled job runs it first){{#if roles.implementation}}, `ready-check.mjs` (the issue worker's precheck), `worker-launch.mjs` (checks a four-eyes worker's agent and model with Orca and prints its launch flags){{/if}}.
+- `automations/`: `run-job.mjs` (runs one scheduled job headless: what every scheduler but Orca calls), `agent-command.mjs` (each agent's headless command line, for the scripts that start one), `sync-skills.mjs` (every scheduled job runs it first){{#if roles.implementation}}, `ready-check.mjs` (the issue worker's precheck){{/if}}{{#if fourEyes.orca}}, `worker-launch.mjs` (checks a four-eyes worker's agent and model with Orca and prints its launch flags){{/if}}{{#if fourEyes.cli}}, `worker-launch.mjs` (checks a four-eyes worker's agent and model with one short run of its CLI and prints its launch flags), `worker-run.mjs` (starts a four-eyes worker as a headless agent run and waits for its report){{/if}}.
 
 Each rule is written once, in `{{project.slug}}/SKILL.md` section 3. Child skills point to it.
 

@@ -56,10 +56,20 @@ None.
 ## Orca
 
 - CLI: `ORCA_CLI_COMMAND` in Orca sessions, else `{{tools.orcaCli}}`.
-{{#if roles.implementation}}
+{{#if fourEyes.orca}}
 - Workers: `orca orchestration worker-start --environment local --worktree current <flags from automations/worker-launch.mjs> --spec-file <file>`. Briefs go in files; never heredocs.
 - Models {{owner.name}} chose (`agents` in `crew.json`): design {{agents.design.label}}; build {{agents.build.label}}; review {{agents.review.label}}. To change one, a session runs project-crew mode B, which offers what `orca agent models` lists.
 {{/if}}
+{{/if}}
+{{#if fourEyes.cli}}
+
+## Workers
+
+- Four-eyes workers are separate headless agent runs: `node "{{paths.skills}}/automations/worker-run.mjs" start --issue <id> --role <design|build|review> <flags from automations/worker-launch.mjs> --brief <file>` prints the worker's id; `node "{{paths.skills}}/automations/worker-run.mjs" wait <id>` blocks for up to 9 minutes (exit 0 done, 5 still running, 1 failed, 6 from `start`: out of time). Briefs go in files; never heredocs.
+- Each worker's folder: `~/.project-crew/workers/{{project.slug}}/<issue>/<role>-<n>/` with `brief.md`, `report.md`, `log.txt` and `status.json`.
+- Time limits: a worker stops after `CREW_WORKER_TIMEOUT_MINUTES` (default 60), and 5 minutes before a scheduled run's deadline (`CREW_JOB_DEADLINE`, set by `run-job.mjs`). `start` refuses when less than 15 minutes are left.
+- Workers can't answer permission prompts: what they may do comes from the agent settings in `{{paths.root}}`, or `agents.<role>.args` in `crew.json`.
+- Models {{owner.name}} chose (`agents` in `crew.json`): design {{agents.design.label}}; build {{agents.build.label}}; review {{agents.review.label}}. `worker-launch.mjs` checks each with one short run of the agent's CLI, cached for a day in `~/.project-crew/model-checks.json`. To change one, a session runs project-crew mode B.
 {{/if}}
 
 ## Known quirks

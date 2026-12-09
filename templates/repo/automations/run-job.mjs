@@ -17,21 +17,21 @@
 // Output goes to ~/.project-crew/logs/<slug>/<skill>/<time>.log (CREW_LOGS_DIR
 // overrides ~/.project-crew/logs). Exit code: the agent's, 0 for a skipped run, 2
 // when the precheck fails.
+// The agent is stopped after CREW_JOB_TIMEOUT_MINUTES (default 180). It gets that
+// deadline as CREW_JOB_DEADLINE (an ISO time), so the four-eyes workers it starts
+// (worker-run.mjs) end before it does.
 
 import { spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { commandLine, headlessCommand, spawnAgentSync } from "./agent-command.mjs";
 import { syncCheckouts } from "./sync-skills.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(HERE, "..");
 const TIMEOUT_MS = Number(process.env.CREW_JOB_TIMEOUT_MINUTES ?? 180) * 60_000;
-const DEFAULT_COMMANDS = {
-  claude: (model, effort) => ["claude", "-p", ...(model ? ["--model", model] : []), ...(model && effort ? ["--effort", effort] : [])],
-  codex: (model, effort) => ["codex", "exec", ...(model ? ["-m", model] : []), ...(model && effort ? ["-c", `model_reasoning_effort=${effort}`] : []), "-"],
-};
 
 // The prompt of every scheduled job, whatever runs it. project-crew's automations.mjs
 // imports this for the schedulers it creates jobs in directly (Orca).
@@ -63,10 +63,12 @@ function jobChoice(crew, override) {
 // scheduler.command as written; else the agent's headless command with the chosen model.
 export function agentCommand(crew, override = {}) {
   if (crew.scheduler?.command) return crew.scheduler.command;
-  const { agent, model, effort } = jobChoice(crew, override);
-  const make = DEFAULT_COMMANDS[agent];
-  if (!make) throw new Error(`No command for agent "${agent}": set scheduler.command in crew.json`);
-  return make(model, effort);
+  const choice = jobChoice(crew, override);
+  try {
+    return headlessCommand(choice);
+  } catch {
+    throw new Error(`No command for agent "${choice.agent}": set scheduler.command in crew.json`);
+  }
 }
 
 function parseArgs(argv) {
@@ -126,14 +128,12 @@ function precheck(fd) {
 function startAgent(crew, { prompt, agent }, fd) {
   const [program, ...rest] = agentCommand(crew, agent);
   const inline = rest.some((arg) => arg.includes("{prompt}"));
-  const windows = process.platform === "win32";
-  const args = rest.map((arg) => arg.replaceAll("{prompt}", windows ? prompt.replace(/\r?\n/g, " ") : prompt));
-  // On Windows the agents are .cmd shims, which only start through the shell.
-  const quoted = windows ? args.map((arg) => (/[\s"]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg)) : args;
-  const line = [program, ...quoted].join(" ");
-  log(fd, `$ ${line}${inline ? "" : "  < prompt"}`);
-  const options = { cwd: crew.project.root, input: inline ? "" : prompt, stdio: ["pipe", fd, fd], timeout: TIMEOUT_MS };
-  const result = windows ? spawnSync(line, { ...options, shell: true }) : spawnSync(program, args, options);
+  // The Windows shell takes the command as one line, so an inline prompt loses its line breaks there.
+  const oneLine = process.platform === "win32" ? prompt.replace(/\r?\n/g, " ") : prompt;
+  const argv = [program, ...rest.map((arg) => arg.replaceAll("{prompt}", oneLine))];
+  log(fd, `$ ${commandLine(argv)}${inline ? "" : "  < prompt"}`);
+  const env = { ...process.env, CREW_JOB_DEADLINE: new Date(Date.now() + TIMEOUT_MS).toISOString() };
+  const result = spawnAgentSync(argv, { cwd: crew.project.root, env, input: inline ? "" : prompt, stdio: ["pipe", fd, fd], timeout: TIMEOUT_MS });
   if (result.error) log(fd, `could not start the agent: ${result.error.message}`);
   return result.status ?? 1;
 }

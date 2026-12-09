@@ -91,4 +91,14 @@ Exit codes: the agent's, 0 when the run was skipped, and 2 when the precheck fai
 
 ## Without Orca
 
-The four-eyes issue worker starts its design, build and review agents as Orca workers. Without Orca, the issue worker works in one-agent mode only ([roles.md](roles.md)). The scheduled jobs themselves don't need Orca.
+The scheduled jobs don't need Orca. The four-eyes issue worker's design, build and review agents run where `roles.implementation.workers` says ([config.md](config.md)):
+
+- `orca`: Orca workers, which wake the parent when they finish. Only with the `orca` harness (or `none`, run by hand in Orca).
+- `cli` (the default outside Orca): each worker is its own headless run of the agent and model in `agents.<role>`, started by `<skills>/automations/worker-run.mjs start` and awaited with `wait`, which blocks for up to 9 minutes at a time (an agent's shell call stops at 10). `run-job.mjs` passes the job's deadline as `CREW_JOB_DEADLINE`; a worker stops 5 minutes before it, and `start` refuses when less than 15 minutes are left, so the parent parks the issue in Needs decision to continue later. `worker-launch.mjs` checks each agent with `--version` and one short run on the chosen model (cached for a day).
+- `none`: one-agent mode. The issue skill says so; the design, build and review skills aren't rendered.
+
+For `cli`, the setup plan says what the workers need, because nobody answers prompts in a headless run:
+
+- **Permissions** up front: the builder writes files, pushes and opens PRs; design and review post on Linear. An allow list in the root's agent settings (recommended), or `agents.<role>.args`. Codex's default sandbox blocks pushes.
+- **Linear**: a headless `claude -p` worker needs the Linear MCP in the user's or the project's config; a `codex exec` worker needs its own Linear access.
+- **A scheduler that starts the agent itself** (`other`, a cloud task) may have no agent CLIs or too short a time limit for workers: recommend `none` there.
