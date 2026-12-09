@@ -21,21 +21,24 @@
 //           lists the agent's models), for the owner to pick again.
 //   exit 4  nothing: the agent isn't installed. stderr says which agents are.
 //   exit 2  Orca, the agent's CLI (signed out, offline) or crew.json couldn't be used.
-// Variable: ORCA_CLI_COMMAND overrides tools.orcaCli (an empty value counts as unset).
+// Variables (an empty value counts as unset): ORCA_CLI_COMMAND overrides tools.orcaCli;
+// CREW_PROBE_TIMEOUT_SECONDS overrides the 2-minute limit of one headless run. A run
+// past its limit is stopped with everything it started.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { headlessCommand, spawnAgentSync } from "./agent-command.mjs";
+import { headlessCommand, runAgent } from "./agent-command.mjs";
 
 const SKILLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const AGENT_ROLES = ["design", "build", "review", "automation"];
 const FALLBACK = 3;
 const MISSING_AGENT = 4;
 const PROBE_PROMPT = "Reply with OK.";
-const PROBE_TIMEOUT_MS = 2 * 60_000;
+const PROBE_TIMEOUT_MS = Number(process.env.CREW_PROBE_TIMEOUT_SECONDS) * 1000 || 2 * 60_000;
+const VERSION_TIMEOUT_MS = 30_000;
 const CACHE_HOURS = 24;
 
 // One shape for every crew.json: agents.<role> as an object or a bare agent id,
@@ -148,18 +151,19 @@ function cacheKey(choice) {
   return [choice.agent, choice.model, choice.effort].join("|");
 }
 
-export function agentInstalled(agent) {
-  const result = spawnAgentSync([agent, "--version"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000 });
-  return result.status === 0;
+export async function agentInstalled(agent) {
+  const result = await runAgent([agent, "--version"], { timeoutMs: VERSION_TIMEOUT_MS });
+  return result.code === 0 && !result.timedOut;
 }
 
 // One short headless run in an empty folder: { ok, output }.
-function probe(choice) {
+async function probe(choice) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "crew-probe-"));
   try {
-    const result = spawnAgentSync(headlessCommand(choice), { cwd: dir, input: PROBE_PROMPT, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: PROBE_TIMEOUT_MS });
-    const output = `${result.stdout ?? ""}${result.stderr ?? ""}${result.error ? result.error.message : ""}`.trim();
-    return { ok: result.status === 0, output };
+    const result = await runAgent(headlessCommand(choice), { cwd: dir, input: PROBE_PROMPT, timeoutMs: PROBE_TIMEOUT_MS });
+    const stopped = result.timedOut ? `stopped: past the probe limit of ${PROBE_TIMEOUT_MS / 1000} s` : "";
+    const output = [result.stdout, result.stderr, result.error?.message, stopped].filter(Boolean).join("\n").trim();
+    return { ok: result.code === 0 && !result.timedOut, output };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -170,20 +174,20 @@ function lastLines(text, count = 5) {
 }
 
 // Probes the choice, then without the effort, then without the model.
-function probeChoice(choice) {
+async function probeChoice(choice) {
   const flags = ["--agent", choice.agent];
   const modelFlags = [...flags, "--model", choice.model];
-  if (probe(choice).ok) return { exit: 0, flags: choice.effort ? [...modelFlags, "--effort", choice.effort] : modelFlags };
-  if (choice.effort && probe({ ...choice, effort: "" }).ok) {
+  if ((await probe(choice)).ok) return { exit: 0, flags: choice.effort ? [...modelFlags, "--effort", choice.effort] : modelFlags };
+  if (choice.effort && (await probe({ ...choice, effort: "" })).ok) {
     return { exit: FALLBACK, flags: modelFlags, reason: `effort ${choice.effort} doesn't work with ${choice.model}; it runs at its default effort` };
   }
-  const bare = probe({ agent: choice.agent });
+  const bare = await probe({ agent: choice.agent });
   if (bare.ok) return { exit: FALLBACK, flags, reason: `model ${choice.model} doesn't work with ${choice.agent}; its default model runs` };
   throw new Error(`${choice.agent} doesn't run even on its default model:\n${lastLines(bare.output)}`);
 }
 
-function cliLaunch(role, choice) {
-  if (!agentInstalled(choice.agent)) {
+async function cliLaunch(role, choice) {
+  if (!(await agentInstalled(choice.agent))) {
     return { exit: MISSING_AGENT, message: `Agent ${choice.agent} (agents.${role}) isn't installed: \`${choice.agent} --version\` failed. Install its CLI and sign in.` };
   }
   if (!choice.model) return { exit: 0, flags: ["--agent", choice.agent] };
@@ -191,33 +195,31 @@ function cliLaunch(role, choice) {
   const key = cacheKey(choice);
   const cached = cache[key];
   const fresh = cached && Date.now() - Date.parse(cached.checkedAt) < CACHE_HOURS * 3_600_000;
-  const result = fresh ? cached : { ...probeChoice(choice), checkedAt: new Date().toISOString() };
+  const result = fresh ? cached : { ...(await probeChoice(choice)), checkedAt: new Date().toISOString() };
   if (!fresh) writeCache({ ...cache, [key]: result });
   if (result.exit === 0) return { exit: 0, flags: result.flags };
   return { exit: FALLBACK, flags: result.flags, message: `agents.${role}: ${result.reason}. ${choice.agent}'s CLI can't list its models: pick an id it accepts.` };
 }
 
-// { exit, flags, message } for a role, from the backend its workers run on.
-export function launchFor(config, role) {
+// Resolves to { exit, flags, message } for a role, from the backend its workers run on.
+export async function launchFor(config, role) {
   const choice = chosenAgents(config)[role];
   return backendFor(config, role) === "orca" ? orcaLaunch(config, role, choice) : cliLaunch(role, choice);
 }
 
-function main() {
+async function main() {
   const role = process.argv[2];
   if (!AGENT_ROLES.includes(role)) throw new Error(`Usage: node worker-launch.mjs <${AGENT_ROLES.join("|")}>`);
   const config = JSON.parse(readFileSync(path.join(SKILLS_DIR, "crew.json"), "utf8"));
-  const launch = launchFor(config, role);
+  const launch = await launchFor(config, role);
   if (launch.flags) console.log(launch.flags.join(" "));
   if (launch.message) console.error(launch.message);
   process.exitCode = launch.exit;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    main();
-  } catch (error) {
+  main().catch((error) => {
     console.error(error.message);
     process.exitCode = 2;
-  }
+  });
 }

@@ -27,7 +27,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { commandLine, headlessCommand, spawnAgent, stopAgent } from "./agent-command.mjs";
+import { awaitAgent, commandLine, headlessCommand, spawnAgent } from "./agent-command.mjs";
 import { syncCheckouts } from "./sync-skills.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -126,32 +126,16 @@ function precheck(fd) {
   return result.status ?? 2;
 }
 
-// Runs the agent to its end, or stops it and everything it started at the time limit
-// (a plain timeout would stop only the Windows shell it runs under). Resolves to its
-// exit code, 1 when it couldn't start or ran out of time.
-function waitForAgent(argv, { input, ...options }, fd) {
-  return new Promise((resolve) => {
-    const child = spawnAgent(argv, { ...options, stdio: ["pipe", fd, fd] });
-    child.stdin.on("error", () => {}); // An agent that exits early closes its stdin.
-    child.stdin.end(input);
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      stopAgent(child);
-    }, TIMEOUT_MS);
-    const finish = (code) => {
-      clearTimeout(timer);
-      resolve(timedOut ? 1 : (code ?? 1));
-    };
-    child.on("error", (error) => {
-      log(fd, `could not start the agent: ${error.message}`);
-      finish(1);
-    });
-    child.on("exit", (code) => {
-      if (timedOut) log(fd, `stopped the agent: past the time limit of ${TIMEOUT_MS / 60_000} minutes`);
-      finish(code);
-    });
-  });
+// Runs the agent to its end, or stops it and everything it started at the time limit.
+// Resolves to its exit code, 1 when it couldn't start or ran out of time.
+async function waitForAgent(argv, { input, ...options }, fd) {
+  const child = spawnAgent(argv, { ...options, stdio: ["pipe", fd, fd] });
+  child.stdin.on("error", () => {}); // An agent that exits early closes its stdin.
+  child.stdin.end(input);
+  const { code, timedOut, error } = await awaitAgent(child, TIMEOUT_MS);
+  if (error) log(fd, `could not start the agent: ${error.message}`);
+  if (timedOut) log(fd, `stopped the agent: past the time limit of ${TIMEOUT_MS / 60_000} minutes`);
+  return timedOut ? 1 : (code ?? 1);
 }
 
 function startAgent(crew, { prompt, agent }, fd) {

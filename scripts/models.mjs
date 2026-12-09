@@ -55,9 +55,9 @@ function listCatalog(orca) {
   }
 }
 
-function listWithoutOrca(error) {
+async function listWithoutOrca(error) {
   console.log(`Orca can't be reached (${error.message.split("\n")[0]}), so models can't be listed.`);
-  for (const agent of KNOWN_AGENTS) console.log(`${agent.padEnd(8)} ${agentInstalled(agent) ? "installed" : "not found"}`);
+  for (const agent of KNOWN_AGENTS) console.log(`${agent.padEnd(8)} ${(await agentInstalled(agent)) ? "installed" : "not found"}`);
   console.log("Ask the owner for model ids the agent's CLI accepts (claude --model <id>, codex -m <id>), write them to crew.json,");
   console.log("then run models.mjs <crew.json>: it checks each with one short run of the agent.");
 }
@@ -75,9 +75,9 @@ function checkChoice(orca, choice, installed, catalogs) {
 }
 
 // The same, checked with a short run of the agent's CLI.
-function checkWithCli(config, role) {
+async function checkWithCli(config, role) {
   try {
-    const launch = launchFor(config, role);
+    const launch = await launchFor(config, role);
     if (launch.exit === 0) return { problem: false, note: chosenAgents(config)[role].model ? "ok" : "no model chosen: the agent's default runs, ask the owner" };
     return { problem: true, note: launch.message };
   } catch (error) {
@@ -85,7 +85,7 @@ function checkWithCli(config, role) {
   }
 }
 
-function checkCrew(orca, config) {
+async function checkCrew(orca, config) {
   let installed;
   const catalogs = new Map();
   let problems = 0;
@@ -96,9 +96,9 @@ function checkCrew(orca, config) {
     }
     const viaOrca = backendFor(config, role in chosenAgents(config) ? role : "automation") === "orca";
     if (viaOrca) installed ??= installedAgents(orca).map((agent) => agent.id);
-    const { problem, note } = viaOrca ? checkChoice(orca, choice, installed, catalogs) : checkWithCli(config, role in chosenAgents(config) ? role : "automation");
+    const { problem, note } = viaOrca ? checkChoice(orca, choice, installed, catalogs) : await checkWithCli(config, role in chosenAgents(config) ? role : "automation");
     if (problem) problems++;
-    console.log(`${where.padEnd(11)} ${[choice.agent, choice.model, choice.effort].filter(Boolean).join(" ")}: ${note}`);
+    console.log(`${role.padEnd(11)} ${[choice.agent, choice.model, choice.effort].filter(Boolean).join(" ")}: ${note}`);
   }
   return problems;
 }
@@ -109,16 +109,14 @@ function choicesToCheck(config) {
   return [...Object.entries(agents), ...jobs];
 }
 
-function main() {
+async function main() {
   const file = process.argv[2];
   if (!file) return listCatalog(orcaCommand());
   const config = readCrewConfig(file);
-  if (checkCrew(orcaCommand(config), config)) process.exitCode = 1;
+  if (await checkCrew(orcaCommand(config), config)) process.exitCode = 1;
 }
 
-try {
-  main();
-} catch (error) {
+main().catch((error) => {
   console.error(error.message);
   process.exitCode = 2;
-}
+});

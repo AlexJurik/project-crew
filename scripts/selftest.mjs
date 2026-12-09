@@ -254,7 +254,7 @@ function checkCliLaunch(crew, root) {
     agents: { ...config.agents, design: { agent: "claude", model: "good", effort: "high" }, build: { agent: "claude", model: "gone", effort: "high" }, review: { agent: "codex", model: "x" } },
   }));
   const standIn = standInAgent(root);
-  const launch = (role) => runScript(path.join(cli.out, "automations", "worker-launch.mjs"), [role], standIn.env);
+  const launch = (role, extraEnv = {}) => runScript(path.join(cli.out, "automations", "worker-launch.mjs"), [role], { ...standIn.env, ...extraEnv });
   const good = launch("design");
   assert(good.status === 0 && good.stdout.trim() === "--agent claude --model good --effort high", "without Orca, a model the CLI runs launches as chosen");
   const gone = launch("build");
@@ -262,7 +262,23 @@ function checkCliLaunch(crew, root) {
   assert(launch("review").status === 4, "without Orca, an agent whose CLI isn't installed exits 4");
   const calls = standIn.calls();
   assert(launch("design").status === 0 && standIn.calls() === calls, "a checked pick isn't probed again within a day");
+  checkSlowProbe(launch, root);
   return { cli, standIn };
+}
+
+// A probe past CREW_PROBE_TIMEOUT_SECONDS stops the agent and everything under it (on
+// Windows the agent runs under cmd.exe, which alone isn't enough to stop). An empty
+// home means no cached check, so the stand-in is probed again.
+function checkSlowProbe(launch, root) {
+  const pidFile = path.join(root, "probe-agent.pid");
+  const home = path.join(root, "slow-home");
+  const started = Date.now();
+  const slow = launch("design", { HOME: home, USERPROFILE: home, CREW_PROBE_TIMEOUT_SECONDS: "2", STANDIN_SLEEP_MS: "30000", STANDIN_PID_FILE: pidFile });
+  const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
+  const leftBehind = pid > 0 && isAlive(pid);
+  if (leftBehind) process.kill(pid);
+  assert(slow.status === 2 && Date.now() - started < 20_000 && slow.stderr.includes("probe limit"), "a model check past its time limit gives up and says why, before its agent would have ended");
+  assert(pid > 0 && !leftBehind, "a model check past its time limit leaves no agent process behind");
 }
 
 function checkWorkerRun({ cli, standIn }, root) {
