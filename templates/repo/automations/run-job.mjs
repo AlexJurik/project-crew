@@ -11,9 +11,9 @@
 // Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]
 //                         [--agent <id>] [--model <id>] [--effort <level>]
 // Reads ../crew.json: project.slug, project.root, agents.automation (agent, model,
-// effort; --agent, --model and --effort override it for this job), scheduler.command (the agent's whole command line, when the default
-// doesn't fit; "{prompt}" in it is replaced by the prompt, otherwise the prompt goes
-// to stdin).
+// effort; --agent, --model and --effort override it for this job),
+// scheduler.command (the agent's whole command line, when the default doesn't fit;
+// "{prompt}" in it is replaced by the prompt, otherwise the prompt goes to stdin).
 // Output goes to ~/.project-crew/logs/<slug>/<skill>/<time>.log (CREW_LOGS_DIR
 // overrides ~/.project-crew/logs). Exit code: the agent's, 0 for a skipped run, 2
 // when the precheck fails.

@@ -66,4 +66,6 @@ Score and rank them as "Proposing work" says. The `make` skill's validation and 
 
 The report is titled `Product review <YYYY-MM-DD>`; add a **Product-market fit** section after Numbers and a **Competition** section after it. Issues get Type `Feature`, `Improvement` or `research`, and a size guess in Agent notes (one agent or four eyes, per `{{project.slug}}-issue` section 2{{#unless roles.implementation}}, when an issue worker exists{{/unless}}).
 
+<!-- FILL: what this product's report and issues add to the "Proposing work" format (a numbers table, issue fields), or delete this comment. -->
+
 Final message, first line: `{{project.name}} product review, <date>: <the most important thing>`; then the fit verdict, the leaking step, the competitor you studied, the issues with IDs, the report link.
