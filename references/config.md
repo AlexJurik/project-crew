@@ -23,11 +23,14 @@ The one input of a crew. It lives at the root of the project's skills repo and i
 | `linear.workspace`, `linear.projectUrl` | no | For the reference file. |
 | `linear.extraAreas` | no | Area labels that aren't repos (`seo`, `ops`). `skills` is always added. |
 | `tools.orcaCli` | yes, with Orca | Full path of the Orca CLI, filled during discovery (`ORCA_CLI_COMMAND` in an Orca session, else `where orca` / `command -v orca`). Default `orca`, which works only where `orca` is on the PATH; scheduled jobs and prechecks may not have it. `ORCA_CLI_COMMAND`, when set and not empty, wins. |
-| `agents.design`, `agents.build`, `agents.review` | no* | What each four-eyes worker runs on: `{ "agent": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" }`. Ids come from `node scripts/models.mjs` (Orca's `agent installed` and `agent models`); the owner picks them in the interview. `model` and `effort` may be left out (the agent's default runs), and `effort` needs `model`. |
+| `agents.design`, `agents.build`, `agents.review` | no* | What each four-eyes worker runs on: `{ "agent": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" }`. Ids come from `node scripts/models.mjs` (Orca's `agent installed` and `agent models`; without Orca, ids the agent's CLI accepts, checked with one short run); the owner picks them in the interview. `model` and `effort` may be left out (the agent's default runs), and `effort` needs `model`. |
+| `agents.<role>.args` | no | Extra arguments for that worker's command line when it runs as a CLI run (`workers: "cli"`), as an array: permissions such as `["--permission-mode", "acceptEdits"]` (claude) or `["--full-auto"]` (codex). Never a skip-all-permissions flag unless the owner picks it. |
 | `agents.automation` | no* | The same for the scheduled jobs. In Orca: `--provider`, and `--extra-agent-args` for the model. Elsewhere `run-job.mjs` starts `claude -p --model <model> --effort <effort>` or `codex exec -m <model> -c model_reasoning_effort=<effort> -`. |
 | `scheduler.harness` | yes for new crews | Where scheduled jobs run: `orca`, `cron`, `windows-task`, `other` or `none` ([automations.md](automations.md)). Missing counts as `orca` (crews made before the field). |
 | `scheduler.label` | with `other` | The scheduler's name as the owner says it ("Claude Code cloud scheduled tasks", "GitHub Actions"). Shown in the skills. |
 | `scheduler.command` | no | The agent's whole command line for `run-job.mjs` (every harness but Orca), as an array, when the default from `agents.automation` doesn't fit: `["claude", "-p", "--model", "claude-sonnet-5-5", "--permission-mode", "acceptEdits"]`. The prompt goes to stdin, or replaces `{prompt}` in an argument. |
+| `roles.implementation.workers` | no | How four-eyes workers run: `orca` (Orca workers; only with `scheduler.harness` `orca` or `none`, because Orca can't wake a parent that runs elsewhere), `cli` (each worker is a headless `claude -p` / `codex exec` run, started by `worker-run.mjs`) or `none` (one-agent mode: no design, build or review skills). Default: `orca` when the harness is `orca`, else `cli`. |
+| `tools.browser` | no | The browser tool for screenshots, as skills name it: "Playwright MCP (`mcp__playwright__*`)". Default where Orca is used: Orca's browser; elsewhere a FILL marker. |
 | `roles.<key>` | no | `true`, or `{ "enabled": true, "schedule": "…", "source": "…" }`. `source` renames the role's Source label and comment prefix when the shared team already uses the default name in another label group. Keys and defaults: [roles.md](roles.md). `roles.implementation.maxIssues` (default 1) is how many issues the worker may hold at once. |
 | `custom[]` | no | `slug`, `title`, `purpose` (one sentence, ends with a full stop), `schedule` (or leave out), `proposesOnly`. |
 
@@ -40,7 +43,9 @@ The one input of a crew. It lives at the root of the project's skills repo and i
 - `enabledRoles`: each enabled built-in role with its skill names.
 - `agents.<role>`: `agent`, `model`, `effort` and a `label` such as "codex, gpt-6.2-sol at xhigh" (or "claude, its default model").
 - `automations`: name (`<name> <role>`), skill, schedule, time zone, Source label, precheck, and `run` (the `run-job.mjs` command).
-- `scheduler.label`, `scheduler.isOrca`, `scheduler.runNow`, `scheduler.history`: what the reference file says about running jobs. `usesOrca`: the scheduler is Orca or the issue worker may start Orca workers.
+- `scheduler.label`, `scheduler.isOrca`, `scheduler.runNow`, `scheduler.history`: what the reference file says about running jobs. `usesOrca`: the scheduler is Orca or the issue worker starts Orca workers.
+- `fourEyes`: `mode` (`roles.implementation.workers` or its default), and `on`, `orca`, `cli`, each false without the implementation role. Templates branch on `fourEyes.orca`, `fourEyes.cli` and `fourEyes.on`.
+- `tools.browser`, `browserIsOrca`: the screenshot tool, and whether it is Orca's default.
 - `labels.areas`, `labels.sources`, `labels.types`: what Linear needs.
 - `paths.root`, `paths.skills`, `paths.worktrees`: forward-slash paths.
 - `skillsRepo.folder`, `worktreesFolder`: relative to the root, for the reference table.

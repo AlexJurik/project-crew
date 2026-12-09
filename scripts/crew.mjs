@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { chosenAgents } from "../templates/repo/automations/worker-launch.mjs";
+import { chosenAgents, WORKER_MODES, workersMode } from "../templates/repo/automations/worker-launch.mjs";
 
 // The catalog. A role's skills are named <slug>-<suffix>; its automation (if any)
 // runs the skill named in automation.skill and signs with automation.source.
@@ -61,14 +61,26 @@ const ALWAYS = [
   { template: "repo/gitattributes", out: () => ".gitattributes", copy: true },
   { template: "repo/automations/sync-skills.mjs", out: () => "automations/sync-skills.mjs", copy: true },
   { template: "repo/automations/run-job.mjs", out: () => "automations/run-job.mjs", copy: true },
+  { template: "repo/automations/agent-command.mjs", out: () => "automations/agent-command.mjs", copy: true },
   { template: "workspace/AGENTS.md", out: () => "AGENTS.md", workspace: true },
   { template: "workspace/CLAUDE.md", out: () => "CLAUDE.md", workspace: true, copy: true },
 ];
 
 const IMPLEMENTATION_EXTRA = [
   { template: "repo/automations/ready-check.mjs", out: () => "automations/ready-check.mjs", copy: true },
-  { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
 ];
+// The four-eyes workers' scripts, by roles.implementation.workers.
+const WORKER_FILES = {
+  orca: [{ template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true }],
+  cli: [
+    { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
+    { template: "repo/automations/worker-run.mjs", out: () => "automations/worker-run.mjs", copy: true },
+  ],
+  none: [],
+};
+// The implementation role's skills that exist only with four-eyes workers.
+const WORKER_SKILLS = ["design", "build", "review"];
+const ORCA_BROWSER = "Orca's browser (`orca-cli` skill)";
 
 // crew.json as written, before anything is derived (what crew.lock.json stores).
 export function readCrewConfig(file) {
@@ -106,9 +118,26 @@ function validate(config, file) {
   if (!(harness in HARNESSES)) throw new Error(`scheduler.harness must be one of: ${Object.keys(HARNESSES).join(", ")}`);
   if (harness === "other" && !config.scheduler?.label) throw new Error('scheduler.label is required with scheduler.harness "other": name the scheduler');
   const command = config.scheduler?.command;
-  if (command !== undefined && !(Array.isArray(command) && command.length && command.every((part) => typeof part === "string"))) {
+  if (command !== undefined && !(isStringArray(command) && command.length)) {
     throw new Error("scheduler.command must be a non-empty array of strings");
   }
+  validateWorkers(config, harness);
+}
+
+function isStringArray(value) {
+  return Array.isArray(value) && value.every((part) => typeof part === "string");
+}
+
+// Orca workers wake their parent through Orca, so they need a parent that runs in Orca.
+function validateWorkers(config, harness) {
+  const workers = workersMode(config);
+  if (!WORKER_MODES.includes(workers)) throw new Error(`roles.implementation.workers must be one of: ${WORKER_MODES.join(", ")}`);
+  if (workers === "orca" && !["orca", "none"].includes(harness)) {
+    throw new Error(`roles.implementation.workers "orca" needs scheduler.harness "orca" or "none": a parent outside Orca can't be woken by Orca workers. Use "cli" or "none".`);
+  }
+  const badArgs = Object.entries(config.agents ?? {}).filter(([, given]) => given?.args !== undefined && !isStringArray(given.args)).map(([role]) => role);
+  if (badArgs.length) throw new Error(`agents.${badArgs.join(".args, agents.")}.args must be an array of strings`);
+  if (config.tools?.browser !== undefined && typeof config.tools.browser !== "string") throw new Error("tools.browser must be a string");
 }
 
 // Labels are the shared team's: an Area and a Source can't have the same name.
@@ -176,15 +205,26 @@ function withDerived(config) {
     skill: `${base.project.slug}-${role.slug}`,
     automationName: `${base.project.name} ${role.title.toLowerCase()}`,
   }));
-  const crew = { ...base, roles, custom };
+  const crew = { ...base, roles, custom, fourEyes: describeFourEyes(base, roles) };
   crew.enabledRoles = ROLES.filter((role) => roles[role.key].enabled).map((role) => describeRole(crew, role));
   crew.automations = buildAutomations(crew);
   crew.sourceLabels = buildSourceLabels(crew);
   crew.labels = buildLabels(crew);
   crew.paths = { skills: forward(base.skillsRepo.path), root: forward(base.project.root), worktrees: forward(base.worktreesDir) };
   crew.scheduler = { ...crew.scheduler, ...schedulerHowTo(crew) };
-  crew.usesOrca = crew.scheduler.isOrca || roles.implementation.enabled;
+  crew.usesOrca = crew.scheduler.isOrca || crew.fourEyes.orca;
+  // The browser for screenshots: tools.browser, else Orca's where Orca is used.
+  crew.browserIsOrca = !base.tools.browser && crew.usesOrca;
+  crew.tools = { ...crew.tools, browser: base.tools.browser ?? (crew.usesOrca ? ORCA_BROWSER : fillMarker("tools.browser")) };
   return crew;
+}
+
+// How the four-eyes workers run (mode), and one flag per mode for the templates. Off
+// (on: false) without the implementation role or in one-agent mode.
+function describeFourEyes(config, roles) {
+  const mode = workersMode(config);
+  const on = roles.implementation.enabled && mode !== "none";
+  return { mode, on, orca: on && mode === "orca", cli: on && mode === "cli" };
 }
 
 function normalizeRoles(roles) {
@@ -201,7 +241,13 @@ function normalizeRoles(roles) {
 }
 
 function describeRole(crew, role) {
-  return { key: role.key, title: role.title, skills: role.skills.map((suffix) => `${crew.project.slug}-${suffix}`) };
+  return { key: role.key, title: role.title, skills: roleSkills(crew, role).map((suffix) => `${crew.project.slug}-${suffix}`) };
+}
+
+// A role's skill suffixes; in one-agent mode the issue worker has no worker skills.
+function roleSkills(crew, role) {
+  if (role.key === "implementation" && !crew.fourEyes.on) return role.skills.filter((suffix) => !WORKER_SKILLS.includes(suffix));
+  return role.skills;
 }
 
 function buildAutomations(crew) {
@@ -265,9 +311,9 @@ export function orcaCommand(config) {
 
 export function plannedFiles(crew) {
   const files = [...ALWAYS];
-  if (crew.roles.implementation.enabled) files.push(...IMPLEMENTATION_EXTRA);
+  if (crew.roles.implementation.enabled) files.push(...IMPLEMENTATION_EXTRA, ...WORKER_FILES[crew.fourEyes.mode]);
   for (const role of ROLES.filter((entry) => crew.roles[entry.key].enabled)) {
-    for (const suffix of role.skills) {
+    for (const suffix of roleSkills(crew, role)) {
       files.push({ template: `skills/${suffix}/SKILL.md`, out: (c) => `${c.project.slug}-${suffix}/SKILL.md` });
     }
   }

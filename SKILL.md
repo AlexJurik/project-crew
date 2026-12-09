@@ -21,8 +21,9 @@ A **crew** is a set of skills and scheduled jobs that lets agents work on one pr
 ├─ <slug>-pr-hygiene            daily open-PR check
 ├─ <slug>-product-owner, -scaling, -marketing, -sales, -daily-digest    roles that propose
 ├─ <slug>-<custom>              roles the owner describes
-└─ automations/                 run-job.mjs (runs a job headless), sync-skills.mjs (every job runs it first); with the issue
-                                worker also ready-check.mjs (its precheck) and worker-launch.mjs (checks a worker's model)
+└─ automations/                 run-job.mjs (runs a job headless), agent-command.mjs (each agent's headless command),
+                                sync-skills.mjs (every job runs it first); with the issue worker also ready-check.mjs (its
+                                precheck), worker-launch.mjs (checks a worker's model) and, for CLI workers, worker-run.mjs
 Scheduled jobs                  one per scheduled role, in the scheduler the owner picks (scheduler.harness); each prompt only points at its skill
 Linear                          the crew's own project in the one team all crews share; labels, board guide
 ```
@@ -35,7 +36,7 @@ The roles and their defaults are in [references/roles.md](references/roles.md). 
 2. **Never overwrite.** `render.mjs` skips files that exist. Once a project's skills repo exists, change it the way its rule 3.8 says: a worktree, a branch, a draft PR.
 3. **Templates hold no project facts.** A fact goes in `crew.json`; project prose goes in a FILL section. If a template needs changing for every project, change it in this repo (a branch and a PR if it has a remote) and bring projects up to date with mode C.
 4. **One Linear team for all crews; one project per crew. Never create a team** or ask the owner to: extra teams need a paid Linear plan. The crew's skills and scripts work only with issues in its own project.
-5. **The owner picks every agent and model** from what Orca lists ([references/interview.md](references/interview.md), "Picking models"). Never fill one in from memory or leave the choice to an agent's default without saying so.
+5. **The owner picks every agent and model** from what Orca lists, or without Orca from ids the agent's CLI accepts, checked with one short run ([references/interview.md](references/interview.md), "Picking models"). Never fill one in from memory or leave the choice to an agent's default without saying so.
 6. **Scripts need Node 18+.** Run them from this skill's folder: `node <this skill>/scripts/<script>.mjs`.
 
 ## Pick the mode

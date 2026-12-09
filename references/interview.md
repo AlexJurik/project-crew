@@ -38,7 +38,7 @@ Only for chosen roles, only what you couldn't find. Batch up to 4 per call.
 
 | Role | Ask |
 |---|---|
-| implementation | The agent and model for design, build and review ("Picking models" below). Working hours for the issue worker. Is four eyes wanted for large issues? |
+| implementation | The agent and model for design, build and review ("Picking models" below). Working hours for the issue worker. Is four eyes wanted for large issues, and how its workers run (`roles.implementation.workers`): Orca workers (recommended with Orca), headless CLI runs (recommended without Orca; then how they get permissions, [automations.md](automations.md), "Without Orca"), or one-agent mode only (recommended for a scheduler that starts the agent itself). The browser tool agents take screenshots with (`tools.browser`), unless Orca's is used |
 | productOwner | Where usage numbers come from (database, analytics), where feedback arrives, the main competitors |
 | scaling | Hosting and database, where metrics and bills are, known pain (slow pages, limits close) |
 | marketing | SEO tool and Search Console access, analytics, the site's repo, paid tool budget per run |
@@ -48,7 +48,7 @@ Only for chosen roles, only what you couldn't find. Batch up to 4 per call.
 
 ## Picking models
 
-Never write an agent or model id from memory: offer only what this machine's Orca can run. `node <this skill>/scripts/models.mjs` lists the installed agents, each one's models (the default marked) and the effort levels each model takes. No Orca: leave `agents` out and say in the plan that every agent runs on its default.
+Never write an agent or model id from memory: offer only what this machine's Orca can run. `node <this skill>/scripts/models.mjs` lists the installed agents, each one's models (the default marked) and the effort levels each model takes. No Orca: agent CLIs can't list their models. `models.mjs` says which CLIs are installed; ask the owner for the model ids their CLI accepts (or leave a model out, and say in the plan that the agent's default runs), and `models.mjs <crew.json>` checks each pick with one short run.
 
 One `AskUserQuestion` call, one question per choice: design, build, review, and (when a role is scheduled) the scheduled jobs. Each question has 2 to 4 options from that list, the agent, model and effort together ("Codex, gpt-6.2-sol, xhigh"), with your recommendation first:
 
@@ -56,7 +56,7 @@ One `AskUserQuestion` call, one question per choice: design, build, review, and 
 - **Review**: a different agent than build, when two are installed, so the review is independent; its strongest model, at the highest effort below the extreme ones (`xhigh` over `max`).
 - **Scheduled jobs**: the build agent's strongest model at high effort; a cheaper one is fine for daily jobs that only read and summarise. Say what a run costs when the owner asks.
 
-An answer under "Other" must match an id in the list; if it doesn't, show the closest ones and ask again. Write the picks to `agents` in `crew.json`, then `node <this skill>/scripts/models.mjs <crew.json>` must print `ok` for each.
+An answer under "Other" must match an id in the list (without Orca: pass the check below); if it doesn't, show the closest ones and ask again. Write the picks to `agents` in `crew.json`, then `node <this skill>/scripts/models.mjs <crew.json>` must print `ok` for each.
 
 ## Round 4: rules and facts
 

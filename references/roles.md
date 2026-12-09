@@ -19,7 +19,7 @@ Ask for these in the interview (round 3). A role without its inputs still runs, 
 
 | Role | Needs | Without it |
 |---|---|---|
-| implementation | Repos with tests and type checks that run locally; a Linear API key for the precheck when the jobs don't run in Orca; Orca with the agents and models the owner picks for design, build and review (`agents.*`) for four eyes | Without Orca: one-agent mode only; drop the four-eyes section's worker commands |
+| implementation | Repos with tests and type checks that run locally; a Linear API key for the precheck when the jobs don't run in Orca; for four eyes, the agents and models the owner picks for design, build and review (`agents.*`), run as Orca workers or as headless CLI runs (`roles.implementation.workers`), and a browser tool for screenshots (`tools.browser`) | Without Orca: `workers: "cli"` (the `claude` / `codex` CLIs signed in, with permissions set up front); without the CLIs either: `workers: "none"`, one-agent mode, rendered that way |
 | prHygiene | `gh` signed in, repos on GitHub | Skip the role |
 | productOwner | Read-only production numbers (sign-ups, activation, retention, paying customers), feedback, a competitor list | Board and competition only; first proposals are about measuring |
 | scaling | Hosting metrics or logs, database size and slow queries, the bill per service | Code reading only; say each finding is unmeasured |

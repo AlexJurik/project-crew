@@ -10,7 +10,8 @@ references/              roles, interview, crew.json fields, Linear setup, insta
 templates/
   crew.example.json      a filled crew.json for a made-up project
   skills/<role>/SKILL.md the project skills, with {{tags}} and FILL markers
-  repo/                  README, .gitattributes, automations/ (run-job.mjs, sync-skills.mjs, ready-check.mjs, worker-launch.mjs)
+  repo/                  README, .gitattributes, automations/ (run-job.mjs, agent-command.mjs, sync-skills.mjs,
+                         ready-check.mjs, worker-launch.mjs, worker-run.mjs)
   workspace/             AGENTS.md and CLAUDE.md for the project root
 scripts/
   render.mjs             crew.json -> a new skill set (never overwrites); --labels prints the Linear labels
@@ -20,7 +21,8 @@ scripts/
                          what exists; --apply creates them switched off), a spec for any other scheduler, --detect
   harnesses.mjs          one adapter per scheduler, and detection
   schedule.mjs           cron and RRULE schedules, converted for each scheduler
-  models.mjs             the agents and models Orca can run; checks a crew.json's picks
+  models.mjs             the agents and models Orca can run; checks a crew.json's picks (without Orca, with
+                         one short run of each agent's CLI)
   lock.mjs, crew.mjs     crew.lock.json, and crew.json plus what the templates derive from it
   selftest.mjs           end-to-end check of the templates and scripts
 ```

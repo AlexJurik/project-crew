@@ -1,20 +1,30 @@
-// What the crew's agents can run on, from Orca.
+// What the crew's agents can run on.
 //
-// Usage: node models.mjs                 lists the installed agents, their models and
-//                                        each model's effort levels (for the interview)
-//        node models.mjs <crew.json>     checks agents.design|build|review|automation
-//                                        against that list; exits 1 when one can't run
-//                                        as chosen (setup, mode B, the audit)
+// Usage: node models.mjs                 lists Orca's installed agents, their models and
+//                                        each model's effort levels (for the interview);
+//                                        without Orca, which agent CLIs are installed
+//        node models.mjs <crew.json>     checks agents.design|build|review|automation;
+//                                        exits 1 when one can't run as chosen (setup,
+//                                        mode B, the audit)
+// A role whose agent runs in Orca is checked against Orca's lists. Without Orca
+// (roles.implementation.workers "cli"; automation outside Orca) agents can't list their
+// models: each choice is checked with one short run of the agent's CLI
+// (worker-launch.mjs, cached for a day).
 // Variable: ORCA_CLI_COMMAND overrides tools.orcaCli (default `orca`).
 
 import { orcaCommand, readCrewConfig } from "./crew.mjs";
 import {
+  agentInstalled,
   agentModels,
+  backendFor,
   chosenAgents,
   describeModels,
   installedAgents,
+  launchFor,
   resolveLaunch,
+  workersMode,
 } from "../templates/repo/automations/worker-launch.mjs";
+import { KNOWN_AGENTS } from "../templates/repo/automations/agent-command.mjs";
 
 // An agent's models, or the reason Orca can't list them (some agents launch only on
 // their own configured model).
@@ -27,7 +37,13 @@ function modelsOrReason(orca, agent) {
 }
 
 function listCatalog(orca) {
-  for (const agent of installedAgents(orca)) {
+  let agents;
+  try {
+    agents = installedAgents(orca);
+  } catch (error) {
+    return listWithoutOrca(error);
+  }
+  for (const agent of agents) {
     console.log(`${agent.id}${agent.default ? " (Orca's default agent)" : ""}`);
     const { models, reason } = modelsOrReason(orca, agent.id);
     if (reason) console.log(`  no model choice: ${reason}`);
@@ -38,7 +54,14 @@ function listCatalog(orca) {
   }
 }
 
-// One line per role: whether it can run as chosen.
+function listWithoutOrca(error) {
+  console.log(`Orca can't be reached (${error.message.split("\n")[0]}), so models can't be listed.`);
+  for (const agent of KNOWN_AGENTS) console.log(`${agent.padEnd(8)} ${agentInstalled(agent) ? "installed" : "not found"}`);
+  console.log("Ask the owner for model ids the agent's CLI accepts (claude --model <id>, codex -m <id>), write them to crew.json,");
+  console.log("then run models.mjs <crew.json>: it checks each with one short run of the agent.");
+}
+
+// One line per role: whether it can run as chosen, checked with Orca's lists.
 function checkChoice(orca, choice, installed, catalogs) {
   if (!installed.includes(choice.agent)) return { problem: true, note: `agent not installed (installed: ${installed.join(", ")})` };
   if (!choice.model) return { problem: false, note: "no model chosen: the agent's default runs, ask the owner" };
@@ -50,12 +73,29 @@ function checkChoice(orca, choice, installed, catalogs) {
   return { problem: false, note: "ok" };
 }
 
+// The same, checked with a short run of the agent's CLI.
+function checkWithCli(config, role) {
+  try {
+    const launch = launchFor(config, role);
+    if (launch.exit === 0) return { problem: false, note: chosenAgents(config)[role].model ? "ok" : "no model chosen: the agent's default runs, ask the owner" };
+    return { problem: true, note: launch.message };
+  } catch (error) {
+    return { problem: true, note: error.message.replaceAll("\n", " ") };
+  }
+}
+
 function checkCrew(orca, config) {
-  const installed = installedAgents(orca).map((agent) => agent.id);
+  let installed;
   const catalogs = new Map();
   let problems = 0;
   for (const [role, choice] of Object.entries(chosenAgents(config))) {
-    const { problem, note } = checkChoice(orca, choice, installed, catalogs);
+    if (role !== "automation" && workersMode(config) === "none") {
+      console.log(`${role.padEnd(11)} not used: the crew works in one-agent mode`);
+      continue;
+    }
+    const viaOrca = backendFor(config, role) === "orca";
+    if (viaOrca) installed ??= installedAgents(orca).map((agent) => agent.id);
+    const { problem, note } = viaOrca ? checkChoice(orca, choice, installed, catalogs) : checkWithCli(config, role);
     if (problem) problems++;
     console.log(`${role.padEnd(11)} ${[choice.agent, choice.model, choice.effort].filter(Boolean).join(" ")}: ${note}`);
   }
