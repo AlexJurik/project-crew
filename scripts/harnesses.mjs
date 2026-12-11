@@ -1,7 +1,7 @@
 // The schedulers a crew's jobs can run in, and how automations.mjs creates a job in
 // each. Every adapter has:
 //   existing(crew)             the jobs already there, by name (throws when unreachable)
-//   note(crew, found)          optional: how an existing job differs from crew.json
+//   note(crew, job, found)     optional: how an existing job differs from crew.json
 //   create(crew, job, enabled) creates one job (switched off unless enabled)
 //   describe(crew, job)        what create would make, for the dry run
 // Harnesses without an adapter (`other`, `none`) are set up by the agent with the
@@ -41,8 +41,8 @@ const orca = {
     return new Map(JSON.parse(output).result.automations.map((automation) => [automation.name, automation]));
   },
   // An existing job is never changed here; say whether it runs on what crew.json chose.
-  note(crew, found) {
-    const wanted = { agent: crew.agents.automation.agent, args: modelArgs(crew.agents.automation) };
+  note(crew, job, found) {
+    const wanted = { agent: job.agent.agent, args: modelArgs(job.agent) };
     const has = { agent: found.agentId ?? "", args: found.extraAgentArgs ?? "" };
     if (has.agent === wanted.agent && has.args === wanted.args) return "  (agent and model as chosen)";
     return `  (Orca runs ${has.agent || "?"} ${has.args || "with no model args"}; crew.json wants ${wanted.agent} ${wanted.args || "with no model args"})`;
@@ -51,8 +51,8 @@ const orca = {
     execFileSync(orcaCommand(crew), orcaArgs(crew, job, enabled), { encoding: "utf8" });
   },
   describe(crew, job) {
-    const model = modelArgs(crew.agents.automation);
-    return [`orca automations create --name "${job.name}" --trigger "${job.schedule}" --timezone ${job.timezone} --provider ${crew.agents.automation.agent}${model ? ` --extra-agent-args="${model}"` : ""} --repo path:${crew.paths.root} --workspace-mode existing${job.precheck ? ` --precheck '${job.precheck}'` : ""}`, "prompt:", ...promptFor(crew, job).split("\n").map((line) => `  ${line}`)];
+    const model = modelArgs(job.agent);
+    return [`orca automations create --name "${job.name}" --trigger "${job.schedule}" --timezone ${job.timezone} --provider ${job.agent.agent}${model ? ` --extra-agent-args="${model}"` : ""} --repo path:${crew.paths.root} --workspace-mode existing${job.precheck ? ` --precheck '${job.precheck}'` : ""}`, "prompt:", ...promptFor(crew, job).split("\n").map((line) => `  ${line}`)];
   },
 };
 
@@ -62,14 +62,14 @@ function orcaArgs(crew, job, enabled) {
     "--name", job.name,
     "--trigger", job.schedule,
     "--timezone", job.timezone,
-    "--provider", crew.agents.automation.agent,
+    "--provider", job.agent.agent,
     "--repo", `path:${crew.paths.root}`,
     "--workspace-mode", "existing",
     "--prompt", promptFor(crew, job),
     enabled ? "--enabled" : "--disabled",
   ];
   if (job.precheck) args.push("--precheck", job.precheck);
-  const model = modelArgs(crew.agents.automation);
+  const model = modelArgs(job.agent);
   if (model) args.push(`--extra-agent-args=${model}`);
   return [...args, "--json"];
 }

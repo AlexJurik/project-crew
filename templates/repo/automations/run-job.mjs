@@ -9,10 +9,11 @@
 // 3. It starts the agent in project.root with the job's prompt on stdin, and waits.
 //
 // Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]
+//                         [--agent <id>] [--model <id>] [--effort <level>]
 // Reads ../crew.json: project.slug, project.root, agents.automation (agent, model,
-// effort), scheduler.command (the agent's whole command line, when the default
-// doesn't fit; "{prompt}" in it is replaced by the prompt, otherwise the prompt goes
-// to stdin).
+// effort; --agent, --model and --effort override it for this job),
+// scheduler.command (the agent's whole command line, when the default doesn't fit;
+// "{prompt}" in it is replaced by the prompt, otherwise the prompt goes to stdin).
 // Output goes to ~/.project-crew/logs/<slug>/<skill>/<time>.log (CREW_LOGS_DIR
 // overrides ~/.project-crew/logs). Exit code: the agent's, 0 for a skipped run, 2
 // when the precheck fails.
@@ -54,24 +55,33 @@ function automationChoice(crew) {
   return { agent: choice.agent ?? crew.tools?.automationAgent ?? "claude", model: choice.model ?? "", effort: choice.effort ?? "" };
 }
 
+function jobChoice(crew, override) {
+  if (!override.agent && !override.model) return automationChoice(crew);
+  return { agent: override.agent ?? automationChoice(crew).agent, model: override.model ?? "", effort: override.effort ?? "" };
+}
+
 // scheduler.command as written; else the agent's headless command with the chosen model.
-export function agentCommand(crew) {
+export function agentCommand(crew, override = {}) {
   if (crew.scheduler?.command) return crew.scheduler.command;
-  const { agent, model, effort } = automationChoice(crew);
+  const { agent, model, effort } = jobChoice(crew, override);
   const make = DEFAULT_COMMANDS[agent];
   if (!make) throw new Error(`No command for agent "${agent}": set scheduler.command in crew.json`);
   return make(model, effort);
 }
 
 function parseArgs(argv) {
-  const args = { skill: undefined, name: undefined, precheck: false, dryRun: false };
+  const args = { skill: undefined, name: undefined, precheck: false, dryRun: false, agent: {} };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--name") args.name = argv[++i];
+    else if (argv[i] === "--agent") args.agent.agent = argv[++i];
+    else if (argv[i] === "--model") args.agent.model = argv[++i];
+    else if (argv[i] === "--effort") args.agent.effort = argv[++i];
     else if (argv[i] === "--precheck") args.precheck = true;
     else if (argv[i] === "--dry-run") args.dryRun = true;
     else args.skill = argv[i];
   }
-  if (!args.skill) throw new Error('Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]');
+  if (!args.skill) throw new Error('Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run] [--agent <id>] [--model <id>] [--effort <level>]');
+  if (args.agent.effort && !args.agent.model) throw new Error("--effort needs --model");
   args.name ??= args.skill;
   return args;
 }
@@ -113,8 +123,8 @@ function precheck(fd) {
   return result.status ?? 2;
 }
 
-function startAgent(crew, prompt, fd) {
-  const [program, ...rest] = agentCommand(crew);
+function startAgent(crew, { prompt, agent }, fd) {
+  const [program, ...rest] = agentCommand(crew, agent);
   const inline = rest.some((arg) => arg.includes("{prompt}"));
   const windows = process.platform === "win32";
   const args = rest.map((arg) => arg.replaceAll("{prompt}", windows ? prompt.replace(/\r?\n/g, " ") : prompt));
@@ -134,7 +144,7 @@ function main() {
   const slug = crew.project.slug;
   const prompt = jobPrompt({ skills: SKILLS_DIR.replaceAll("\\", "/"), slug, name: args.name, skill: args.skill });
   if (args.dryRun) {
-    console.log(`would run in ${crew.project.root}: ${agentCommand(crew).join(" ")}\n${prompt}`);
+    console.log(`would run in ${crew.project.root}: ${agentCommand(crew, args.agent).join(" ")}\n${prompt}`);
     return 0;
   }
   const { dir, file, fd } = openLog(slug, args.skill);
@@ -153,7 +163,7 @@ function main() {
     } else {
       log(fd, syncCheckouts());
     }
-    const status = startAgent(crew, prompt, fd);
+    const status = startAgent(crew, { prompt, agent: args.agent }, fd);
     log(fd, `job "${args.name}" ended ${new Date().toISOString()} with exit code ${status}`);
     return status;
   } finally {

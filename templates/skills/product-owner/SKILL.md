@@ -34,6 +34,8 @@ When the numbers are small, count customers, not percentages, and say how many c
 | Monetize | Do trials turn into paying customers? |
 | Love | What do they ask for or complain about? |
 
+<!-- FILL: where each step's numbers come from (result set and column, analytics), or delete this comment. -->
+
 Write a short verdict: where {{project.name}} stands on fit (no fit yet / weak signal / pull in one segment / clear pull), the evidence, and what would change your mind. Compare with last week's report; say what moved.
 
 ## 4. Competition
@@ -54,11 +56,16 @@ From the leaking step, the feedback, the gaps the competition shows, and what th
 - **Feature**: something new for customers.
 - **Improvement**: a current feature made easier, faster or more useful.
 - **Missing**: a gap a customer hits (a broken or absent step, something every competitor has).
+{{#unless roles.scaling}}
+- **Scaling**: what breaks or costs too much at 10× the customers (support load, onboarding by hand, performance, billing operations); the `codebase-design` vocabulary helps.
+{{/unless}}
 
 Score and rank them as "Proposing work" says. The `make` skill's validation and launch chapters and `marketing-ideas` help with framing.
 
 ## 6. Deliver
 
 The report is titled `Product review <YYYY-MM-DD>`; add a **Product-market fit** section after Numbers and a **Competition** section after it. Issues get Type `Feature`, `Improvement` or `research`, and a size guess in Agent notes (one agent or four eyes, per `{{project.slug}}-issue` section 2{{#unless roles.implementation}}, when an issue worker exists{{/unless}}).
+
+<!-- FILL: what this product's report and issues add to the "Proposing work" format (a numbers table, issue fields), or delete this comment. -->
 
 Final message, first line: `{{project.name}} product review, <date>: <the most important thing>`; then the fit verdict, the leaking step, the competitor you studied, the issues with IDs, the report link.

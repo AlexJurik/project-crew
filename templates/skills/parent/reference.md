@@ -20,9 +20,11 @@ Facts that change. Keep them here, once; skills link to this file. Fix a fact he
 | `{{skillsRepo.folder}}` | {{#if skillsRepo.github}}{{skillsRepo.github}}{{else}}none yet{{/if}} | These skills and the automation scripts | `skills` |
 | `{{worktreesFolder}}` | none | Agents' own git worktrees | — |
 
+<!-- FILL: other folders under the root an agent may meet (local-only folders with no remote, a root that is not a repo), or delete this comment. -->
+
 ## Local preview
 
-<!-- FILL: how to run each repo locally (commands, ports, env files a new worktree lacks, test accounts or demo modes). -->
+<!-- FILL: how to run each repo locally (commands, ports, env files a new worktree lacks, test accounts or demo modes), and how to stop a server you started without touching processes other sessions run (by its own PID, never by name). -->
 
 ## Data agents may read
 
@@ -40,7 +42,7 @@ Facts that change. Keep them here, once; skills link to this file. Fix a fact he
 Run by {{scheduler.label}} on {{agents.automation.label}}, in `{{paths.root}}`, time zone {{project.timezone}}. Each job's prompt only points at its skill, so changing a skill changes the job.
 
 {{#each automations}}
-- **{{.name}}** (`{{.schedule}}`): skill `{{.skill}}`{{#if .precheck}}, precheck `{{.precheck}}`{{/if}}.
+- **{{.name}}** (`{{.schedule}}`): skill `{{.skill}}`{{#if .precheck}}, precheck `{{.precheck}}`{{/if}}{{#if .ownAgent}}, on {{.agent.label}}{{/if}}.
 {{/each}}
 
 - Run one now: {{scheduler.runNow}}.

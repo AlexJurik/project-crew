@@ -41,7 +41,7 @@ You do the work yourself, with your own tools (your subagents may search and rea
 
 1. Comment a short plan: approach, files, tests. Three to six lines.
 2. Build it per `{{project.slug}}` rules 3.3 and 3.4, in your own worktree, on the issue's `gitBranchName` (or the existing PR's branch, rebased, if the issue links an open PR).
-3. Run the repo's tests and type checks. For anything visible, take screenshots at 375 px and 1280 px, light and dark (Orca's browser, `orca-cli` skill), and attach them to the issue.
+3. Run the repo's tests and type checks. For anything visible, take screenshots at 375 px and 1280 px, light and dark (Orca's browser, `orca-cli` skill), and attach them to the issue. Keep the PID of every server you start and stop only those PIDs, never by name or command-line pattern (`{{project.slug}}/reference.md`, "Local preview").
 4. Review your own diff against every acceptance criterion and `clean-code` before you push.
 5. Open the draft PR, then hand back (section 5). If the issue is bigger than it looked, stop building, comment why, and switch to four eyes from design.
 

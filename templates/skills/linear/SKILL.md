@@ -11,7 +11,7 @@ Board: project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUr
 
 ## The team is shared; the project is yours
 
-Team `{{linear.team}}` holds other products too, each in its own Linear project. Their issues have the same `{{linear.team}}-` prefix, the same states and the same labels. So:
+Team `{{linear.team}}` holds other products too, each in its own Linear project (Linear's free plan has few teams, so every product shares this one). Their issues have the same `{{linear.team}}-` prefix, the same states and the same labels. So:
 
 - **Every list and search filters by project `{{linear.project}}`** (`project` in `list_issues`, `--project "{{linear.project}}"` in Orca). A team-only query returns other products' issues.
 - **Every issue you create is in project `{{linear.project}}`.**

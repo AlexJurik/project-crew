@@ -39,7 +39,7 @@ Labels are the team's too, shared by every project in it. From `crew.json` (`nod
 
 - **Area**: each repo's `area`, `linear.extraAreas`, and `skills`.
 - **Type**: `Bug`, `Feature`, `Improvement`, `refactor`, `content`, `chore`, `research`.
-- **Source**: `session`, `follow-up`, and one per enabled role that proposes work, scheduled or not.
+- **Source**: `session`, `follow-up`, one per enabled role that proposes work, scheduled or not, and each of `linear.extraSources`.
 - **Control**: `human-only`, and with implementation `agent-working` and `four-eyes`.
 
 `list_issue_labels` for the team with `includeGroups: true`. The team may keep them in label groups named Area, Source and Type; then create each new label inside its group (`save_issue_label` with `parent` = the group's id and `teamId` = the team's id), and only for names that don't exist.

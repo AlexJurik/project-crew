@@ -44,7 +44,7 @@
     "scaling": { "enabled": true, "schedule": "FREQ=WEEKLY;BYDAY=WE;BYHOUR=10;BYMINUTE=0" },
     "marketing": { "enabled": true },
     "sales": { "enabled": false },
-    "dailyDigest": { "enabled": true }
+    "dailyDigest": { "enabled": true, "agent": { "agent": "claude", "model": "claude-sonnet-5-5" } }
   },
   "custom": [
     {
