@@ -1,6 +1,6 @@
 # Interview
 
-Ask with `AskUserQuestion` (at most 4 questions a call, 2–4 options each; "Other" is always added for free text). Lead with what discovery found and let the user correct it. Never ask what you can read. Put your recommendation first and mark it "(Recommended)". Each round fills `crew.json` fields; write them as you go.
+Ask the owner in multiple-choice questions if your tool offers them, otherwise as a numbered list: 2 to 4 options a question, and always room for the owner's own answer. Lead with what discovery found and let the user correct it. Never ask what you can read. Put your recommendation first and mark it "(Recommended)". Each round fills `crew.json` fields; write them as you go.
 
 ## Round 1: the basics
 
@@ -53,7 +53,7 @@ Only for chosen roles, only what you couldn't find. Batch up to 4 per call.
 
 Never write an agent or model id from memory: offer only ids this machine's agents take. When an agent has a models command (`tooling.agents.<id>.models`), `node <this skill>/scripts/models.mjs <crew.json> --list <agent>` prints what it lists. Without one, ask the owner for the model ids and effort levels their agent takes (or leave a model out, and say in the plan that the agent's default runs).
 
-One `AskUserQuestion` call, one question per choice: design, build, review, and (when a role is scheduled) the scheduled jobs. Each question has 2 to 4 options, the agent, model and effort together, with your recommendation first:
+Ask the owner one question per choice, all in one go: design, build, review, and (when a role is scheduled) the scheduled jobs. Each question has 2 to 4 options, the agent, model and effort together, with your recommendation first:
 
 - **Build and design**: the strongest model of the agent that writes the code, at high effort.
 - **Review**: a different agent than build, when the owner has two, so the review is independent; its strongest model, at the highest effort below the extreme ones.

@@ -5,12 +5,13 @@
 // The names are stored as SHA-256 hashes (neutral-names.sha256), so this repo holds
 // none of them. A file's text and its path are split into words (on anything that
 // isn't a letter or digit, and at camelCase), lower-cased, and every word and every
-// pair of adjacent words (joined, and with a space) is hashed and looked up.
+// run of two or three adjacent words (joined, and with spaces) is hashed and looked
+// up, so a tool's own name written as one identifier is caught too.
 //
 // Usage: node neutral.mjs [<file or folder> …]   checks those (default: git ls-files);
 //                                                exits 1 with file:line for each hit
 //        node neutral.mjs --try <word>           says whether a word is caught
-//        node neutral.mjs --hash <word>          adds a word (one or two words) to the list
+//        node neutral.mjs --hash <name>          adds a name (one to three words) to the list
 //        node neutral.mjs --hashes <file> …      uses another hash list (tests)
 
 import { createHash } from "node:crypto";
@@ -37,11 +38,19 @@ export function words(text) {
     .filter(Boolean);
 }
 
-// Every word, and every adjacent pair joined and spaced.
+const MAX_WORDS = 3;
+
+// Every word, and every run of two or three adjacent words, joined and spaced.
 export function candidates(text) {
   const list = words(text);
-  const pairs = list.slice(1).flatMap((word, index) => [`${list[index]}${word}`, `${list[index]} ${word}`]);
-  return [...list, ...pairs];
+  const runs = [];
+  for (let size = 2; size <= MAX_WORDS; size++) {
+    for (let start = 0; start + size <= list.length; start++) {
+      const run = list.slice(start, start + size);
+      runs.push(run.join(""), run.join(" "));
+    }
+  }
+  return [...list, ...runs];
 }
 
 export function readHashes(file = DEFAULT_LIST) {
@@ -83,9 +92,9 @@ export function findHits(files, hashes, base = ROOT) {
 }
 
 // "Two words" and "TwoWords" are both added: spaced and joined.
-function addHash(word, file) {
-  const list = words(word);
-  if (!list.length || list.length > 2) throw new Error("--hash takes one or two words");
+function addHash(name, file) {
+  const list = words(name);
+  if (!list.length || list.length > MAX_WORDS) throw new Error(`--hash takes one to ${MAX_WORDS} words`);
   const entries = [...new Set([list.join(" "), list.join("")])].map(sha256);
   const known = readHashes(file);
   const fresh = entries.filter((entry) => !known.has(entry));
