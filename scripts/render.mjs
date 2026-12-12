@@ -4,7 +4,8 @@
 //        node render.mjs <crew.json> --labels    prints the Linear labels the crew needs
 //
 // Without --out it writes into the project's skills repo (skillsRepo.path) and the
-// workspace files (AGENTS.md, CLAUDE.md) into project.root, then records what it
+// workspace files (AGENTS.md, and the instruction files agreed in
+// tooling.instructionFiles) into project.root, then records what it
 // rendered in <skills repo>/crew.lock.json. With --out it writes everything below
 // <dir> (workspace files under <dir>/_workspace) and no lock file: use that to see
 // what newer templates would change (upgrade) without touching the project.
@@ -13,7 +14,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { loadCrew, plannedFiles, readCrewConfig } from "./crew.mjs";
+import { fileURLToPath } from "node:url";
+import { loadCrew, plannedFiles, readCrewConfig, unreadFields } from "./crew.mjs";
 import { CREW_ROOT, writeLock } from "./lock.mjs";
 import { render } from "./template.mjs";
 
@@ -36,7 +38,8 @@ function targetPath(file, crew, out) {
   return path.join(file.workspace ? crew.project.root : crew.skillsRepo.path, file.out);
 }
 
-function renderFile(file, crew) {
+export function renderFile(file, crew) {
+  if (file.inline !== undefined) return file.inline;
   const source = readFileSync(path.join(TEMPLATES, file.template), "utf8");
   return file.copy ? source : render(source, crew, file.item);
 }
@@ -51,6 +54,7 @@ function writeFile(target, content, force) {
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const crew = loadCrew(args.config);
+  for (const field of unreadFields(readCrewConfig(args.config))) console.error(`warning: ${field} isn't read by project-crew`);
   if (args.labels) return console.log(JSON.stringify(crew.labels, null, 2));
   const files = plannedFiles(crew);
   for (const file of files) {
@@ -61,9 +65,11 @@ function main() {
   console.log("Next: write the FILL sections, then node check.mjs on the skills repo.");
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }

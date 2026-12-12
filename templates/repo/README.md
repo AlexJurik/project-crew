@@ -1,6 +1,6 @@
 # {{project.name}} skills
 
-Skills and automation scripts for every agent that works on {{project.name}} (Claude Code, Codex, and the scheduled jobs). The live copy is `{{paths.skills}}`, always on `main`. It was set up by the `project-crew` skill; `crew.json` holds the project's facts and roles, `crew.lock.json` the templates it was rendered from.
+Skills and automation scripts for every agent that works on {{project.name}}, in sessions and in the scheduled jobs. The live copy is `{{paths.skills}}`, always on `main`. It was set up by the `project-crew` skill; `crew.json` holds the project's facts, roles and tooling, `crew.lock.json` the templates it was rendered from.
 
 - `{{project.slug}}`: the parent. Routing, the rules (section 3), logging on Linear, scheduled runs.
   - `reference.md`: facts that change (repos, data, IDs, known quirks).
@@ -11,7 +11,7 @@ Skills and automation scripts for every agent that works on {{project.name}} (Cl
 {{#each custom}}
 - {{.title}}: `{{.skill}}`
 {{/each}}
-- `automations/`: `run-job.mjs` (runs one scheduled job headless: what every scheduler but Orca calls), `sync-skills.mjs` (every scheduled job runs it first){{#if roles.implementation}}, `ready-check.mjs` (the issue worker's precheck), `worker-launch.mjs` (checks a four-eyes worker's agent and model with Orca and prints its launch flags){{/if}}.
+- `automations/`: `run-job.mjs` (runs one scheduled job headless: what a scheduler that runs a command calls), `command-template.mjs` (expands and runs the commands agreed in `crew.json`'s `tooling`), `sync-skills.mjs` (every scheduled job runs it first){{#if roles.implementation}}, `ready-check.mjs` (the issue worker's precheck){{/if}}{{#if fourEyes.on}}, `worker-launch.mjs` (checks a four-eyes worker's agent and model and prints its launch flags), `worker-run.mjs` (starts a four-eyes worker and waits for its report){{/if}}. `automations/local/` holds adapters written with {{owner.name}} for this crew's own tools, if any; project-crew never changes it.
 
 Each rule is written once, in `{{project.slug}}/SKILL.md` section 3. Child skills point to it.
 
@@ -19,8 +19,8 @@ Each rule is written once, in `{{project.slug}}/SKILL.md` section 3. Child skill
 
 ## How agents find these skills
 
-- Every skill folder is linked (a directory junction) into `%USERPROFILE%\.claude\skills` and `%USERPROFILE%\.agents\skills`, so Claude Code and Codex list them.
-- `{{paths.root}}/AGENTS.md` (and `CLAUDE.md`, which imports it) holds the rules no session may skip and tells every session to load `{{project.slug}}`.
+- Every skill folder is linked into the skill folders the agents read: {{#each tooling.skillDirs}}`{{.}}` {{/each}}{{#unless tooling.skillDirs}}none agreed yet{{/unless}}.
+- `{{paths.root}}/AGENTS.md`{{#each tooling.instructionFiles}} (and `{{.path}}`){{/each}} holds the rules no session may skip and tells every session to load `{{project.slug}}`.
 
 ## Scheduled jobs
 

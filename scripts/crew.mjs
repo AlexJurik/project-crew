@@ -1,9 +1,12 @@
 // Loads a project's crew.json and adds what the templates derive from it:
 // the enabled roles, the automations, the Linear labels and the files to render.
+// Every tool-specific value comes from crew.json's `tooling`, agreed with the owner:
+// this file names no tool.
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { chosenAgents } from "../templates/repo/automations/worker-launch.mjs";
+import { PLACEHOLDERS, unknownPlaceholders } from "../templates/repo/automations/command-template.mjs";
+import { agentChoice, chosenAgents } from "../templates/repo/automations/worker-launch.mjs";
 
 // The catalog. A role's skills are named <slug>-<suffix>; its automation (if any)
 // runs the skill named in automation.skill and signs with automation.source.
@@ -61,28 +64,28 @@ const ALWAYS = [
   { template: "repo/gitattributes", out: () => ".gitattributes", copy: true },
   { template: "repo/automations/sync-skills.mjs", out: () => "automations/sync-skills.mjs", copy: true },
   { template: "repo/automations/run-job.mjs", out: () => "automations/run-job.mjs", copy: true },
+  { template: "repo/automations/command-template.mjs", out: () => "automations/command-template.mjs", copy: true },
   { template: "workspace/AGENTS.md", out: () => "AGENTS.md", workspace: true },
-  { template: "workspace/CLAUDE.md", out: () => "CLAUDE.md", workspace: true, copy: true },
 ];
 
 const IMPLEMENTATION_EXTRA = [
   { template: "repo/automations/ready-check.mjs", out: () => "automations/ready-check.mjs", copy: true },
-  { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
 ];
+const WORKER_FILES = [
+  { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
+  { template: "repo/automations/worker-run.mjs", out: () => "automations/worker-run.mjs", copy: true },
+];
+// The implementation role's skills that exist only with four-eyes workers.
+const WORKER_SKILLS = ["design", "build", "review"];
+export const WORKER_SHAPES = ["run", "background", "none"];
+// The operating-system schedulers project-crew creates jobs in itself.
+export const BUILT_IN_SCHEDULERS = ["cron", "windows-task"];
+export const TOOLING_MISSING = "Agree this crew's tooling with the owner first (SKILL.md, Tooling)";
 
 // crew.json as written, before anything is derived (what crew.lock.json stores).
 export function readCrewConfig(file) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
-// Where the scheduled jobs run. `other` is any scheduler the user names
-// (scheduler.label): Claude Code cloud tasks, GitHub Actions, launchd, Codex…
-export const HARNESSES = {
-  orca: { label: "Orca" },
-  cron: { label: "cron" },
-  "windows-task": { label: "Windows Task Scheduler" },
-  other: { label: undefined },
-  none: { label: "nobody (jobs are run by hand)" },
-};
 
 export function loadCrew(file) {
   return crewFromConfig(readCrewConfig(file), file);
@@ -95,28 +98,168 @@ export function crewFromConfig(config, file = "crew.json") {
   return crew;
 }
 
+// ---- What the scripts read ---------------------------------------------------------
+
+// Every field the scripts read. `true` takes anything below it; an object lists its
+// fields; an array's one element describes each item. Anything else in a crew.json
+// is a field project-crew doesn't read (unreadFields).
+const ROLE_FIELDS = { enabled: true, schedule: true, source: true, agent: true, maxIssues: true };
+const AGENT_FIELDS = { agent: true, model: true, effort: true, args: true };
+const SCHEMA = {
+  crewVersion: true,
+  project: { name: true, slug: true, root: true, summary: true, customers: true, goal: true, markets: true, languages: true, timezone: true },
+  owner: { name: true },
+  skillsRepo: { path: true, github: true },
+  worktreesDir: true,
+  repos: [{ folder: true, github: true, what: true, area: true }],
+  linear: { workspace: true, team: true, project: true, projectUrl: true, extraAreas: true, extraSources: true },
+  agents: { design: AGENT_FIELDS, build: AGENT_FIELDS, review: AGENT_FIELDS, automation: AGENT_FIELDS },
+  roles: Object.fromEntries(ROLES.map((role) => [role.key, ROLE_FIELDS])),
+  custom: [{ slug: true, title: true, purpose: true, schedule: true, proposesOnly: true, agent: true }],
+  tooling: true,
+};
+
+function leafPaths(value, prefix) {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || !Object.keys(value).length) return [prefix];
+  return Object.entries(value).flatMap(([key, inner]) => leafPaths(inner, `${prefix}.${key}`));
+}
+
+function unread(value, schema, prefix) {
+  if (schema === true || value === null || typeof value !== "object") return [];
+  if (Array.isArray(schema)) return Array.isArray(value) ? value.flatMap((item, index) => unread(item, schema[0], `${prefix}[${index}]`)) : [];
+  return Object.entries(value).flatMap(([key, inner]) => {
+    const where = prefix ? `${prefix}.${key}` : key;
+    return key in schema ? unread(inner, schema[key], where) : leafPaths(inner, where);
+  });
+}
+
+// The fields of a crew.json that no script reads (fields of older templates, typos).
+export function unreadFields(config) {
+  return unread(config, SCHEMA, "");
+}
+
+// ---- Validation -----------------------------------------------------------------------
+
 function validate(config, file) {
   const required = ["project.name", "project.slug", "project.root", "owner.name", "skillsRepo.path", "linear.team", "linear.project"];
   const missing = required.filter((key) => key.split(".").reduce((value, part) => value?.[part], config) === undefined);
   if (missing.length) throw new Error(`${file} is missing: ${missing.join(", ")}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(config.project.slug)) throw new Error("project.slug must be lower-case letters, digits and dashes");
-  const choices = [
-    ...Object.entries(chosenAgents(config)).map(([role, choice]) => [`agents.${role}`, choice]),
-    ...jobAgentOverrides(config),
-  ];
-  const effortOnly = choices.filter(([, choice]) => choice.effort && !choice.model).map(([where]) => where);
-  if (effortOnly.length) throw new Error(`${effortOnly.join(", ")}: an effort needs a model (Orca takes --effort only with --model)`);
-  const harness = config.scheduler?.harness ?? "orca";
-  if (!(harness in HARNESSES)) throw new Error(`scheduler.harness must be one of: ${Object.keys(HARNESSES).join(", ")}`);
-  if (harness === "other" && !config.scheduler?.label) throw new Error('scheduler.label is required with scheduler.harness "other": name the scheduler');
+  if (!config.tooling) throw new Error(toolingMissingMessage(config, file));
   const extraSources = config.linear.extraSources;
   if (extraSources !== undefined && !(Array.isArray(extraSources) && extraSources.every((source) => source?.name && source?.what))) {
     throw new Error("linear.extraSources must be a list of { \"name\": …, \"what\": … }");
   }
-  const command = config.scheduler?.command;
-  if (command !== undefined && !(Array.isArray(command) && command.length && command.every((part) => typeof part === "string"))) {
-    throw new Error("scheduler.command must be a non-empty array of strings");
+  validateTooling(config.tooling);
+  validateWorkers(config);
+  validateChoices(config);
+}
+
+export function toolingMissingMessage(config, file = "crew.json") {
+  const fields = unreadFields(config);
+  const list = fields.length ? `\nFields project-crew no longer reads (move their values into tooling with the owner, then delete them):\n${fields.map((field) => `  ${field}`).join("\n")}` : "";
+  return `${file} has no tooling. ${TOOLING_MISSING}.${list}`;
+}
+
+function isStringArray(value) {
+  return Array.isArray(value) && value.every((part) => typeof part === "string");
+}
+
+// A command template: strings, and inner arrays of strings (optional groups).
+function checkTemplate(template, kind, where) {
+  const valid = Array.isArray(template) && template.length && template.every((part) => typeof part === "string" || (isStringArray(part) && part.length));
+  if (!valid) throw new Error(`${where} must be a non-empty array of strings (an inner array is an optional group)`);
+  if (typeof template[0] !== "string" || !template[0]) throw new Error(`${where}: the first argument must be the program`);
+  const unknown = unknownPlaceholders(template, PLACEHOLDERS[kind]);
+  if (unknown.length) throw new Error(`${where}: unknown placeholder ${unknown.map((name) => `{${name}}`).join(", ")} (known: ${PLACEHOLDERS[kind].map((name) => `{${name}}`).join(", ") || "none"})`);
+}
+
+function optionalTemplate(template, kind, where) {
+  if (template !== undefined) checkTemplate(template, kind, where);
+}
+
+function validateAgentTool(id, tool) {
+  const where = `tooling.agents.${id}`;
+  checkTemplate(tool?.run, "run", `${where}.run`);
+  const prompt = tool.prompt ?? "stdin";
+  const report = tool.report ?? "stdout";
+  if (!["stdin", "file"].includes(prompt)) throw new Error(`${where}.prompt must be "stdin" or "file"`);
+  if (!["stdout", "file"].includes(report)) throw new Error(`${where}.report must be "stdout" or "file"`);
+  const used = tool.run.flat().join(" ");
+  if (prompt === "file" && !used.includes("{promptFile}")) throw new Error(`${where}: prompt "file" needs {promptFile} in run`);
+  if (report === "file" && !used.includes("{reportFile}")) throw new Error(`${where}: report "file" needs {reportFile} in run`);
+  optionalTemplate(tool.models, "models", `${where}.models`);
+}
+
+// The issue worker needs an agreed shape: there is no default, not even one-agent mode.
+// wakesParent is only for background: under shape run nothing would wake the parent.
+function validateWorkers(config) {
+  const workers = config.tooling.workers;
+  if (workers === undefined) {
+    if (isEnabled(config.roles?.implementation)) throw new Error(`tooling.workers is missing: the issue worker needs a shape (${WORKER_SHAPES.join(", ")}). There is no default: ask the owner.`);
+    return;
   }
+  if (!WORKER_SHAPES.includes(workers.shape)) throw new Error(`tooling.workers.shape must be one of: ${WORKER_SHAPES.join(", ")}`);
+  if (workers.shape === "background" && !(workers.start && workers.status)) throw new Error('tooling.workers.shape "background" needs start and status commands');
+  if (workers.wakesParent && workers.shape !== "background") throw new Error(`tooling.workers.wakesParent is only for shape "background": under "${workers.shape}" nothing wakes the parent`);
+  for (const kind of ["start", "status", "send"]) optionalTemplate(workers[kind], kind, `tooling.workers.${kind}`);
+}
+
+function validateScheduler(scheduler) {
+  if (scheduler === undefined) return;
+  if (!scheduler.label) throw new Error("tooling.scheduler.label is required: the scheduler's name as the owner says it");
+  if (scheduler.builtIn !== undefined && !BUILT_IN_SCHEDULERS.includes(scheduler.builtIn)) throw new Error(`tooling.scheduler.builtIn must be one of: ${BUILT_IN_SCHEDULERS.join(", ")}`);
+  optionalTemplate(scheduler.create, "create", "tooling.scheduler.create");
+  optionalTemplate(scheduler.list, "list", "tooling.scheduler.list");
+}
+
+function validateTooling(tooling) {
+  const agents = tooling.agents;
+  if (!agents || typeof agents !== "object" || !Object.keys(agents).length) throw new Error("tooling.agents must name at least one agent and its command");
+  for (const [id, tool] of Object.entries(agents)) validateAgentTool(id, tool);
+  validateScheduler(tooling.scheduler);
+  for (const key of ["os", "browser", "linear"]) if (tooling[key] !== undefined && typeof tooling[key] !== "string") throw new Error(`tooling.${key} must be a string`);
+  if (tooling.skillDirs !== undefined && !isStringArray(tooling.skillDirs)) throw new Error("tooling.skillDirs must be an array of folders");
+  const files = tooling.instructionFiles;
+  if (files !== undefined && !(Array.isArray(files) && files.every((entry) => typeof entry?.path === "string" && typeof entry?.text === "string"))) {
+    throw new Error("tooling.instructionFiles must be a list of { \"path\": …, \"text\": … }");
+  }
+}
+
+function fourEyesOn(config) {
+  const implementation = config.roles?.implementation;
+  const enabled = implementation === true || Boolean(implementation?.enabled);
+  return enabled && (config.tooling.workers?.shape ?? "none") !== "none";
+}
+
+function hasJobs(config) {
+  const roles = ROLES.filter((role) => role.automation && isEnabled(config.roles?.[role.key]) && config.roles?.[role.key]?.schedule !== "");
+  return roles.length > 0 || (config.custom ?? []).some((role) => role.schedule);
+}
+
+function isEnabled(given) {
+  return given === true || Boolean(given?.enabled);
+}
+
+// The choices that must be made: design, build and review with four eyes, the
+// scheduled jobs' agent when there are jobs, and every job's own agent.
+function requiredChoices(config) {
+  const agents = chosenAgents(config);
+  const roles = [...(fourEyesOn(config) ? ["design", "build", "review"] : []), ...(hasJobs(config) ? ["automation"] : [])];
+  const given = Object.keys(config.agents ?? {}).filter((role) => role in agents && !roles.includes(role));
+  return [...[...roles, ...given].map((role) => [`agents.${role}`, agents[role]]), ...jobAgentOverrides(config)];
+}
+
+function validateChoices(config) {
+  const choices = requiredChoices(config);
+  const notChosen = choices.filter(([where, choice]) => !choice.agent && !where.endsWith(".agent")).map(([where]) => where);
+  if (notChosen.length) throw new Error(`${notChosen.join(", ")}: no agent chosen. There is no default: ask the owner.`);
+  const unknown = choices.filter(([, choice]) => choice.agent && !(choice.agent in config.tooling.agents)).map(([where, choice]) => `${where} (${choice.agent})`);
+  if (unknown.length) throw new Error(`${unknown.join(", ")}: not in tooling.agents (${Object.keys(config.tooling.agents).join(", ")})`);
+  const effortOnly = choices.filter(([, choice]) => choice.effort && !choice.model).map(([where]) => where);
+  if (effortOnly.length) throw new Error(`${effortOnly.join(", ")}: an effort needs a model`);
+  const badArgs = Object.entries(config.agents ?? {}).filter(([, given]) => given?.args !== undefined && !isStringArray(given.args)).map(([role]) => role);
+  if (badArgs.length) throw new Error(`agents.${badArgs.join(".args, agents.")}.args must be an array of strings`);
 }
 
 export function jobAgentOverrides(config) {
@@ -129,26 +272,23 @@ export function jobAgentOverrides(config) {
   return [...roles, ...custom];
 }
 
-function agentChoice(given) {
-  const choice = typeof given === "string" ? { agent: given } : given;
-  return { agent: choice.agent ?? "", model: choice.model ?? "", effort: choice.effort ?? "" };
-}
-
 // Labels are the shared team's: an Area and a Source can't have the same name.
 function validateLabels(crew) {
   const clash = crew.labels.areas.filter((area) => crew.labels.sources.includes(area));
   if (clash.length) throw new Error(`Area and Source labels share a name: ${clash.join(", ")}. Rename the Area in crew.json.`);
 }
 
+// ---- What the templates see -----------------------------------------------------------
+
 // Text the templates print. Missing ones render as FILL markers, so check.mjs finds them.
 const PROJECT_TEXT = ["summary", "customers", "goal", "markets", "languages"];
+const TOOLING_TEXT = ["os", "browser", "linear"];
 
 function fillMarker(key) {
   return `<!-- FILL: ${key} -->`;
 }
 
 function withDefaults(config) {
-  const agents = describeAgents(config);
   const project = { timezone: "UTC", ...config.project };
   for (const key of PROJECT_TEXT) project[key] ??= fillMarker(`project.${key}`);
   const worktreesDir = config.worktreesDir ?? path.join(config.project.root, "wt");
@@ -163,13 +303,15 @@ function withDefaults(config) {
       github: config.skillsRepo.github ?? "",
     },
     linear: { workspace: "", projectUrl: "", ...config.linear },
-    // tools.builder, tools.reviewer and tools.automationAgent are what templates before
-    // `agents` read; update.mjs renders those as the merge base, so keep them filled.
-    tools: { orcaCli: "orca", ...legacyTools(agents), ...config.tools },
-    agents,
-    scheduler: withSchedulerDefaults(config.scheduler),
+    agents: describeAgents(config),
+    tooling: withToolingDefaults(config.tooling),
     repos: config.repos ?? [],
   };
+}
+
+function withToolingDefaults(tooling) {
+  const text = Object.fromEntries(TOOLING_TEXT.map((key) => [key, tooling[key] ?? fillMarker(`tooling.${key}`)]));
+  return { ...tooling, ...text, skillDirs: tooling.skillDirs ?? [], instructionFiles: tooling.instructionFiles ?? [], workers: { shape: "none", wakesParent: false, ...tooling.workers } };
 }
 
 // Each agent as the templates print it: the agent, and the model and effort the
@@ -179,6 +321,7 @@ function describeAgents(config) {
 }
 
 function describeAgent(choice) {
+  if (!choice.agent) return { ...choice, label: "no agent chosen" };
   const model = choice.model ? `${choice.model}${choice.effort ? ` at ${choice.effort}` : ""}` : "its default model";
   return { ...choice, label: `${choice.agent}, ${model}` };
 }
@@ -190,14 +333,23 @@ function jobAgent(crew, override) {
   return { agent, ownAgent: agent.label !== crew.agents.automation.label };
 }
 
-function legacyTools(agents) {
-  return { builder: agents.build.agent, reviewer: agents.review.agent, automationAgent: agents.automation.agent };
+// A command template as one line for the reference: an optional group in [brackets].
+export function templateText(template) {
+  if (!template) return "";
+  return template.map((part) => (Array.isArray(part) ? `[${part.join(" ")}]` : part)).join(" ");
 }
 
-// Crews made before the field existed ran their jobs in Orca.
-function withSchedulerDefaults(scheduler = {}) {
-  const harness = scheduler.harness ?? "orca";
-  return { ...scheduler, harness, label: scheduler.label ?? HARNESSES[harness].label, isOrca: harness === "orca" };
+// The agreed commands, as the reference file prints them.
+function describeTooling(tooling) {
+  const agents = Object.entries(tooling.agents).map(([id, tool]) => ({
+    id,
+    run: templateText(tool.run),
+    prompt: tool.prompt === "file" ? "in {promptFile}" : "on stdin",
+    report: tool.report === "file" ? "in {reportFile}" : "on stdout",
+    models: templateText(tool.models),
+  }));
+  const workers = { start: templateText(tooling.workers.start), status: templateText(tooling.workers.status), send: templateText(tooling.workers.send) };
+  return { agents, workers };
 }
 
 function withDerived(config) {
@@ -208,15 +360,23 @@ function withDerived(config) {
     skill: `${base.project.slug}-${role.slug}`,
     automationName: `${base.project.name} ${role.title.toLowerCase()}`,
   }));
-  const crew = { ...base, roles, custom };
+  const crew = { ...base, roles, custom, fourEyes: describeFourEyes(base, roles) };
   crew.enabledRoles = ROLES.filter((role) => roles[role.key].enabled).map((role) => describeRole(crew, role));
   crew.automations = buildAutomations(crew);
   crew.sourceLabels = buildSourceLabels(crew);
   crew.labels = buildLabels(crew);
   crew.paths = { skills: forward(base.skillsRepo.path), root: forward(base.project.root), worktrees: forward(base.worktreesDir) };
-  crew.scheduler = { ...crew.scheduler, ...schedulerHowTo(crew) };
-  crew.usesOrca = crew.scheduler.isOrca || roles.implementation.enabled;
+  crew.scheduler = describeScheduler(crew);
+  crew.toolingText = describeTooling(crew.tooling);
   return crew;
+}
+
+// The four-eyes workers: on, and how they run (the agreed shape). Off without the
+// implementation role or with shape "none" (one-agent mode).
+function describeFourEyes(config, roles) {
+  const { shape, wakesParent } = config.tooling.workers;
+  const on = roles.implementation.enabled && shape !== "none";
+  return { on, shape: on ? shape : "none", wakesParent: on && Boolean(wakesParent) };
 }
 
 function normalizeRoles(roles) {
@@ -233,7 +393,13 @@ function normalizeRoles(roles) {
 }
 
 function describeRole(crew, role) {
-  return { key: role.key, title: role.title, skills: role.skills.map((suffix) => `${crew.project.slug}-${suffix}`) };
+  return { key: role.key, title: role.title, skills: roleSkills(crew, role).map((suffix) => `${crew.project.slug}-${suffix}`) };
+}
+
+// A role's skill suffixes; in one-agent mode the issue worker has no worker skills.
+function roleSkills(crew, role) {
+  if (role.key === "implementation" && !crew.fourEyes.on) return role.skills.filter((suffix) => !WORKER_SKILLS.includes(suffix));
+  return role.skills;
 }
 
 function buildAutomations(crew) {
@@ -254,7 +420,7 @@ function buildAutomations(crew) {
   return [...builtIn, ...custom].map((job) => ({ ...job, run: runCommand(crew, job) }));
 }
 
-// The harness-neutral way to run a job: what cron, Task Scheduler and the like call.
+// The way to run a job that any scheduler running a command can call.
 function runCommand(crew, job) {
   return `node "${forward(crew.skillsRepo.path)}/automations/run-job.mjs" ${job.skill} --name "${job.name}"${job.precheck ? " --precheck" : ""}${agentFlags(job)}`;
 }
@@ -265,18 +431,19 @@ function agentFlags(job) {
   return ` --agent ${agent}${model ? ` --model ${model}` : ""}${effort ? ` --effort ${effort}` : ""}`;
 }
 
-// How to run a job now and where its past runs are, per harness (for the reference).
-function schedulerHowTo(crew) {
-  const runJob = `\`node "${forward(crew.skillsRepo.path)}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`;
-  const logs = `\`~/.project-crew/logs/${crew.project.slug}/<skill>/\``;
-  const howTo = {
-    orca: { runNow: "`orca automations run <id>` (it skips the precheck)", history: "`orca automations runs --id <id>`, or Orca's Automations screen" },
-    cron: { runNow: runJob, history: `the logs in ${logs}; the jobs: \`crontab -l\`, each under a \`# project-crew:\` line` },
-    "windows-task": { runNow: `${runJob}, or \`schtasks /Run /TN "\\project-crew\\<job>"\``, history: `the logs in ${logs}; the jobs: Task Scheduler, folder \`project-crew\`` },
-    other: { runNow: runJob, history: `${crew.scheduler.label}'s own run history, and the logs in ${logs} when it calls run-job.mjs` },
-    none: { runNow: runJob, history: `the logs in ${logs}` },
-  };
-  return howTo[crew.scheduler.harness];
+// The scheduler as the reference names it, how to run a job now and where its past
+// runs are: what the owner agreed (tooling.scheduler), with defaults for the
+// operating-system schedulers and for jobs run by hand.
+function describeScheduler(crew) {
+  const agreed = crew.tooling.scheduler ?? {};
+  const runJob = `\`node "${crew.paths.skills}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`;
+  const logs = `the logs in \`~/.project-crew/logs/${crew.project.slug}/<skill>/\``;
+  const builtIn = {
+    cron: { runNow: runJob, history: `${logs}; the jobs: \`crontab -l\`, each under a \`# project-crew:\` line` },
+    "windows-task": { runNow: `${runJob}, or \`schtasks /Run /TN "\\project-crew\\<job>"\``, history: `${logs}; the jobs: Task Scheduler, folder \`project-crew\`` },
+  }[agreed.builtIn] ?? { runNow: runJob, history: logs };
+  const adapter = agreed.builtIn ?? (agreed.create ? "agreed" : "by hand");
+  return { label: agreed.label ?? "nobody (jobs are run by hand)", adapter, runNow: agreed.runNow ?? builtIn.runNow, history: agreed.history ?? builtIn.history };
 }
 
 // Every enabled role that signs its comments gets a Source label, scheduled or not:
@@ -297,24 +464,25 @@ function buildLabels(crew) {
   return { areas, sources: [...new Set(sources)], types: ["Bug", "Feature", "Improvement", "refactor", "content", "chore", "research"] };
 }
 
-// The Orca CLI: ORCA_CLI_COMMAND in Orca sessions (an empty value counts as unset),
-// else tools.orcaCli, else `orca` on PATH.
-export function orcaCommand(config) {
-  return process.env.ORCA_CLI_COMMAND || config?.tools?.orcaCli || "orca";
-}
-
 export function plannedFiles(crew) {
   const files = [...ALWAYS];
-  if (crew.roles.implementation.enabled) files.push(...IMPLEMENTATION_EXTRA);
+  if (crew.roles.implementation.enabled) files.push(...IMPLEMENTATION_EXTRA, ...(crew.fourEyes.on ? WORKER_FILES : []));
   for (const role of ROLES.filter((entry) => crew.roles[entry.key].enabled)) {
-    for (const suffix of role.skills) {
+    for (const suffix of roleSkills(crew, role)) {
       files.push({ template: `skills/${suffix}/SKILL.md`, out: (c) => `${c.project.slug}-${suffix}/SKILL.md` });
     }
   }
   for (const role of crew.custom) {
     files.push({ template: "skills/custom/SKILL.md", out: () => `${role.skill}/SKILL.md`, item: role });
   }
-  return files.map((file) => ({ ...file, out: file.out(crew) }));
+  const planned = files.map((file) => ({ ...file, out: file.out(crew) }));
+  return [...planned, ...instructionFiles(crew)];
+}
+
+// The workspace instruction files the owner agreed (tooling.instructionFiles), written
+// as they are.
+function instructionFiles(crew) {
+  return crew.tooling.instructionFiles.map((entry) => ({ template: "tooling.instructionFiles", inline: entry.text, out: forward(entry.path), workspace: true }));
 }
 
 export function forward(p) {

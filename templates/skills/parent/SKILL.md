@@ -18,7 +18,9 @@ Load every child skill that matches, before you start.
 | Creating or updating Linear issues (you will, see section 2) | `{{project.slug}}-linear` |
 {{#if roles.implementation}}
 | Working a Linear issue (`{{linear.team}}-<n>`), "pick up", or the issue-worker run | `{{project.slug}}-issue` |
+{{#if fourEyes.on}}
 | A worker brief for the design, build or review/test role | `{{project.slug}}-design`, `{{project.slug}}-build` or `{{project.slug}}-review` |
+{{/if}}
 {{/if}}
 {{#if roles.prHygiene}}
 | Open pull requests going stale, conflicts, failing checks, or the PR hygiene run | `{{project.slug}}-pr-hygiene` |

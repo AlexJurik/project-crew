@@ -1,8 +1,8 @@
 // crew.lock.json: what a skills repo was last rendered from. render.mjs writes it,
 // update.mjs reads it as the merge base and writes it again.
 //
-//   crewCommit  the project-crew commit whose templates were used ("+uncommitted" when
-//               the templates had local changes, "unknown" outside git)
+//   crewCommit  the project-crew commit whose templates and scripts were used
+//               ("+uncommitted" when they had local changes, "unknown" outside git)
 //   crew        the crew.json those templates were rendered with, so a later update
 //               merges against it even after an edited crew.json was committed
 //   files       each rendered file and its template
@@ -19,7 +19,7 @@ export function crewCommit() {
   const quiet = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] };
   try {
     const commit = execFileSync("git", ["-C", CREW_ROOT, "rev-parse", "HEAD"], quiet).trim();
-    const dirty = execFileSync("git", ["-C", CREW_ROOT, "status", "--porcelain", "templates"], quiet).trim();
+    const dirty = execFileSync("git", ["-C", CREW_ROOT, "status", "--porcelain", "templates", "scripts"], quiet).trim();
     return dirty ? `${commit}+uncommitted` : commit;
   } catch {
     return "unknown";

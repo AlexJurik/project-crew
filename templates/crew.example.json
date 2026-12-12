@@ -11,40 +11,91 @@
     "timezone": "Europe/Berlin",
     "root": "C:/Projects/brightdesk"
   },
-  "owner": { "name": "Sam" },
-  "skillsRepo": { "path": "C:/Projects/brightdesk/skills", "github": "sam-example/brightdesk-skills" },
+  "owner": {
+    "name": "Sam"
+  },
+  "skillsRepo": {
+    "path": "C:/Projects/brightdesk/skills",
+    "github": "sam-example/brightdesk-skills"
+  },
   "worktreesDir": "C:/Projects/brightdesk/wt",
   "repos": [
-    { "folder": "app", "github": "sam-example/brightdesk-app", "what": "The web app and its API", "area": "app" },
-    { "folder": "site", "github": "sam-example/brightdesk-site", "what": "brightdesk.example, the site and the blog", "area": "site" }
+    {
+      "folder": "app",
+      "github": "sam-example/brightdesk-app",
+      "what": "The web app and its API",
+      "area": "app"
+    },
+    {
+      "folder": "site",
+      "github": "sam-example/brightdesk-site",
+      "what": "brightdesk.example, the site and the blog",
+      "area": "site"
+    }
   ],
   "linear": {
     "workspace": "Sam's workspace",
     "team": "SAM",
     "project": "Brightdesk",
     "projectUrl": "",
-    "extraAreas": ["seo"]
-  },
-  "tools": {
-    "orcaCli": "C:/Users/sam/AppData/Local/Programs/orca/resources/bin/orca.exe"
+    "extraAreas": [
+      "seo"
+    ]
   },
   "agents": {
-    "design": { "agent": "claude", "model": "claude-opus-5-5", "effort": "high" },
-    "build": { "agent": "claude", "model": "claude-opus-5-5", "effort": "high" },
-    "review": { "agent": "codex", "model": "gpt-6.2-sol", "effort": "xhigh" },
-    "automation": { "agent": "claude", "model": "claude-opus-5-5", "effort": "high" }
-  },
-  "scheduler": {
-    "harness": "orca"
+    "design": {
+      "agent": "agent-a",
+      "model": "model-large",
+      "effort": "high"
+    },
+    "build": {
+      "agent": "agent-a",
+      "model": "model-large",
+      "effort": "high",
+      "args": [
+        "--allow-edits"
+      ]
+    },
+    "review": {
+      "agent": "agent-b",
+      "model": "model-b-pro",
+      "effort": "xhigh"
+    },
+    "automation": {
+      "agent": "agent-a",
+      "model": "model-large",
+      "effort": "high"
+    }
   },
   "roles": {
-    "implementation": { "enabled": true, "schedule": "*/30 8-19 * * *", "maxIssues": 1 },
-    "prHygiene": { "enabled": true },
-    "productOwner": { "enabled": true },
-    "scaling": { "enabled": true, "schedule": "FREQ=WEEKLY;BYDAY=WE;BYHOUR=10;BYMINUTE=0" },
-    "marketing": { "enabled": true },
-    "sales": { "enabled": false },
-    "dailyDigest": { "enabled": true, "agent": { "agent": "claude", "model": "claude-sonnet-5-5" } }
+    "implementation": {
+      "enabled": true,
+      "schedule": "*/30 8-19 * * *",
+      "maxIssues": 1
+    },
+    "prHygiene": {
+      "enabled": true
+    },
+    "productOwner": {
+      "enabled": true
+    },
+    "scaling": {
+      "enabled": true,
+      "schedule": "FREQ=WEEKLY;BYDAY=WE;BYHOUR=10;BYMINUTE=0"
+    },
+    "marketing": {
+      "enabled": true
+    },
+    "sales": {
+      "enabled": false
+    },
+    "dailyDigest": {
+      "enabled": true,
+      "agent": {
+        "agent": "agent-a",
+        "model": "model-small"
+      }
+    }
   },
   "custom": [
     {
@@ -54,5 +105,72 @@
       "schedule": "FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
       "proposesOnly": true
     }
-  ]
+  ],
+  "tooling": {
+    "os": "Windows 11, PowerShell 7",
+    "agents": {
+      "agent-a": {
+        "run": [
+          "agent-a",
+          "run",
+          "--quiet",
+          [
+            "--model",
+            "{model}"
+          ],
+          [
+            "--effort",
+            "{effort}"
+          ],
+          "{args}"
+        ],
+        "prompt": "stdin",
+        "report": "stdout",
+        "models": [
+          "agent-a",
+          "models",
+          "--plain"
+        ]
+      },
+      "agent-b": {
+        "run": [
+          "agent-b",
+          "exec",
+          [
+            "-m",
+            "{model}"
+          ],
+          [
+            "--reasoning",
+            "{effort}"
+          ],
+          "--last-message",
+          "{reportFile}",
+          "{args}",
+          "-"
+        ],
+        "prompt": "stdin",
+        "report": "file"
+      }
+    },
+    "workers": {
+      "shape": "run"
+    },
+    "scheduler": {
+      "label": "Windows Task Scheduler",
+      "builtIn": "windows-task"
+    },
+    "browser": "the headless browser tool Sam agreed (`browser-tool`), with its screenshot command",
+    "linear": "the Linear MCP server (`list_issues`, `get_issue`, `save_issue`, `save_comment`, `save_document`)",
+    "skillDirs": [
+      "C:/Users/sam/.agent-a/skills",
+      "C:/Users/sam/.agent-b/skills"
+    ],
+    "instructionFiles": [
+      {
+        "path": "AGENT-A.md",
+        "text": "@AGENTS.md\n"
+      }
+    ]
+  }
 }

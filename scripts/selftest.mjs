@@ -1,16 +1,22 @@
-// Checks the templates and scripts end to end on a throwaway project:
+// Checks the templates and scripts end to end on a throwaway project, with made-up
+// tooling (agent-a, a stand-in runner): no real agent runs.
 // 1. renders the example crew and expects only FILL markers to be left,
 // 2. fills one section by hand, commits, enables another role,
 // 3. runs update.mjs and expects the role merged in and the hand-written text kept,
-// 4. converts schedules, and plans the jobs for every scheduler without creating any.
+// 4. converts schedules, and plans the jobs for every scheduler without creating any,
+// 5. renders crews whose workers have each shape (run, background, none), and runs
+//    worker-launch.mjs, worker-run.mjs and run-job.mjs against stand-ins,
+// 6. checks that no file names an agent, runner or model (neutral.mjs).
 // Run it after changing a template or a script: node scripts/selftest.mjs
 
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { chosenAgents, resolveLaunch } from "../templates/repo/automations/worker-launch.mjs";
+import { commandLine, expand, isAlive, PLACEHOLDERS, runCommand, withArgs } from "../templates/repo/automations/command-template.mjs";
+import { loadCrew } from "./crew.mjs";
+import { taskXml } from "./harnesses.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE = path.join(HERE, "..", "templates", "crew.example.json");
@@ -20,6 +26,11 @@ function run(script, args, cwd) {
   return execFileSync(process.execPath, [path.join(HERE, script), ...args], { encoding: "utf8", cwd, stdio: ["ignore", "pipe", "pipe"] });
 }
 
+function runFails(script, args) {
+  const result = spawnSync(process.execPath, [path.join(HERE, script), ...args], { encoding: "utf8" });
+  return { failed: result.status !== 0, output: `${result.stdout}${result.stderr}` };
+}
+
 function git(args, cwd) {
   return execFileSync("git", ["-c", "user.name=selftest", "-c", "user.email=selftest@example.invalid", ...args], { cwd, encoding: "utf8" });
 }
@@ -27,6 +38,10 @@ function git(args, cwd) {
 function assert(condition, message) {
   if (!condition) throw new Error(`FAIL: ${message}`);
   console.log(`ok   ${message}`);
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
 }
 
 function writeConfig(root) {
@@ -41,43 +56,32 @@ function writeConfig(root) {
   return { crew, file };
 }
 
+let variants = 0;
+
 function renderFails(crew, root) {
-  const file = path.join(root, "clash.json");
+  const file = path.join(root, `clash-${++variants}.json`);
   writeFileSync(file, JSON.stringify(crew));
-  try {
-    run("render.mjs", [file, "--out", path.join(root, "clash-out")]);
-    return false;
-  } catch {
-    return true;
-  }
+  return runFails("render.mjs", [file, "--out", path.join(root, `clash-${variants}-out`)]);
 }
 
-function renderedWithSource(crew, root) {
-  const file = path.join(root, "source.json");
-  const out = path.join(root, "source-out");
-  writeFileSync(file, JSON.stringify({ ...crew, roles: { ...crew.roles, marketing: { enabled: true, source: "marketing-review" } } }));
-  run("render.mjs", [file, "--out", out]);
-  return readFileSync(path.join(out, `${crew.project.slug}-marketing`, "SKILL.md"), "utf8");
+function refused(crew, root, words) {
+  const result = renderFails(crew, root);
+  return result.failed && result.output.includes(words);
 }
 
-// The launcher against a made-up model list: as chosen, a model gone, an effort gone.
-function checkLaunch() {
-  const models = [
-    { id: "gpt-new", isDefault: false, efforts: [{ value: "high" }, { value: "xhigh" }] },
-    { id: "gpt-old", isDefault: true, efforts: [] },
-  ];
-  const flags = (choice) => resolveLaunch(choice, models);
-  assert(flags({ agent: "codex", model: "gpt-new", effort: "xhigh" }).flags.join(" ") === "--agent codex --model gpt-new --effort xhigh", "a listed model and effort launch as chosen");
-  const gone = flags({ agent: "codex", model: "gpt-gone", effort: "xhigh" });
-  assert(gone.flags.join(" ") === "--agent codex" && gone.fallback, "a model that is gone falls back to the agent's default, with a reason");
-  const noEffort = flags({ agent: "codex", model: "gpt-new", effort: "ultra" });
-  assert(noEffort.flags.join(" ") === "--agent codex --model gpt-new" && noEffort.fallback, "an effort that is gone drops the effort, with a reason");
-  const legacy = chosenAgents({ tools: { builder: "claude", reviewer: "codex" } });
-  assert(legacy.design.agent === "claude" && legacy.review.agent === "codex" && !legacy.review.model, "older crews keep tools.builder and tools.reviewer");
+function renderVariant(crew, root, name, change = (config) => config) {
+  const config = change(clone(crew));
+  const out = path.join(root, `${name}-out`);
+  writeFileSync(path.join(root, `${name}.json`), JSON.stringify(config));
+  run("render.mjs", [path.join(root, `${name}.json`), "--out", out]);
+  writeFileSync(path.join(out, "crew.json"), JSON.stringify(config));
+  const file = (relative) => readFileSync(path.join(out, relative), "utf8");
+  const read = (suffix) => file(suffix ? `${crew.project.slug}-${suffix}/SKILL.md` : `${crew.project.slug}/reference.md`);
+  return { out, config, file, read, has: (relative) => existsSync(path.join(out, relative)) };
 }
 
 function labelsOf(crew, root) {
-  const file = path.join(root, "labels.json");
+  const file = path.join(root, `labels-${++variants}.json`);
   writeFileSync(file, JSON.stringify(crew));
   return JSON.parse(run("render.mjs", [file, "--labels"]));
 }
@@ -91,48 +95,98 @@ function checkFindings(dir) {
   }
 }
 
-function renderedWithScheduler(crew, root, scheduler, roles = crew.roles) {
-  const file = path.join(root, `scheduler-${scheduler.harness}.json`);
-  const out = path.join(root, `scheduler-${scheduler.harness}-out`);
-  writeFileSync(file, JSON.stringify({ ...crew, scheduler, roles }));
-  run("render.mjs", [file, "--out", out]);
-  return { file, reference: readFileSync(path.join(out, crew.project.slug, "reference.md"), "utf8") };
+function neutralHits(target) {
+  const result = spawnSync(process.execPath, [path.join(HERE, "neutral.mjs"), target], { encoding: "utf8" });
+  return result.status === 0 ? [] : result.stdout.trim().split("\n");
 }
 
-function renderedFile(crew, root, name, file) {
-  const config = path.join(root, `${name}.json`);
-  const out = path.join(root, `${name}-out`);
-  writeFileSync(config, JSON.stringify(crew));
-  run("render.mjs", [config, "--out", out]);
-  return { config, text: readFileSync(path.join(out, file), "utf8") };
+// ---- Command templates ------------------------------------------------------------
+
+function checkCommandTemplates() {
+  const template = ["tool", "go", ["--model", "{model}"], ["--effort", "{effort}"], "{args}"];
+  assert(expand(template, { model: "m", effort: "", args: ["--x"] }, PLACEHOLDERS.run).join(" ") === "tool go --model m --x", "an optional group with an empty placeholder is dropped, {args} spreads");
+  assert(expand(withArgs(["tool"], ["--y"]), { args: ["--y"] }, PLACEHOLDERS.run).join(" ") === "tool --y", "args go at the end when the template has no {args}");
+  const files = expand(["tool", "--in", "{promptFile}", "--out", "{reportFile}"], { promptFile: "p.md", reportFile: "r.md" }, PLACEHOLDERS.run);
+  assert(files.join(" ") === "tool --in p.md --out r.md", "{promptFile} and {reportFile} are filled in");
+  let threw = false;
+  try { expand(["tool", "{nope}"], {}, PLACEHOLDERS.run); } catch { threw = true; }
+  assert(threw, "an unknown placeholder throws");
 }
+
+// A program in a folder with a space (C:\Program Files) is quoted, and starts.
+async function checkProgramPath(root) {
+  const bin = path.join(root, "program files");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, "say.mjs"), 'console.log(process.argv.slice(2).join("|"));\n');
+  standInCommand(bin, "say", path.join(bin, "say.mjs"));
+  const program = path.join(bin, process.platform === "win32" ? "say.cmd" : "say");
+  assert(commandLine([program, "a b", "c"]) === `"${program}" "a b" c`, "commandLine quotes a program path with a space");
+  const result = await runCommand([program, "a b", "c"], { timeoutMs: 30_000 });
+  assert(result.code === 0 && result.stdout.trim() === "a b|c", "a program in a folder with a space starts, with its arguments intact");
+}
+
+// ---- Validation ---------------------------------------------------------------------
+
+function checkValidation(crew, root) {
+  const withAgents = (agents) => ({ ...crew, agents: { ...crew.agents, ...agents } });
+  assert(refused(withAgents({ build: { agent: "agent-z" } }), root, "not in tooling.agents"), "an agent that isn't in tooling.agents is refused");
+  assert(refused(withAgents({ review: {} }), root, "no agent chosen"), "a four-eyes role with no agent chosen is refused: there is no default");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, workers: { shape: "threads" } } }, root, "shape"), "an unknown worker shape is refused");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, workers: { shape: "background", start: ["runner", "start"] } } }, root, "status"), "background workers without a status command are refused");
+  const badRun = clone(crew.tooling);
+  badRun.agents["agent-a"].run = ["agent-a", "{nope}"];
+  assert(refused({ ...crew, tooling: badRun }, root, "unknown placeholder"), "a template with an unknown placeholder is refused");
+  assert(refused(withAgents({ build: { agent: "agent-a", effort: "high" } }), root, "an effort needs a model"), "an effort without a model is refused");
+  assert(refused(withAgents({ build: { ...crew.agents.build, args: "--allow-edits" } }), root, "args"), "agents.<role>.args that isn't a string array is refused");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, scheduler: { builtIn: "cron" } } }, root, "label"), "a scheduler without a label is refused");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, workers: { shape: "run", wakesParent: true } } }, root, "wakesParent is only for shape \"background\""), "wakesParent with shape run is refused: nothing would wake the parent");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, workers: undefined } }, root, "tooling.workers is missing"), "the issue worker without an agreed worker shape is refused: no silent one-agent mode");
+}
+
+// A crew made before tooling: update stops and lists the fields it no longer reads.
+function checkNoTooling(crew, root) {
+  const repo = path.join(root, "old-crew");
+  mkdirSync(repo, { recursive: true });
+  const old = clone(crew);
+  delete old.tooling;
+  old.legacyRunner = { command: "x" };
+  old.roles.implementation.shape = "made-up";
+  writeFileSync(path.join(repo, "crew.json"), JSON.stringify(old));
+  const update = runFails("update.mjs", [repo]);
+  assert(update.failed && update.output.includes("Agree this crew's tooling with the owner first"), "update refuses a crew without tooling");
+  assert(update.output.includes("legacyRunner.command") && update.output.includes("roles.implementation.shape"), "update lists the fields project-crew doesn't read");
+  assert(refused(old, root, "has no tooling"), "render refuses a crew without tooling too");
+}
+
+// ---- Jobs, Sources, schedulers -----------------------------------------------------
 
 function checkJobAgents(crew, root) {
   const digest = `${crew.project.name} daily digest`;
-  const { config, text } = renderedFile(crew, root, "job-agent", path.join(crew.project.slug, "reference.md"));
-  assert(text.includes(`skill \`${crew.project.slug}-daily-digest\`, on claude, claude-sonnet-5-5.`) && !text.includes(`skill \`${crew.project.slug}-pr-hygiene\`, on`), "the reference names a job's own agent, and only that one");
-  const plan = run("automations.mjs", [config, "--harness", "orca"]);
-  assert(plan.includes(`--name "${digest}" --trigger "FREQ=DAILY;BYHOUR=8;BYMINUTE=30" --timezone ${crew.project.timezone} --provider claude --extra-agent-args="--model claude-sonnet-5-5" `), "Orca gets a job's own agent and model");
-  const jobs = JSON.parse(run("automations.mjs", [config, "--harness", "none", "--json"])).jobs;
-  assert(jobs.find((job) => job.name === digest).command.endsWith("--agent claude --model claude-sonnet-5-5"), "the run-job command passes a job's own agent and model");
+  const agreed = renderVariant(crew, root, "job-agent", (config) => ({
+    ...config,
+    tooling: { ...config.tooling, scheduler: { label: "my-scheduler", create: ["my-scheduler", "add", "{name}", "{cron}", ["--model", "{model}"], "--run", "{command}"], list: ["my-scheduler", "list"] } },
+  }));
+  const reference = agreed.read("");
+  assert(reference.includes(`skill \`${crew.project.slug}-daily-digest\`, on agent-a, model-small.`) && !reference.includes(`skill \`${crew.project.slug}-pr-hygiene\`, on`), "the reference names a job's own agent, and only that one");
+  const config = path.join(root, "job-agent.json");
+  const plan = run("automations.mjs", [config]);
+  assert(plan.includes(`my-scheduler add "${digest}" "30 8 * * *" --model model-small --run`), "an agreed create command gets a job's own agent and model");
+  const jobs = JSON.parse(run("automations.mjs", [config, "--scheduler", "by hand", "--json"])).jobs;
+  assert(jobs.find((job) => job.name === digest).command.endsWith("--agent agent-a --model model-small"), "the run-job command passes a job's own agent and model");
   assert(!jobs.find((job) => job.name === `${crew.project.name} PR hygiene`).command.includes("--agent"), "a job without its own agent runs on agents.automation");
-  const effortOnly = { ...crew, roles: { ...crew.roles, prHygiene: { enabled: true, agent: { agent: "claude", effort: "high" } } } };
-  assert(renderFails(effortOnly, root), "a job's effort without a model is refused");
+  const cron = run("automations.mjs", [config, "--scheduler", "cron"]);
+  assert(cron.includes("'--agent' 'agent-a' '--model' 'model-small'"), "a cron job passes a job's own agent and model");
+  const effortOnly = { ...crew, roles: { ...crew.roles, prHygiene: { enabled: true, agent: { agent: "agent-a", effort: "high" } } } };
+  assert(renderFails(effortOnly, root).failed, "a job's effort without a model is refused");
 }
 
 function checkExtraSources(crew, root) {
   const extraSources = [{ name: "daily-seo", what: "the job \"Brightdesk daily SEO\" (made by hand)" }];
   const withExtra = { ...crew, linear: { ...crew.linear, extraSources } };
   assert(labelsOf(withExtra, root).sources.includes("daily-seo"), "an extra Source reaches the labels");
-  const linear = renderedFile(withExtra, root, "extra-source", path.join(`${crew.project.slug}-linear`, "SKILL.md")).text;
+  const linear = renderVariant(withExtra, root, "extra-source").read("linear");
   assert(linear.includes("- `daily-seo`: the job \"Brightdesk daily SEO\" (made by hand)."), "an extra Source is listed in the Linear skill");
-  assert(renderFails({ ...withExtra, linear: { ...withExtra.linear, extraSources: [{ name: "seo", what: "x" }] } }, root), "an extra Source named like an Area is refused");
-}
-
-function checkRunJobOverride(skills, slug) {
-  const runJob = path.join(skills, "automations", "run-job.mjs");
-  const dryRun = execFileSync(process.execPath, [runJob, `${slug}-sales`, "--name", "test", "--model", "claude-sonnet-5-5", "--dry-run"], { encoding: "utf8" });
-  assert(dryRun.includes("claude -p --model claude-sonnet-5-5\n"), "run-job takes a job's own model over agents.automation");
+  assert(renderFails({ ...withExtra, linear: { ...withExtra.linear, extraSources: [{ name: "seo", what: "x" }] } }, root).failed, "an extra Source named like an Area is refused");
 }
 
 async function checkSchedules() {
@@ -140,21 +194,369 @@ async function checkSchedules() {
   assert(toCron("FREQ=WEEKLY;BYDAY=MO,TH;BYHOUR=10;BYMINUTE=0") === "0 10 * * 1,4", "an RRULE converts to cron");
   const starts = toDailyStarts("*/30 8-19 * * *").starts;
   assert(starts.length === 1 && starts[0].repeatMinutes === 30 && starts[0].durationMinutes === 691, "every 30 minutes over a day becomes one repeating start");
-  let refused = false;
-  try { toCron("FREQ=MONTHLY;BYHOUR=1"); } catch { refused = true; }
-  assert(refused, "a schedule it can't convert is refused");
+  let refusedSchedule = false;
+  try { toCron("FREQ=MONTHLY;BYHOUR=1"); } catch { refusedSchedule = true; }
+  assert(refusedSchedule, "a schedule it can't convert is refused");
 }
 
 function checkSchedulers(crew, root) {
-  const windows = renderedWithScheduler(crew, root, { harness: "windows-task" }, { ...crew.roles, implementation: { enabled: false } });
-  assert(windows.reference.includes("Run by Windows Task Scheduler on ") && !windows.reference.includes("## Orca"), "a crew without Orca renders no Orca section");
-  for (const harness of ["orca", "cron", "windows-task", "other", "none"]) {
-    const plan = run("automations.mjs", [windows.file, "--harness", harness]);
-    assert(plan.includes(`would create  ${crew.project.name} PR hygiene`), `jobs are planned for ${harness}`);
+  const windows = renderVariant(crew, root, "scheduler-windows", (config) => ({ ...config, roles: { ...config.roles, implementation: { enabled: false } } }));
+  assert(windows.read("").includes("- Scheduler: Windows Task Scheduler. Run a job now: ") && windows.read("").includes("schtasks /Run"), "the reference names the agreed scheduler and how to run a job now");
+  const file = path.join(root, "scheduler-windows.json");
+  for (const way of ["cron", "windows-task", "by hand"]) {
+    const plan = run("automations.mjs", [file, "--scheduler", way]);
+    assert(plan.includes(`would create  ${crew.project.name} PR hygiene`), `jobs are planned for ${way}`);
   }
-  const other = renderedWithScheduler(crew, root, { harness: "other", label: "GitHub Actions" });
-  assert(other.reference.includes("Run by GitHub Actions"), "another scheduler is named in the reference");
-  assert(renderFails({ ...crew, scheduler: { harness: "other" } }, root), "another scheduler without a label is refused");
+  const acme = renderVariant(crew, root, "scheduler-acme", (config) => ({ ...config, project: { ...config.project, name: "Acme" }, roles: { ...config.roles, implementation: { enabled: false } } }));
+  const loaded = loadCrew(path.join(root, "scheduler-acme.json"));
+  const hygiene = loaded.automations.find((job) => job.name === "Acme PR hygiene");
+  const xml = taskXml(loaded, hygiene, false).replaceAll("&quot;", '"');
+  assert(acme.out && xml.includes('--name "Acme PR hygiene"'), "Task Scheduler gets a job name with spaces (and no s) quoted");
+  const byHand = renderVariant(crew, root, "scheduler-hand", (config) => ({ ...config, tooling: { ...config.tooling, scheduler: { label: "my-scheduler" } } }));
+  assert(byHand.read("").includes("Run by my-scheduler") && byHand.read("").includes("- Scheduler: my-scheduler."), "another scheduler is named in the reference");
+  const none = renderVariant(crew, root, "scheduler-none", (config) => ({ ...config, tooling: { ...config.tooling, scheduler: undefined } }));
+  assert(none.read("").includes("nobody (jobs are run by hand)"), "without a scheduler the jobs are run by hand");
+}
+
+// ---- Rendered crews: run, background, none -----------------------------------------
+
+const FIXTURE_TOOLING = {
+  os: "my-os 1.0",
+  agents: {
+    "agent-a": { run: ["agent-a", "run", ["--model", "{model}"], ["--effort", "{effort}"], "{args}"], prompt: "stdin", report: "stdout" },
+  },
+  workers: { shape: "run" },
+  scheduler: { label: "my-scheduler" },
+  browser: "my-browser-tool",
+  linear: "my-linear-tool",
+  skillDirs: ["/made/up/skills-a", "/made/up/skills-b"],
+  instructionFiles: [{ path: "MY-AGENT.md", text: "Read AGENTS.md first.\n" }],
+};
+
+function fixtureCrew(crew, change = {}) {
+  const config = clone(crew);
+  config.tooling = { ...clone(FIXTURE_TOOLING), ...change };
+  config.agents = {
+    design: { agent: "agent-a", model: "good", effort: "high" },
+    build: { agent: "agent-a", model: "good", effort: "high" },
+    review: { agent: "agent-a", model: "good" },
+    automation: { agent: "agent-a" },
+  };
+  config.roles.dailyDigest = { enabled: true, agent: { agent: "agent-a", model: "small" } };
+  return config;
+}
+
+function checkRunShape(crew, root) {
+  const shaped = renderVariant(fixtureCrew(crew), root, "shape-run");
+  const issue = shaped.read("issue");
+  assert(issue.includes('worker-run.mjs" start') && issue.includes('worker-run.mjs" wait') && issue.includes('worker-run.mjs" continue') && issue.includes("Run `wait` again, nothing in between"), "shape run: the issue worker starts, waits for and continues workers with worker-run.mjs");
+  assert(issue.includes('worker-launch.mjs" <launch>') && issue.includes("(with my-browser-tool)") && shaped.read("review").includes("with my-browser-tool"), "shape run: launch flags are checked, and screenshots use the agreed browser");
+  assert(["design", "build", "review"].every((role) => shaped.read(role).includes("Report the way your start instructions say")), "the worker skills report the generic way");
+  const reference = shaped.read("");
+  assert(reference.includes("## Tooling") && reference.includes("- Machine: my-os 1.0.") && reference.includes("`agent-a`: `agent-a run [--model {model}] [--effort {effort}] {args}`") && reference.includes("- Linear: my-linear-tool."), "the reference has a Tooling section with the agreed values");
+  assert(shaped.read("linear").includes("Reach Linear with: my-linear-tool"), "the Linear skill names the agreed way to Linear");
+  assert(shaped.file("_workspace/MY-AGENT.md") === "Read AGENTS.md first.\n" && shaped.file("README.md").includes("`/made/up/skills-a` `/made/up/skills-b`"), "the instruction files and skill folders come from tooling");
+  assert(shaped.has("automations/worker-run.mjs") && shaped.has("automations/worker-launch.mjs") && shaped.has("automations/command-template.mjs"), "shape run: the worker scripts are rendered");
+  return shaped;
+}
+
+function checkBackgroundShape(crew, root) {
+  const workers = { shape: "background", start: ["runner", "start", "{briefFile}", "{title}"], status: ["runner", "status", "{runnerId}"], send: ["runner", "send", "{runnerId}", "{briefFile}"], wakesParent: true };
+  const shaped = renderVariant(fixtureCrew(crew, { workers }), root, "shape-background");
+  const issue = shaped.read("issue");
+  assert(issue.includes("End your turn; you are woken when the worker reports") && !issue.includes("nothing in between"), "shape background with wakesParent: the parent ends its turn");
+  assert(shaped.read("").includes("The runner's commands: start `runner start {briefFile} {title}`"), "the reference lists the runner's agreed commands");
+  return shaped;
+}
+
+function checkNoneShape(crew, root) {
+  const shaped = renderVariant(fixtureCrew(crew, { workers: { shape: "none" } }), root, "shape-none");
+  const issue = shaped.read("issue");
+  assert(issue.includes("one-agent mode") && !issue.includes("## 4. Four eyes"), "shape none: one-agent mode, no four-eyes section");
+  assert(["design", "build", "review"].every((role) => !shaped.has(`${crew.project.slug}-${role}/SKILL.md`)) && !shaped.has("automations/worker-run.mjs"), "shape none: no design, build or review skill and no worker scripts");
+  return shaped;
+}
+
+function checkRenderedNeutral(trees) {
+  const hits = trees.flatMap((tree) => neutralHits(tree.out));
+  assert(!hits.length, `no rendered tree names an agent, runner or model${hits.length ? `: ${hits.slice(0, 3).join("; ")}` : ""}`);
+}
+
+// ---- Stand-ins -----------------------------------------------------------------------
+
+// A command on a PATH of its own that runs a Node script.
+function standInCommand(bin, name, script) {
+  if (process.platform === "win32") writeFileSync(path.join(bin, `${name}.cmd`), `@"${process.execPath}" "${script}" %*\r\n`);
+  else {
+    writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+    chmodSync(path.join(bin, name), 0o755);
+  }
+}
+
+// agent-a: answers --version, lists models ("models"), rejects --model gone, sleeps
+// STANDIN_SLEEP_MS, prints STANDIN_REPLY (or writes it to --report-file), logs each
+// run, and writes its pid to STANDIN_PID_FILE when that is set.
+const AGENT_SCRIPT = `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+if (args.includes("--version")) { console.log("agent-a 1.0"); process.exit(0); }
+if (args[0] === "models") { console.log("good\\nsmall"); process.exit(0); }
+appendFileSync(process.env.STANDIN_CALLS, args.join(" ") + "\\n");
+if (process.env.STANDIN_PID_FILE) writeFileSync(process.env.STANDIN_PID_FILE, String(process.pid));
+if (value("--model") === "gone") { console.error("unknown model gone"); process.exit(1); }
+const prompt = value("--prompt-file") ? readFileSync(value("--prompt-file"), "utf8") : "";
+setTimeout(() => {
+  const reply = (process.env.STANDIN_REPLY ?? "OK") + (prompt.includes("ROUND") ? " after ROUND" : "");
+  if (value("--report-file")) writeFileSync(value("--report-file"), reply);
+  else console.log(reply);
+}, Number(process.env.STANDIN_SLEEP_MS ?? 0));
+`;
+
+// runner: a stand-in background runner. start prints an id; status exits 5 while
+// RUNNER_STATE says "running", 3 for "broken", else prints the report; send logs.
+const RUNNER_SCRIPT = `import { appendFileSync, existsSync, readFileSync } from "node:fs";
+const [command, ...rest] = process.argv.slice(2);
+appendFileSync(process.env.RUNNER_CALLS, [command, ...rest].join(" ") + "\\n");
+if (command === "start") { console.log("starting"); console.log("runner-7"); process.exit(0); }
+if (command === "send") process.exit(0);
+const state = existsSync(process.env.RUNNER_STATE) ? readFileSync(process.env.RUNNER_STATE, "utf8").trim() : "running";
+if (state === "running") process.exit(5);
+if (state === "broken") process.exit(3);
+console.log("REPORT from the runner");
+`;
+
+function standIns(root) {
+  const bin = path.join(root, "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, "agent.mjs"), AGENT_SCRIPT);
+  writeFileSync(path.join(bin, "runner.mjs"), RUNNER_SCRIPT);
+  standInCommand(bin, "agent-a", path.join(bin, "agent.mjs"));
+  standInCommand(bin, "runner", path.join(bin, "runner.mjs"));
+  const system = process.platform === "win32" ? [path.join(process.env.SystemRoot ?? "C:/Windows", "System32")] : ["/usr/bin", "/bin"];
+  const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
+  const home = path.join(root, "home");
+  const env = {
+    ...process.env,
+    [pathKey]: [bin, path.dirname(process.execPath), ...system].join(path.delimiter),
+    HOME: home,
+    USERPROFILE: home,
+    STANDIN_CALLS: path.join(root, "calls.txt"),
+    RUNNER_CALLS: path.join(root, "runner-calls.txt"),
+    RUNNER_STATE: path.join(root, "runner-state.txt"),
+  };
+  writeFileSync(env.STANDIN_CALLS, "");
+  writeFileSync(env.RUNNER_CALLS, "");
+  const lines = (file) => readFileSync(file, "utf8").split("\n").filter(Boolean);
+  return { env, calls: () => lines(env.STANDIN_CALLS).length, runnerCalls: () => lines(env.RUNNER_CALLS) };
+}
+
+function runScript(file, args, env) {
+  return spawnSync(process.execPath, [file, ...args], { encoding: "utf8", env, timeout: 60_000 });
+}
+
+
+// ---- worker-launch.mjs ----------------------------------------------------------------
+
+function launchCrew(crew, root, name, agents, tooling = {}) {
+  return renderVariant(fixtureCrew(crew, tooling), root, name, (config) => ({ ...config, project: { ...config.project, root }, agents: { ...config.agents, ...agents } }));
+}
+
+function checkLaunch(crew, root, standIn) {
+  const launched = launchCrew(crew, root, "launch", {
+    design: { agent: "agent-a", model: "good", effort: "high" },
+    build: { agent: "agent-a", model: "gone", effort: "high" },
+    review: { agent: "agent-x", model: "x" },
+  }, { agents: { "agent-a": FIXTURE_TOOLING.agents["agent-a"], "agent-x": { run: ["agent-x-missing", "run"] } } });
+  const launch = (role, extraEnv = {}, out = launched.out) => runScript(path.join(out, "automations", "worker-launch.mjs"), [role], { ...standIn.env, ...extraEnv });
+  const good = launch("design");
+  assert(good.status === 0 && good.stdout.trim() === "--agent agent-a --model good --effort high", "a model the agent runs launches as chosen");
+  const before = standIn.calls();
+  const gone = launch("build");
+  assert(gone.status === 3 && gone.stdout.trim() === "--agent agent-a", "a model the agent rejects falls back to the agent's default (exit 3)");
+  assert(launch("build").status === 3 && standIn.calls() > before + 3, "a failed check is checked again: only exit 0 is cached");
+  assert(launch("review").status === 4, "an agent whose command isn't found exits 4");
+  const calls = standIn.calls();
+  assert(launch("design").status === 0 && standIn.calls() === calls, "a checked pick isn't checked again within a day");
+  // crew.json edited by hand after rendering: the scripts read it at run time.
+  const unchosen = launchCrew(crew, root, "launch-unchosen", {});
+  writeFileSync(path.join(unchosen.out, "crew.json"), JSON.stringify({ ...unchosen.config, agents: { ...unchosen.config.agents, automation: { agent: "agent-q" } } }));
+  assert(launch("automation", {}, unchosen.out).status === 2, "an agent that isn't in tooling.agents exits 2");
+  const listed = launchCrew(crew, root, "launch-list", { design: { agent: "agent-a", model: "small" }, build: { agent: "agent-a", model: "gone" } }, { agents: { "agent-a": { ...FIXTURE_TOOLING.agents["agent-a"], models: ["agent-a", "models"] } } });
+  const runs = standIn.calls();
+  const inList = launch("design", {}, listed.out);
+  const notInList = launch("build", {}, listed.out);
+  assert(inList.status === 0 && notInList.status === 3 && standIn.calls() === runs, "with a models command, a model is checked against its list, without a run");
+  checkSlowProbe(launch, root);
+}
+
+// A check past CREW_PROBE_TIMEOUT_SECONDS stops the agent and everything under it (on
+// Windows the agent runs under cmd.exe, which alone isn't enough to stop). An empty
+// home means no cached check, so the stand-in is run again.
+function checkSlowProbe(launch, root) {
+  const pidFile = path.join(root, "probe-agent.pid");
+  const home = path.join(root, "slow-home");
+  const started = Date.now();
+  const slow = launch("design", { HOME: home, USERPROFILE: home, CREW_PROBE_TIMEOUT_SECONDS: "2", STANDIN_SLEEP_MS: "30000", STANDIN_PID_FILE: pidFile });
+  const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
+  const leftBehind = pid > 0 && isAlive(pid);
+  if (leftBehind) process.kill(pid);
+  assert(slow.status === 2 && Date.now() - started < 25_000 && slow.stderr.includes("past the limit"), "a model check past its time limit gives up and says why, before its agent would have ended");
+  assert(pid > 0 && !leftBehind, "a model check past its time limit leaves no agent process behind");
+}
+
+// ---- worker-run.mjs ----------------------------------------------------------------------
+
+function checkRunWorkers(crew, root, standIn) {
+  const fileAgent = { run: ["agent-a", "run", "--prompt-file", "{promptFile}", "--report-file", "{reportFile}"], prompt: "file", report: "file" };
+  const workers = launchCrew(crew, root, "workers-run", {}, { agents: { "agent-a": FIXTURE_TOOLING.agents["agent-a"], "agent-f": fileAgent } });
+  const script = path.join(workers.out, "automations", "worker-run.mjs");
+  const brief = path.join(root, "brief.md");
+  writeFileSync(brief, "Reply with REPORT.");
+  const env = { ...standIn.env, CREW_WORKERS_DIR: path.join(root, "workers"), STANDIN_SLEEP_MS: "2000", STANDIN_REPLY: "REPORT" };
+  const start = (agent = "agent-a", extraEnv = {}) => runScript(script, ["start", "--issue", "SAM-1", "--role", "build", "--agent", agent, "--model", "good", "--brief", brief], { ...env, ...extraEnv });
+  const dry = runScript(script, ["start", "--issue", "SAM-9", "--role", "build", "--agent", "agent-a", "--model", "good", "--brief", brief, "--dry-run"], env);
+  assert(dry.status === 0 && dry.stdout.trim() === "agent-a run --model good", "start --dry-run prints the expanded command");
+  const started = start();
+  const id = started.stdout.trim();
+  assert(started.status === 0 && id === "SAM-1/build-1", "shape run: start prints the worker's id");
+  const running = runScript(script, ["wait", id, "--minutes", "0.01"], env);
+  assert(running.status === 5 && running.stdout.trim().endsWith("Still running: run wait again."), "shape run: wait exits 5 while the worker runs, and says to run wait again");
+  const done = runScript(script, ["wait", id], env);
+  assert(done.status === 0 && done.stdout.includes("REPORT"), "shape run: wait exits 0 with the worker's report");
+  const round = path.join(root, "round.md");
+  writeFileSync(round, "SAM-1 review round 1: ROUND");
+  const next = runScript(script, ["continue", id, "--brief", round], env).stdout.trim();
+  const nextBrief = readFileSync(path.join(root, "workers", crew.project.slug, next, "brief.md"), "utf8");
+  assert(next === "SAM-1/build-2" && nextBrief.includes("Reply with REPORT.") && nextBrief.includes("ROUND"), "continue starts a new run whose brief holds the earlier brief and the round file");
+  runScript(script, ["wait", next], env);
+  const fromFile = start("agent-f").stdout.trim();
+  const fileReport = runScript(script, ["wait", fromFile], env);
+  assert(fileReport.status === 0 && fileReport.stdout.includes("REPORT"), "an agent that takes {promptFile} and writes {reportFile} reports through the file");
+  const slow = start("agent-a", { CREW_WORKER_TIMEOUT_MINUTES: "0.01" }).stdout.trim();
+  const timedOut = runScript(script, ["wait", slow], env);
+  assert(timedOut.status === 1 && timedOut.stdout.includes("time limit"), "a worker past its time limit is stopped and wait exits 1");
+  assert(start("agent-a", { CREW_JOB_DEADLINE: new Date(Date.now() - 1000).toISOString() }).status === 6, "start refuses when the scheduled run is out of time");
+}
+
+function checkBackgroundWorkers(crew, root, standIn) {
+  const workers = { shape: "background", start: ["runner", "start", "{briefFile}", "{title}"], status: ["runner", "status", "{runnerId}"], send: ["runner", "send", "{runnerId}", "{briefFile}"], wakesParent: true };
+  const shaped = launchCrew(crew, root, "workers-background", {}, { workers });
+  const script = path.join(shaped.out, "automations", "worker-run.mjs");
+  const brief = path.join(root, "brief-bg.md");
+  writeFileSync(brief, "Design it.");
+  const env = { ...standIn.env, CREW_WORKERS_DIR: path.join(root, "workers-bg") };
+  const setState = (state) => writeFileSync(env.RUNNER_STATE, state);
+  setState("running");
+  const started = runScript(script, ["start", "--issue", "SAM-2", "--role", "design", "--agent", "agent-a", "--brief", brief], env);
+  const id = started.stdout.trim();
+  assert(started.status === 0 && id === "SAM-2/design-1" && standIn.runnerCalls().some((call) => call.startsWith("start ") && call.endsWith("SAM-2 design")), "shape background: start runs the agreed start command and keeps the runner's id");
+  const waiting = runScript(script, ["wait", id], env);
+  assert(waiting.status === 5 && waiting.stdout.trim().endsWith("Not done: end your turn; you are woken when the worker reports, then run wait again."), "shape background: status exit 5 makes wait exit 5 with the end-your-turn line");
+  setState("done");
+  const done = runScript(script, ["wait", id], env);
+  assert(done.status === 0 && done.stdout.includes("REPORT from the runner") && standIn.runnerCalls().includes("status runner-7"), "shape background: status exit 0 is the report");
+  setState("broken");
+  const again = runScript(script, ["wait", id], env);
+  assert(again.status === 0 && again.stdout.includes("REPORT from the runner"), "a second wait reads the saved report");
+  const round = path.join(root, "round-bg.md");
+  writeFileSync(round, "round 1");
+  setState("running");
+  const next = runScript(script, ["continue", id, "--brief", round], env).stdout.trim();
+  assert(next === "SAM-2/design-2" && standIn.runnerCalls().some((call) => call.startsWith("send runner-7 ")), "continue sends the round to the same worker through the send command");
+  setState("broken");
+  assert(runScript(script, ["wait", next], env).status === 1, "a failing status command makes wait exit 1");
+  checkLateBackgroundLook(script, brief, env, setState);
+}
+
+// Past the time limit the runner is still asked once: a report that came in before the
+// parent looked is kept; a worker still running then is a timeout.
+function checkLateBackgroundLook(script, brief, env, setState) {
+  const late = { ...env, CREW_WORKER_TIMEOUT_MINUTES: "0.001" };
+  setState("running");
+  const first = runScript(script, ["start", "--issue", "SAM-4", "--role", "build", "--agent", "agent-a", "--brief", brief], late).stdout.trim();
+  const second = runScript(script, ["start", "--issue", "SAM-4", "--role", "review", "--agent", "agent-a", "--brief", brief], late).stdout.trim();
+  const timedOut = runScript(script, ["wait", second], late);
+  assert(timedOut.status === 1 && timedOut.stdout.includes("hit its time limit"), "a background worker still running past its limit is a timeout");
+  setState("done");
+  const kept = runScript(script, ["wait", first], late);
+  assert(kept.status === 0 && kept.stdout.includes("REPORT from the runner"), "past the limit the runner is asked once more, so a report that came in is kept");
+}
+
+// ---- run-job.mjs -------------------------------------------------------------------------
+
+// run-job.mjs runs the agent to its end; past CREW_JOB_TIMEOUT_MINUTES it stops the
+// agent and everything under it.
+function checkRunJob(crew, root, standIn) {
+  const jobs = launchCrew(crew, root, "run-job", {});
+  const script = path.join(jobs.out, "automations", "run-job.mjs");
+  const slug = crew.project.slug;
+  const dry = runScript(script, [`${slug}-sales`, "--name", "test", "--dry-run"], standIn.env);
+  assert(dry.status === 0 && dry.stdout.includes("agent-a run  < prompt") && dry.stdout.includes(`${slug}-sales/SKILL.md`), "run-job --dry-run builds the agreed command and the prompt");
+  const own = runScript(script, [`${slug}-sales`, "--name", "test", "--agent", "agent-a", "--model", "small", "--dry-run"], standIn.env);
+  assert(own.stdout.includes("agent-a run --model small  < prompt"), "run-job takes a job's own agent and model over agents.automation");
+  const pidFile = path.join(root, "job-agent.pid");
+  const logs = path.join(root, "logs");
+  const env = { ...standIn.env, CREW_LOGS_DIR: logs, STANDIN_PID_FILE: pidFile };
+  const runJob = (name, extraEnv) => runScript(script, [`${slug}-${name}`, "--name", name], { ...env, ...extraEnv });
+  assert(runJob("quick", {}).status === 0, "run-job exits with the agent's exit code");
+  const started = Date.now();
+  const job = runJob("slow", { CREW_JOB_TIMEOUT_MINUTES: "0.05", STANDIN_SLEEP_MS: "30000" });
+  const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
+  const leftBehind = pid > 0 && isAlive(pid);
+  if (leftBehind) process.kill(pid);
+  const logDir = path.join(logs, slug, `${slug}-slow`);
+  const logText = readdirSync(logDir).filter((file) => file.endsWith(".log")).map((file) => readFileSync(path.join(logDir, file), "utf8")).join("");
+  assert(job.status === 1 && Date.now() - started < 25_000 && logText.includes("past the time limit"), "a job past its time limit exits 1 and logs why, before its agent would have ended");
+  assert(pid > 0 && !leftBehind, "a job past its time limit leaves no agent process behind");
+}
+
+// ---- tooling.mjs, check.mjs, neutral.mjs -----------------------------------------------
+
+function checkToolingScript(crew, root, standIn) {
+  const detected = JSON.parse(run("tooling.mjs", ["detect", "--json"]));
+  assert(["os", "shell", "timezone", "node", "schedulers"].every((key) => key in detected), "tooling.mjs detect --json has os, shell, timezone, node and schedulers");
+  const which = runScript(path.join(HERE, "tooling.mjs"), ["which", "agent-a"], standIn.env);
+  assert(which.status === 0 && which.stdout.includes("agent-a 1.0"), "tooling.mjs which resolves the stand-in and its version");
+  const shaped = launchCrew(crew, root, "tooling-check", {});
+  const checked = runScript(path.join(HERE, "tooling.mjs"), ["check", path.join(shaped.out, "crew.json")], standIn.env);
+  assert(checked.status === 0 && /ok\s+tooling\.agents\.agent-a\s+replied: OK/.test(checked.stdout), "tooling.mjs check runs each agent once");
+}
+
+function checkLocalAdapters(crew, root) {
+  const shaped = renderVariant(fixtureCrew(crew), root, "local-adapters");
+  mkdirSync(path.join(shaped.out, "automations", "local"), { recursive: true });
+  writeFileSync(path.join(shaped.out, "automations", "local", "adapter.mjs"), "// <!-- FILL: not ours -->\n");
+  assert(!checkFindings(shaped.out).some((line) => line.includes("adapter.mjs")), "check.mjs leaves automations/local/ alone");
+}
+
+function checkNeutral(root) {
+  assert(!neutralHits(path.join(HERE, "..")).length && spawnSync(process.execPath, [path.join(HERE, "neutral.mjs")], { encoding: "utf8" }).status === 0, "the shipped tree names no agent, runner or model (neutral.mjs)");
+  const list = path.join(root, "names.sha256");
+  writeFileSync(list, readFileSync(path.join(HERE, "neutral-names.sha256"), "utf8"));
+  run("neutral.mjs", ["--hashes", list, "--hash", "Zorblax Quux"]);
+  const file = path.join(root, "planted", "note.md");
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "config: my.zorblaxQuux.runner\n");
+  const caught = runFails("neutral.mjs", ["--hashes", list, path.dirname(file)]);
+  assert(caught.failed && caught.output.includes("note.md:1"), "a made-up name written in camelCase with dots is caught");
+  assert(!runFails("neutral.mjs", ["--hashes", list, "--try", "zorblax-quux"]).failed, "--try says a hashed name is banned");
+}
+
+async function checkShapes(crew, root) {
+  checkCommandTemplates();
+  await checkProgramPath(root);
+  checkValidation(crew, root);
+  checkNoTooling(crew, root);
+  const trees = [checkRunShape(crew, root), checkBackgroundShape(crew, root), checkNoneShape(crew, root)];
+  checkRenderedNeutral(trees);
+  const standIn = standIns(root);
+  checkLaunch(crew, root, standIn);
+  checkRunWorkers(crew, root, standIn);
+  checkBackgroundWorkers(crew, root, standIn);
+  checkRunJob(crew, root, standIn);
+  checkToolingScript(crew, root, standIn);
+  checkLocalAdapters(crew, root);
+  checkNeutral(root);
 }
 
 async function main() {
@@ -167,14 +569,12 @@ async function main() {
     assert(findings.length > 0 && findings.every((line) => line.includes("  FILL  ")), "render leaves only FILL markers");
     const issueSkill = readFileSync(path.join(skills, `${crew.project.slug}-issue`, "SKILL.md"), "utf8");
     assert(issueSkill.includes(`project \`${crew.project.name}\``), "the issue worker takes issues from its own project");
-    assert(renderFails({ ...crew, linear: { ...crew.linear, extraAreas: ["marketing"] } }, root), "an Area named like a Source is refused");
-    assert(renderedWithSource(crew, root).includes("Sign every comment `[marketing-review]`"), "a role's Source label can be renamed");
+    assert(renderFails({ ...crew, linear: { ...crew.linear, extraAreas: ["marketing"] } }, root).failed, "an Area named like a Source is refused");
+    const marketing = renderVariant(crew, root, "source", (config) => ({ ...config, roles: { ...config.roles, marketing: { enabled: true, source: "marketing-review" } } }));
+    assert(marketing.read("marketing").includes("Sign every comment `[marketing-review]`"), "a role's Source label can be renamed");
     assert(issueSkill.includes(`| Reviewer / tester | \`review\` | ${crew.agents.review.agent}, ${crew.agents.review.model} at ${crew.agents.review.effort} |`), "the issue worker names the chosen review model");
-    assert(issueSkill.includes("automations/worker-launch.mjs\" <launch>"), "the issue worker checks the model before starting a worker");
-    assert(renderFails({ ...crew, agents: { ...crew.agents, build: { agent: "claude", effort: "high" } } }, root), "an effort without a model is refused");
-    checkLaunch();
+    assert(issueSkill.includes(`node "${crew.skillsRepo.path.replaceAll("\\", "/")}/automations/worker-launch.mjs" <launch>`), "the issue worker checks the model before starting a worker, and quotes the skills path");
     assert(labelsOf({ ...crew, roles: { ...crew.roles, productOwner: { enabled: true, schedule: "" } } }, root).sources.includes("product-owner"), "a role without a schedule still gets its Source label");
-    assert(issueSkill.includes(`node "${crew.skillsRepo.path.replaceAll("\\", "/")}/automations/worker-launch.mjs"`), "the issue worker quotes the skills path");
 
     const parent = path.join(skills, crew.project.slug, "SKILL.md");
     const filled = readFileSync(parent, "utf8").replace(/^<!-- FILL: 2–6 bullets.*$/m, HAND_WRITTEN);
@@ -190,20 +590,18 @@ async function main() {
     git(["commit", "-qam", "enable sales"], skills);
     const report = run("update.mjs", [skills, "--write"]);
     const merged = readFileSync(parent, "utf8");
-    assert(!report.includes("conflict"), "update merges without conflicts");
+    assert(!report.includes("conflict") && !report.includes("compare by hand"), "update merges without conflicts");
     assert(merged.includes(`\`${crew.project.slug}-sales\``), "update adds a committed role change to the routing table");
     assert(readFileSync(path.join(skills, `${crew.project.slug}-linear`, "SKILL.md"), "utf8").includes("`sales`"), "update adds the new role's Source to the Linear skill");
     assert(JSON.parse(readFileSync(path.join(skills, "crew.lock.json"), "utf8")).crew.roles.sales.enabled, "the lock records the crew.json it rendered");
     assert(merged.includes(HAND_WRITTEN), "update keeps hand-written text");
     assert(report.includes(`new                        ${path.join(skills, `${crew.project.slug}-sales`, "SKILL.md")}`), "update writes the new role's skill");
 
-    const dryRun = execFileSync(process.execPath, [path.join(skills, "automations", "run-job.mjs"), `${crew.project.slug}-sales`, "--name", "test", "--dry-run"], { encoding: "utf8" });
-    assert(dryRun.includes("claude -p") && dryRun.includes(`${crew.project.slug}-sales/SKILL.md`), "run-job builds the agent command and prompt");
-    checkRunJobOverride(skills, crew.project.slug);
     checkJobAgents(crew, root);
     checkExtraSources(crew, root);
     await checkSchedules();
     checkSchedulers(crew, root);
+    await checkShapes(crew, root);
     console.log("\nAll good.");
   } finally {
     rmSync(root, { recursive: true, force: true });

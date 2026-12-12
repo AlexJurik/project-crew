@@ -5,7 +5,7 @@ description: Builder agent in a four-eyes {{project.name}} issue. Implements the
 
 # Build a {{project.name}} issue
 
-Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` first. You are a worker: the parent gave you the issue, the design note and the branch name. Report with `worker_done` (Orca's `orchestration` skill). Fix requests arrive later as messages from the parent; answer each with a new report. Comments you write start with `[build]`.
+Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` first. You are a worker: the parent gave you the issue, the design note and the branch name. Report the way your start instructions say, if they name a way; otherwise your final message is your report. Nobody can answer a question: if you are blocked, make the first line `BLOCKED: <one question with your recommendation>`. Fix requests arrive as a review round: a brief headed "review round <n>" with the reviewer's numbered list; answer each with a new report. Comments you write start with `[build]`.
 
 ## Where
 
@@ -16,7 +16,7 @@ Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` first. 
 
 ## How
 
-- Follow the design note. If it is wrong or incomplete, don't improvise another design: report the problem and your suggestion in `worker_done`.
+- Follow the design note. If it is wrong or incomplete, don't improvise another design: report the problem and your suggestion in your report.
 - Code and PRs per `{{project.slug}}` rule 3.4, and the project rules after it.
 - Add or change the tests the design names. Tests and type checks pass before you report.
 - One draft PR per repo. Never mark it ready, never merge.
@@ -27,4 +27,4 @@ Fix each numbered item in a new commit on the same branch, rerun tests, push. If
 
 ## Report
 
-`worker_done` with: PR links, worktree paths, test and type-check commands with results, what you did not check, and follow-ups you noticed but didn't do.
+Your report: PR links, worktree paths, test and type-check commands with results, what you did not check, and follow-ups you noticed but didn't do.

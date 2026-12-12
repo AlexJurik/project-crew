@@ -3,6 +3,8 @@
 //
 // Usage: node check.mjs <dir or file> [<dir or file> …]
 // Pass the skills repo and the workspace AGENTS.md, not the whole workspace.
+// automations/local/ is skipped: it holds the crew's own adapters, written with the
+// owner, which project-crew never renders.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -14,9 +16,13 @@ const PATTERNS = [
 const SKIP = new Set([".git", "node_modules"]);
 const TEXT = /\.(md|mjs|js|json|txt)$/;
 
+function isLocalAdapters(dir, name) {
+  return name === "local" && path.basename(dir) === "automations";
+}
+
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
-    if (SKIP.has(name)) continue;
+    if (SKIP.has(name) || isLocalAdapters(dir, name)) continue;
     const full = path.join(dir, name);
     if (statSync(full).isDirectory()) yield* walk(full);
     else if (TEXT.test(name)) yield full;

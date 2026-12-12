@@ -5,7 +5,7 @@ description: Design agent in a four-eyes {{project.name}} issue. Reads the issue
 
 # Design a {{project.name}} issue
 
-Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` first. You are a worker: the parent gave you the issue. Report with `worker_done` (Orca's `orchestration` skill) when the note is posted. Comments you write start with `[design]`.
+Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` first. You are a worker: the parent gave you the issue. When the note is posted, report to the parent. Report the way your start instructions say, if they name a way; otherwise your final message is your report. Nobody can answer a question: if you are blocked, make the first line `BLOCKED: <one question with your recommendation>`. Comments you write start with `[design]`.
 
 You change nothing: no files, no branches, no PRs. Read code in the main checkouts without switching branches: `git -C <repo> fetch origin`, then `git show` / `git grep` on `origin/main`.
 
@@ -36,4 +36,4 @@ If the issue can't be designed without a product decision, say so under **Approa
 
 ## Report
 
-`worker_done` with: the note's first line, and anything the builder must know that isn't in it.
+Your report: the note's first line, and anything the builder must know that isn't in it.
