@@ -13,27 +13,24 @@ Board: project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUr
 
 Team `{{linear.team}}` holds other products too, each in its own Linear project (Linear's free plan has few teams, so every product shares this one). Their issues have the same `{{linear.team}}-` prefix, the same states and the same labels. So:
 
-- **Every list and search filters by project `{{linear.project}}`** (`project` in `list_issues`, `--project "{{linear.project}}"` in Orca). A team-only query returns other products' issues.
+- **Every list and search filters by project `{{linear.project}}`** (the project filter of whatever tool you use). A team-only query returns other products' issues.
 - **Every issue you create is in project `{{linear.project}}`.**
 - **Never read, comment on, move or label an issue of another project**, even when its ID or title looks like yours. If one turns up, check its project before you act.
 - States and labels belong to the team: never rename or delete one; other projects use it.
 
 ## Tools
 
-Use whichever your session has:
+Reach Linear with: {{tooling.linear}} (`{{project.slug}}/reference.md`, "Tooling"). Whatever the tool, these are the operations, always in project `{{linear.project}}`:
 
-- **Linear MCP** (`linear` or `linear-server`): `list_issues`, `get_issue`, `list_comments`, `save_issue`, `save_comment`, `save_document`.
-- **Orca CLI** (any Orca session; where the executable is: `{{project.slug}}/reference.md`; Orca's `orca-linear` skill documents every command):
-  - find: `orca linear list-issues --team {{linear.team}} --project "{{linear.project}}" --query "<words>" --state open --json`
-  - read: `orca linear issue {{linear.team}}-12 --json` (check that its project is `{{linear.project}}`)
-  - create: `orca linear save-issue --team {{linear.team}} --project "{{linear.project}}" --title "…" --body-file <file> --state Triage --label <label> --label <label> --json`
-  - comment: `orca linear comment add {{linear.team}}-12 --body-file <file> --json`
-  - move: `orca linear status set {{linear.team}}-12 --to "In Review" --json`
-  - link a PR: `orca linear attach {{linear.team}}-12 --url <pr-url> --title "<repo>#123 <title>" --json`
-  - add or remove one label, such as `agent-working`: `orca linear label add {{linear.team}}-12 --label <name> --json`, `orca linear label remove {{linear.team}}-12 --label <name> --json`
-  - `--label` on save-issue replaces all labels; pass the full set.
+- **find**: list or search issues, filtered by project and state;
+- **read**: one issue (check that its project is `{{linear.project}}`) and all its comments;
+- **create**: an issue in the project, with its state and labels;
+- **comment**: on an issue;
+- **move**: set an issue's state;
+- **link a PR**: attach the PR's URL to the issue;
+- **add or remove one label**, such as `agent-working`. A call that sets the label list replaces all labels: pass the full set.
 
-Write long bodies to a temp file outside the repos and pass `--body-file`.
+Write long bodies to a temp file outside the repos when the tool takes a file.
 
 ## States
 
@@ -106,7 +103,7 @@ Put file lists, plans, queries and logs at the end in a collapsible section (Lin
 
 Agents may post through {{owner.name}}'s Linear account, so the author shown can be {{owner.name}}. The prefix is how everyone tells comments apart: **a comment without a `[name]` prefix is {{owner.name}}'s**, and it overrides the description.
 
-Start every comment with your name in brackets: your agent's name in a session (such as `[claude]` or `[codex]`), your role in the issue worker (`[parent]`, `[design]`, `[build]`, `[review]`), or the job's Source label such as `[product-owner]`. Say what happened, then what's next. For a hand-off:
+Start every comment with your name in brackets: your agent's name in a session (such as `[<agent>]`), your role in the issue worker (`[parent]`, `[design]`, `[build]`, `[review]`), or the job's Source label such as `[product-owner]`. Say what happened, then what's next. For a hand-off:
 
 ```
 [<agent>] Ready for review.

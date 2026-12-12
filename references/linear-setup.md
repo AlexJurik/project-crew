@@ -1,6 +1,6 @@
 # Linear setup
 
-The board is where the crew meets: every agent logs there, and the owner steers from there. Use the Linear MCP (`linear` or `linear-server`) or `orca linear …` (`orca linear team list`, `team states`, `team labels`, `project list`).
+The board is where the crew meets: every agent logs there, and the owner steers from there. Use whatever way to Linear you have in this session (a Linear MCP server, or a command the owner agreed as `tooling.linear`) to list teams, states, labels and projects.
 
 **Every crew gets its own Linear project in one shared team. Never create a team**, and never tell the owner to make one: extra teams need a paid Linear plan, and one team keeps one set of states and labels for every product.
 
@@ -66,11 +66,11 @@ The project's first issue: `Set up the agent crew`, Source `session`, Area `skil
 
 ## 7. Connections the owner makes
 
-Tell the owner, don't do: Linear's GitHub integration (links PRs whose branch holds the issue ID; add the new repos to it), and, for the issue worker's precheck, a way to Linear: Orca's Linear connection (`orca linear connect`, an API key on stdin) when the jobs run in Orca, otherwise a personal API key in `LINEAR_API_KEY` or `~/.project-crew/linear-api-key` on the machine that runs them. Both are once per workspace, so a second crew usually has them already.
+Tell the owner, don't do: Linear's GitHub integration (links PRs whose branch holds the issue ID; add the new repos to it), and, for the issue worker's precheck, a personal Linear API key in `LINEAR_API_KEY` or `~/.project-crew/linear-api-key` on the machine that runs the jobs; and the way agents reach Linear that was agreed as `tooling.linear`, connected. Both are once per workspace, so a second crew usually has them already.
 
 ## When the owner changes the team's key or a project's name
 
-Linear renames every issue (`ABC-12` becomes `XYZ-12`; old links still open), but a filter on the old key returns nothing rather than an error. So every crew in the team must follow at once: in each crew's skills repo, a branch that sets `linear.team` (or `linear.project`) in `crew.json` and runs mode C, then any scheduled job prompt that names the team or project inline (the prompts `automations.mjs` creates don't, but older or hand-made ones may: in Orca, `orca automations list --json` and search the prompts). Until that merges, the issue worker's precheck exits with "No issues in team …" (exit 2, shown in the scheduler's run history or the run-job log) instead of quietly finding nothing.
+Linear renames every issue (`ABC-12` becomes `XYZ-12`; old links still open), but a filter on the old key returns nothing rather than an error. So every crew in the team must follow at once: in each crew's skills repo, a branch that sets `linear.team` (or `linear.project`) in `crew.json` and runs mode C, then any scheduled job prompt that names the team or project inline (the prompts `automations.mjs` creates don't, but older or hand-made ones may: list the jobs in the scheduler and search their prompts). Until that merges, the issue worker's precheck exits with "No issues in team …" (exit 2, shown in the scheduler's run history or the run-job log) instead of quietly finding nothing.
 
 ## A crew that already has its own team
 
