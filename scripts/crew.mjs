@@ -151,6 +151,7 @@ function validate(config, file) {
     throw new Error("linear.extraSources must be a list of { \"name\": …, \"what\": … }");
   }
   validateTooling(config.tooling);
+  validateWorkers(config);
   validateChoices(config);
 }
 
@@ -190,10 +191,17 @@ function validateAgentTool(id, tool) {
   optionalTemplate(tool.models, "models", `${where}.models`);
 }
 
-function validateWorkers(workers) {
-  if (workers === undefined) return;
+// The issue worker needs an agreed shape: there is no default, not even one-agent mode.
+// wakesParent is only for background: under shape run nothing would wake the parent.
+function validateWorkers(config) {
+  const workers = config.tooling.workers;
+  if (workers === undefined) {
+    if (isEnabled(config.roles?.implementation)) throw new Error(`tooling.workers is missing: the issue worker needs a shape (${WORKER_SHAPES.join(", ")}). There is no default: ask the owner.`);
+    return;
+  }
   if (!WORKER_SHAPES.includes(workers.shape)) throw new Error(`tooling.workers.shape must be one of: ${WORKER_SHAPES.join(", ")}`);
   if (workers.shape === "background" && !(workers.start && workers.status)) throw new Error('tooling.workers.shape "background" needs start and status commands');
+  if (workers.wakesParent && workers.shape !== "background") throw new Error(`tooling.workers.wakesParent is only for shape "background": under "${workers.shape}" nothing wakes the parent`);
   for (const kind of ["start", "status", "send"]) optionalTemplate(workers[kind], kind, `tooling.workers.${kind}`);
 }
 
@@ -209,7 +217,6 @@ function validateTooling(tooling) {
   const agents = tooling.agents;
   if (!agents || typeof agents !== "object" || !Object.keys(agents).length) throw new Error("tooling.agents must name at least one agent and its command");
   for (const [id, tool] of Object.entries(agents)) validateAgentTool(id, tool);
-  validateWorkers(tooling.workers);
   validateScheduler(tooling.scheduler);
   for (const key of ["os", "browser", "linear"]) if (tooling[key] !== undefined && typeof tooling[key] !== "string") throw new Error(`tooling.${key} must be a string`);
   if (tooling.skillDirs !== undefined && !isStringArray(tooling.skillDirs)) throw new Error("tooling.skillDirs must be an array of folders");

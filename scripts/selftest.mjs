@@ -139,6 +139,8 @@ function checkValidation(crew, root) {
   assert(refused(withAgents({ build: { agent: "agent-a", effort: "high" } }), root, "an effort needs a model"), "an effort without a model is refused");
   assert(refused(withAgents({ build: { ...crew.agents.build, args: "--allow-edits" } }), root, "args"), "agents.<role>.args that isn't a string array is refused");
   assert(refused({ ...crew, tooling: { ...crew.tooling, scheduler: { builtIn: "cron" } } }, root, "label"), "a scheduler without a label is refused");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, workers: { shape: "run", wakesParent: true } } }, root, "wakesParent is only for shape \"background\""), "wakesParent with shape run is refused: nothing would wake the parent");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, workers: undefined } }, root, "tooling.workers is missing"), "the issue worker without an agreed worker shape is refused: no silent one-agent mode");
 }
 
 // A crew made before tooling: update stops and lists the fields it no longer reads.
