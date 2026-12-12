@@ -15,6 +15,7 @@
 // spawnCommand(argv, options) starts it like child_process.spawn. On Windows a
 //   program may be a .cmd shim, which only starts through the shell, so the arguments
 //   are quoted into one command line there.
+// isAlive(pid) -> whether a process is still running.
 // awaitExit(child, timeoutMs) waits for it, and stops it with everything it started at
 //   the time limit. runCommand(argv, options) does both and captures its output.
 
@@ -152,6 +153,26 @@ export async function runCommand(argv, { input = "", timeoutMs, ...options }) {
   return { ...(await awaitExit(child, timeoutMs)), ...output };
 }
 
+// Whether a process is still running (EPERM: it runs, as another user).
+export function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+// Removes a temp folder. On Windows a folder can stay locked for a moment after the
+// command in it ends; a folder left behind must never change a result.
+export function removeTempDir(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch {
+    // Left for the system's temp cleanup.
+  }
+}
+
 // ---- The templates in crew.json's tooling ----------------------------------------
 
 // The placeholders each kind of template may use.
@@ -185,6 +206,6 @@ export async function runAgentOnce(tool, choice, prompt, timeoutMs) {
     const report = run.reportOnStdout ? result.stdout : existsSync(run.reportFile) ? readFileSync(run.reportFile, "utf8") : "";
     return { ok: result.code === 0 && !result.timedOut, output, report: report.trim() };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 }

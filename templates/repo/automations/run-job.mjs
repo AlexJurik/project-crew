@@ -27,7 +27,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentRun, awaitExit, commandLine, spawnCommand } from "./command-template.mjs";
+import { agentRun, awaitExit, commandLine, isAlive, spawnCommand } from "./command-template.mjs";
 import { syncCheckouts } from "./sync-skills.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -114,14 +114,6 @@ function takeLock(dir) {
   return lock;
 }
 
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === "EPERM";
-  }
-}
 
 function precheck(fd) {
   const result = spawnSync(process.execPath, [path.join(HERE, "ready-check.mjs")], { encoding: "utf8" });

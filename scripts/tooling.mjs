@@ -49,9 +49,12 @@ export function detect() {
   };
 }
 
-function printDetect(json) {
+function printDetectJson() {
+  console.log(JSON.stringify(detect(), null, 2));
+}
+
+function printDetect() {
   const found = detect();
-  if (json) return console.log(JSON.stringify(found, null, 2));
   for (const key of ["os", "arch", "shell", "timezone", "node"]) console.log(`${key.padEnd(10)} ${found[key]}`);
   console.log("schedulers");
   for (const [name, state] of Object.entries(found.schedulers)) console.log(`  ${name.padEnd(13)} ${state}`);
@@ -94,24 +97,38 @@ function programFound(argv) {
   return Boolean(findOnPath(argv[0]));
 }
 
-async function checkAgent(id, tool, dryRun) {
-  const where = `tooling.agents.${id}`;
-  const argv = expand(tool.run, { promptFile: "<prompt file>", reportFile: "<report file>" }, PLACEHOLDERS.run);
-  if (!programFound(argv)) return line("FAIL", where, `\`${argv[0]}\` isn't found (${templateText(tool.run)})`);
-  if (dryRun) return line("dry", where, commandLine(argv));
+async function runAgent(where, tool) {
   const result = await runAgentOnce(tool, {}, "Reply with OK.", PROBE_TIMEOUT_MS);
   if (!result.ok) return line("FAIL", where, `the run failed: ${result.output.split(/\r?\n/).slice(-3).join(" ")}`);
   return line("ok", where, `replied: ${result.report.split(/\r?\n/)[0].slice(0, 60)}`);
 }
 
-async function checkModels(id, tool, dryRun) {
+async function runModels(where, tool, argv) {
+  const result = await runCommand(argv, { timeoutMs: PROBE_TIMEOUT_MS });
+  return result.code === 0 ? line("ok", where, `lists ${result.stdout.split(/\r?\n/).filter(Boolean).length} line(s)`) : line("FAIL", where, `exited ${result.code}`);
+}
+
+function printCommand(where, tool, argv) {
+  return line("dry", where, commandLine(argv));
+}
+
+// How check tries each agent: run it once, or (--dry-run) only print its commands.
+const LIVE = { agent: runAgent, models: runModels };
+const DRY = { agent: printCommand, models: printCommand };
+
+function checkAgent(id, tool, probe) {
+  const where = `tooling.agents.${id}`;
+  const argv = expand(tool.run, { promptFile: "<prompt file>", reportFile: "<report file>" }, PLACEHOLDERS.run);
+  if (!programFound(argv)) return line("FAIL", where, `\`${argv[0]}\` isn't found (${templateText(tool.run)})`);
+  return probe.agent(where, tool, argv);
+}
+
+function checkModels(id, tool, probe) {
   if (!tool.models) return 0;
   const where = `tooling.agents.${id}.models`;
   const argv = expand(tool.models, {}, PLACEHOLDERS.models);
   if (!programFound(argv)) return line("FAIL", where, `\`${argv[0]}\` isn't found`);
-  if (dryRun) return line("dry", where, commandLine(argv));
-  const result = await runCommand(argv, { timeoutMs: PROBE_TIMEOUT_MS });
-  return result.code === 0 ? line("ok", where, `lists ${result.stdout.split(/\r?\n/).filter(Boolean).length} line(s)`) : line("FAIL", where, `exited ${result.code}`);
+  return probe.models(where, tool, argv);
 }
 
 // The other templates only expand here: running them would start workers or jobs.
@@ -121,13 +138,13 @@ function checkTemplate(where, template, kind) {
   return line(programFound(argv) ? "dry" : "FAIL", where, `${commandLine(argv)}${programFound(argv) ? "" : `  (\`${argv[0]}\` isn't found)`}`);
 }
 
-async function check(file, dryRun) {
+async function check(file, probe) {
   const config = readCrewConfig(file);
   const crew = crewFromConfig(config, file);
   let failures = 0;
   for (const [id, tool] of Object.entries(config.tooling.agents)) {
-    failures += await checkAgent(id, tool, dryRun);
-    failures += await checkModels(id, tool, dryRun);
+    failures += await checkAgent(id, tool, probe);
+    failures += await checkModels(id, tool, probe);
   }
   const { workers = {}, scheduler = {} } = config.tooling;
   line("info", "tooling.workers.shape", `${crew.fourEyes.on ? workers.shape : "none (one-agent mode)"}${workers.wakesParent ? ", wakes the parent" : ""}`);
@@ -143,9 +160,9 @@ async function check(file, dryRun) {
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
-  if (command === "detect") return printDetect(rest.includes("--json"));
+  if (command === "detect") return rest.includes("--json") ? printDetectJson() : printDetect();
   if (command === "which") return printWhich(rest);
-  if (command === "check" && rest[0]) return check(rest[0], rest.includes("--dry-run"));
+  if (command === "check" && rest[0]) return check(rest[0], rest.includes("--dry-run") ? DRY : LIVE);
   throw new Error("Usage: node tooling.mjs detect [--json] | which <name> [<name> …] | check <crew.json> [--dry-run]");
 }
 

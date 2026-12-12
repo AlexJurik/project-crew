@@ -40,7 +40,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentRun, awaitExit, commandLine, expand, PLACEHOLDERS, runCommand, spawnCommand } from "./command-template.mjs";
+import { agentRun, awaitExit, commandLine, expand, isAlive, PLACEHOLDERS, runCommand, spawnCommand } from "./command-template.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(HERE, "..");
@@ -90,14 +90,6 @@ function writeStatus(dir, status) {
   renameSync(temp, path.join(dir, "status.json"));
 }
 
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === "EPERM";
-  }
-}
 
 // ---- The worker's folder ----------------------------------------------------------
 
@@ -140,12 +132,10 @@ function runCommandFor(crew, worker, dir) {
   return agentRun(tool, { model: worker.model, effort: worker.effort, args }, { promptFile: path.join(dir, "brief.md"), reportFile: path.join(dir, "report.md") });
 }
 
-function startRun(crew, worker, dir, minutes) {
-  const run = runCommandFor(crew, worker, dir);
+function startRun(crew, worker, dir, run, minutes) {
   writeStatus(dir, { state: "starting", shape: "run", ...worker, run, cwd: crew.project.root, timeoutMinutes: minutes, startedAt: new Date().toISOString() });
   const supervisor = spawn(process.execPath, [fileURLToPath(import.meta.url), "supervise", dir], { detached: true, stdio: "ignore", windowsHide: true });
   supervisor.unref();
-  return commandLine(run.argv);
 }
 
 function supervise(dir) {
@@ -185,32 +175,26 @@ function startValues(crew, worker, dir) {
   return { ...worker, briefFile: path.join(dir, "brief.md"), title: `${worker.issue} ${worker.role}`, root: crew.project.root };
 }
 
-async function startBackground(crew, worker, dir, minutes, dryRun) {
-  const argv = expand(workersTooling(crew).start, startValues(crew, worker, dir), PLACEHOLDERS.start);
-  if (dryRun) return commandLine(argv);
+async function startBackground(crew, worker, dir, argv, minutes) {
   const result = await runRunner(argv, crew.project.root);
   const runnerId = lastLine(result.stdout);
   if (result.code !== 0 || !runnerId) throw new Error(`The start command failed (exit ${result.code}):\n${`${result.stdout}\n${result.stderr}`.trim()}`);
   writeStatus(dir, { state: "background", shape: "background", ...worker, runnerId, timeoutMinutes: minutes, startedAt: new Date().toISOString() });
-  return commandLine(argv);
 }
 
-async function sendBackground(crew, previous, worker, dir, minutes, dryRun) {
-  const values = { runnerId: previous.runnerId, briefFile: path.join(dir, "round.md"), title: `${worker.issue} ${worker.role} round` };
-  const argv = expand(workersTooling(crew).send, values, PLACEHOLDERS.send);
-  if (dryRun) return commandLine(argv);
+async function sendBackground(crew, previous, worker, dir, argv, minutes) {
   const result = await runRunner(argv, crew.project.root);
   if (result.code !== 0) throw new Error(`The send command failed (exit ${result.code}):\n${`${result.stdout}\n${result.stderr}`.trim()}`);
   writeStatus(dir, { state: "background", shape: "background", ...worker, runnerId: previous.runnerId, timeoutMinutes: minutes, startedAt: new Date().toISOString() });
-  return commandLine(argv);
 }
 
 // One status check: exit 0 saves the report, 5 means not yet, anything else failed.
+// The runner is asked even past the time limit, so a report that came in just before
+// it isn't lost when the parent looks late.
 async function checkBackground(crew, dir, status) {
-  if (Date.now() - Date.parse(status.startedAt) > status.timeoutMinutes * 60_000) return { ...status, state: "timeout" };
   const argv = expand(workersTooling(crew).status, { runnerId: status.runnerId }, PLACEHOLDERS.status);
   const result = await runRunner(argv, crew.project.root);
-  if (result.code === EXIT.running) return status;
+  if (result.code === EXIT.running) return pastLimit(status) ? { ...status, state: "timeout" } : status;
   if (result.code === 0) {
     writeFileSync(path.join(dir, "report.md"), result.stdout);
     const done = { ...status, state: "done", endedAt: new Date().toISOString() };
@@ -223,6 +207,10 @@ async function checkBackground(crew, dir, status) {
   return failed;
 }
 
+function pastLimit(status) {
+  return Date.now() - Date.parse(status.startedAt) > status.timeoutMinutes * 60_000;
+}
+
 // ---- start and continue -----------------------------------------------------------
 
 function timeLeft() {
@@ -231,22 +219,41 @@ function timeLeft() {
   return minutes;
 }
 
-async function launch(crew, worker, dir, minutes, dryRun) {
+// How a new worker starts, for the agreed shape: { argv, begin(minutes) }. argv is the
+// command it runs; begin runs it.
+function startPlan(crew, worker, dir) {
   const shape = workersTooling(crew).shape;
-  if (shape === "background") return startBackground(crew, worker, dir, minutes, dryRun);
+  if (shape === "background") {
+    const argv = expand(workersTooling(crew).start, startValues(crew, worker, dir), PLACEHOLDERS.start);
+    return { argv, begin: (minutes) => startBackground(crew, worker, dir, argv, minutes) };
+  }
   if (shape !== "run") throw new Error(`tooling.workers.shape is "${shape ?? "missing"}": this crew has no four-eyes workers`);
-  if (dryRun) return commandLine(runCommandFor(crew, worker, dir).argv);
-  return startRun(crew, worker, dir, minutes);
+  const run = runCommandFor(crew, worker, dir);
+  return { argv: run.argv, begin: (minutes) => startRun(crew, worker, dir, run, minutes) };
 }
 
-// A dry run prints the command and leaves no worker behind.
-function announce({ id, dir }, command, minutes, dryRun) {
-  if (dryRun) {
-    rmSync(dir, { recursive: true, force: true });
-    return console.log(command);
-  }
+// A review round: sent to the same background worker when a send command was agreed,
+// otherwise a new worker like start.
+function roundPlan(crew, previous, worker, dir) {
+  const tooling = workersTooling(crew);
+  if (tooling.shape !== "background" || !tooling.send || !previous.runnerId) return startPlan(crew, worker, dir);
+  const values = { runnerId: previous.runnerId, briefFile: path.join(dir, "round.md"), title: `${worker.issue} ${worker.role} round` };
+  const argv = expand(tooling.send, values, PLACEHOLDERS.send);
+  return { argv, begin: (minutes) => sendBackground(crew, previous, worker, dir, argv, minutes) };
+}
+
+// --dry-run: print the command and leave no worker behind.
+function printPlan({ dir }, plan) {
+  rmSync(dir, { recursive: true, force: true });
+  console.log(commandLine(plan.argv));
+  return EXIT.done;
+}
+
+async function beginWorker({ id }, plan, minutes) {
+  await plan.begin(minutes);
   console.log(id);
-  console.error(`Started on ${command}, limit ${Math.round(minutes)} minutes. Wait: node "${fileURLToPath(import.meta.url).replaceAll("\\", "/")}" wait ${id}`);
+  console.error(`Started on ${commandLine(plan.argv)}, limit ${Math.round(minutes)} minutes. Wait: node "${fileURLToPath(import.meta.url).replaceAll("\\", "/")}" wait ${id}`);
+  return EXIT.done;
 }
 
 async function start(options) {
@@ -260,8 +267,8 @@ async function start(options) {
   const crew = readCrew();
   const worker = { issue, role, agent, model: options.model ?? "", effort: options.effort ?? "" };
   const created = newWorker(crew, worker, readFileSync(brief, "utf8"));
-  announce(created, await launch(crew, worker, created.dir, minutes, options["dry-run"]), minutes, options["dry-run"]);
-  return EXIT.done;
+  const plan = startPlan(crew, worker, created.dir);
+  return options["dry-run"] ? printPlan(created, plan) : beginWorker(created, plan, minutes);
 }
 
 async function continueWorker(options) {
@@ -279,14 +286,9 @@ async function continueWorker(options) {
   const round = readFileSync(options.brief, "utf8");
   const brief = `${readFileSync(path.join(previousDir, "brief.md"), "utf8").trimEnd()}\n\n${round}`;
   const created = newWorker(crew, worker, brief);
-  const { dir } = created;
-  writeFileSync(path.join(dir, "round.md"), round);
-  const tooling = workersTooling(crew);
-  const command = tooling.shape === "background" && tooling.send && previous.runnerId
-    ? await sendBackground(crew, previous, worker, dir, minutes, options["dry-run"])
-    : await launch(crew, worker, dir, minutes, options["dry-run"]);
-  announce(created, command, minutes, options["dry-run"]);
-  return EXIT.done;
+  writeFileSync(path.join(created.dir, "round.md"), round);
+  const plan = roundPlan(crew, previous, worker, created.dir);
+  return options["dry-run"] ? printPlan(created, plan) : beginWorker(created, plan, minutes);
 }
 
 // ---- wait -------------------------------------------------------------------------

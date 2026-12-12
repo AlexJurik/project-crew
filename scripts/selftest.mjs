@@ -14,7 +14,9 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { expand, PLACEHOLDERS, withArgs } from "../templates/repo/automations/command-template.mjs";
+import { commandLine, expand, isAlive, PLACEHOLDERS, runCommand, withArgs } from "../templates/repo/automations/command-template.mjs";
+import { loadCrew } from "./crew.mjs";
+import { taskXml } from "./harnesses.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE = path.join(HERE, "..", "templates", "crew.example.json");
@@ -333,14 +335,6 @@ function runScript(file, args, env) {
   return spawnSync(process.execPath, [file, ...args], { encoding: "utf8", env, timeout: 60_000 });
 }
 
-function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === "EPERM";
-  }
-}
 
 // ---- worker-launch.mjs ----------------------------------------------------------------
 
@@ -452,6 +446,21 @@ function checkBackgroundWorkers(crew, root, standIn) {
   assert(next === "SAM-2/design-2" && standIn.runnerCalls().some((call) => call.startsWith("send runner-7 ")), "continue sends the round to the same worker through the send command");
   setState("broken");
   assert(runScript(script, ["wait", next], env).status === 1, "a failing status command makes wait exit 1");
+  checkLateBackgroundLook(script, brief, env, setState);
+}
+
+// Past the time limit the runner is still asked once: a report that came in before the
+// parent looked is kept; a worker still running then is a timeout.
+function checkLateBackgroundLook(script, brief, env, setState) {
+  const late = { ...env, CREW_WORKER_TIMEOUT_MINUTES: "0.001" };
+  setState("running");
+  const first = runScript(script, ["start", "--issue", "SAM-4", "--role", "build", "--agent", "agent-a", "--brief", brief], late).stdout.trim();
+  const second = runScript(script, ["start", "--issue", "SAM-4", "--role", "review", "--agent", "agent-a", "--brief", brief], late).stdout.trim();
+  const timedOut = runScript(script, ["wait", second], late);
+  assert(timedOut.status === 1 && timedOut.stdout.includes("hit its time limit"), "a background worker still running past its limit is a timeout");
+  setState("done");
+  const kept = runScript(script, ["wait", first], late);
+  assert(kept.status === 0 && kept.stdout.includes("REPORT from the runner"), "past the limit the runner is asked once more, so a report that came in is kept");
 }
 
 // ---- run-job.mjs -------------------------------------------------------------------------
