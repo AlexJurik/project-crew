@@ -97,7 +97,7 @@ function taskTriggers(schedule) {
 }
 
 export function taskXml(crew, job, enabled) {
-  const args = [runJobScript(crew), ...runJobArgs(job)].map((arg) => (/[s"]/.test(arg) ? `"${arg}"` : arg)).join(" ");
+  const args = commandLine([runJobScript(crew), ...runJobArgs(job)]);
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>${xmlEscape(`${crew.project.name} crew job (project-crew): skill ${job.skill}`)}</Description></RegistrationInfo>

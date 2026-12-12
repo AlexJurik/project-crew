@@ -97,9 +97,10 @@ function quote(arg) {
   return /[\s"&|<>^]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg;
 }
 
-// The command as one line: what the logs show, and what the Windows shell runs.
+// The command as one line: what the logs show, what the Windows shell runs and what
+// Task Scheduler passes. The program is quoted too, for paths like C:\Program Files.
 export function commandLine(argv) {
-  return argv.map((arg, index) => (index === 0 ? arg : quote(arg))).join(" ");
+  return argv.map(quote).join(" ");
 }
 
 export function spawnCommand(argv, options) {

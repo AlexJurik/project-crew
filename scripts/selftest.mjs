@@ -113,6 +113,18 @@ function checkCommandTemplates() {
   assert(threw, "an unknown placeholder throws");
 }
 
+// A program in a folder with a space (C:\Program Files) is quoted, and starts.
+async function checkProgramPath(root) {
+  const bin = path.join(root, "program files");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(path.join(bin, "say.mjs"), 'console.log(process.argv.slice(2).join("|"));\n');
+  standInCommand(bin, "say", path.join(bin, "say.mjs"));
+  const program = path.join(bin, process.platform === "win32" ? "say.cmd" : "say");
+  assert(commandLine([program, "a b", "c"]) === `"${program}" "a b" c`, "commandLine quotes a program path with a space");
+  const result = await runCommand([program, "a b", "c"], { timeoutMs: 30_000 });
+  assert(result.code === 0 && result.stdout.trim() === "a b|c", "a program in a folder with a space starts, with its arguments intact");
+}
+
 // ---- Validation ---------------------------------------------------------------------
 
 function checkValidation(crew, root) {
@@ -193,6 +205,11 @@ function checkSchedulers(crew, root) {
     const plan = run("automations.mjs", [file, "--scheduler", way]);
     assert(plan.includes(`would create  ${crew.project.name} PR hygiene`), `jobs are planned for ${way}`);
   }
+  const acme = renderVariant(crew, root, "scheduler-acme", (config) => ({ ...config, project: { ...config.project, name: "Acme" }, roles: { ...config.roles, implementation: { enabled: false } } }));
+  const loaded = loadCrew(path.join(root, "scheduler-acme.json"));
+  const hygiene = loaded.automations.find((job) => job.name === "Acme PR hygiene");
+  const xml = taskXml(loaded, hygiene, false).replaceAll("&quot;", '"');
+  assert(acme.out && xml.includes('--name "Acme PR hygiene"'), "Task Scheduler gets a job name with spaces (and no s) quoted");
   const byHand = renderVariant(crew, root, "scheduler-hand", (config) => ({ ...config, tooling: { ...config.tooling, scheduler: { label: "my-scheduler" } } }));
   assert(byHand.read("").includes("Run by my-scheduler") && byHand.read("").includes("- Scheduler: my-scheduler."), "another scheduler is named in the reference");
   const none = renderVariant(crew, root, "scheduler-none", (config) => ({ ...config, tooling: { ...config.tooling, scheduler: undefined } }));
@@ -525,6 +542,7 @@ function checkNeutral(root) {
 
 async function checkShapes(crew, root) {
   checkCommandTemplates();
+  await checkProgramPath(root);
   checkValidation(crew, root);
   checkNoTooling(crew, root);
   const trees = [checkRunShape(crew, root), checkBackgroundShape(crew, root), checkNoneShape(crew, root)];
