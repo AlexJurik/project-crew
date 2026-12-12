@@ -67,7 +67,7 @@ You are the parent: you write no code and no design. You brief three workers and
 {{else}}
 - **Exit 5**: still running. Run `wait` again, nothing in between.
 {{/if}}
-- **Exit 1**: the worker failed or ran out of its time: step 6.
+- **Exit 1**: the worker failed or ran out of its time, or (from `start` or `continue`) its start or round could not be sent: step 6.
 - **Exit 6** (from `start` or `continue`): out of time (below).
 
 | Role | Launch | Runs on ({{owner.name}}'s choice) | Skill | Changes code? |
