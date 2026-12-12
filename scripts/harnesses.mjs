@@ -1,19 +1,18 @@
-// The schedulers a crew's jobs can run in, and how automations.mjs creates a job in
-// each. Every adapter has:
+// How automations.mjs creates a crew's jobs in a scheduler. Every adapter has:
 //   existing(crew)             the jobs already there, by name (throws when unreachable)
-//   note(crew, job, found)     optional: how an existing job differs from crew.json
 //   create(crew, job, enabled) creates one job (switched off unless enabled)
 //   describe(crew, job)        what create would make, for the dry run
-// Harnesses without an adapter (`other`, `none`) are set up by the agent with the
-// scheduler's own tools; automations.mjs prints what each job needs.
+// Two are the operating system's own schedulers (cron, Windows Task Scheduler). The
+// third, "agreed", runs the commands the owner agreed in tooling.scheduler (create,
+// list). A scheduler with neither is set up by hand from the printed job spec.
 
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { forward, orcaCommand } from "./crew.mjs";
 import { toCron, toDailyStarts, WEEKDAY_NAMES } from "./schedule.mjs";
 import { jobPrompt } from "../templates/repo/automations/run-job.mjs";
+import { commandLine, expand, PLACEHOLDERS } from "../templates/repo/automations/command-template.mjs";
 
 const TASK_FOLDER = "\\project-crew\\";
 const CRON_MARK = "# project-crew: ";
@@ -26,52 +25,10 @@ function runJobScript(crew) {
   return `${crew.paths.skills}/automations/run-job.mjs`;
 }
 
-// ---- Orca ----------------------------------------------------------------------
-
-// The chosen model goes in as extra agent arguments (Orca accepts --model and --effort
-// there for Claude, Codex and the other agents it knows). None chosen: the agent's default.
-function modelArgs(choice) {
-  if (!choice.model) return "";
-  return choice.effort ? `--model ${choice.model} --effort ${choice.effort}` : `--model ${choice.model}`;
-}
-
-const orca = {
-  existing(crew) {
-    const output = execFileSync(orcaCommand(crew), ["automations", "list", "--json"], { encoding: "utf8" });
-    return new Map(JSON.parse(output).result.automations.map((automation) => [automation.name, automation]));
-  },
-  // An existing job is never changed here; say whether it runs on what crew.json chose.
-  note(crew, job, found) {
-    const wanted = { agent: job.agent.agent, args: modelArgs(job.agent) };
-    const has = { agent: found.agentId ?? "", args: found.extraAgentArgs ?? "" };
-    if (has.agent === wanted.agent && has.args === wanted.args) return "  (agent and model as chosen)";
-    return `  (Orca runs ${has.agent || "?"} ${has.args || "with no model args"}; crew.json wants ${wanted.agent} ${wanted.args || "with no model args"})`;
-  },
-  create(crew, job, enabled) {
-    execFileSync(orcaCommand(crew), orcaArgs(crew, job, enabled), { encoding: "utf8" });
-  },
-  describe(crew, job) {
-    const model = modelArgs(job.agent);
-    return [`orca automations create --name "${job.name}" --trigger "${job.schedule}" --timezone ${job.timezone} --provider ${job.agent.agent}${model ? ` --extra-agent-args="${model}"` : ""} --repo path:${crew.paths.root} --workspace-mode existing${job.precheck ? ` --precheck '${job.precheck}'` : ""}`, "prompt:", ...promptFor(crew, job).split("\n").map((line) => `  ${line}`)];
-  },
-};
-
-function orcaArgs(crew, job, enabled) {
-  const args = [
-    "automations", "create",
-    "--name", job.name,
-    "--trigger", job.schedule,
-    "--timezone", job.timezone,
-    "--provider", job.agent.agent,
-    "--repo", `path:${crew.paths.root}`,
-    "--workspace-mode", "existing",
-    "--prompt", promptFor(crew, job),
-    enabled ? "--enabled" : "--disabled",
-  ];
-  if (job.precheck) args.push("--precheck", job.precheck);
-  const model = modelArgs(job.agent);
-  if (model) args.push(`--extra-agent-args=${model}`);
-  return [...args, "--json"];
+// run-job.mjs's arguments for a job, with the job's own agent when it has one.
+function runJobArgs(job) {
+  const own = job.ownAgent ? ["--agent", job.agent.agent, ...(job.agent.model ? ["--model", job.agent.model] : []), ...(job.agent.effort ? ["--effort", job.agent.effort] : [])] : [];
+  return [job.skill, "--name", job.name, ...(job.precheck ? ["--precheck"] : []), ...own];
 }
 
 // ---- cron (macOS, Linux) ---------------------------------------------------------
@@ -85,7 +42,7 @@ function cronLine(crew, job, { shortPath = false } = {}) {
   const command = [
     `cd ${shellQuote(crew.paths.root)}`,
     // cron starts with a bare PATH; keep the one the agent CLIs were found on.
-    `PATH=${pathValue} ${shellQuote(process.execPath)} ${shellQuote(runJobScript(crew))} ${shellQuote(job.skill)} --name ${shellQuote(job.name)}${job.precheck ? " --precheck" : ""}`,
+    `PATH=${pathValue} ${[process.execPath, runJobScript(crew), ...runJobArgs(job)].map(shellQuote).join(" ")}`,
   ].join(" && ");
   return `${toCron(job.schedule)} ${command.replaceAll("%", "\\%")}`;
 }
@@ -140,7 +97,7 @@ function taskTriggers(schedule) {
 }
 
 export function taskXml(crew, job, enabled) {
-  const args = [`"${runJobScript(crew)}"`, job.skill, "--name", `"${job.name}"`, ...(job.precheck ? ["--precheck"] : [])].join(" ");
+  const args = [runJobScript(crew), ...runJobArgs(job)].map((arg) => (/[s"]/.test(arg) ? `"${arg}"` : arg)).join(" ");
   return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>${xmlEscape(`${crew.project.name} crew job (project-crew): skill ${job.skill}`)}</Description></RegistrationInfo>
@@ -182,47 +139,68 @@ const windowsTask = {
     const { weekdays, starts } = toDailyStarts(job.schedule);
     const days = weekdays.length === 7 ? "every day" : weekdays.map((day) => WEEKDAY_NAMES[day].slice(0, 3)).join(",");
     const times = starts.map((start) => `${pad(start.hour)}:${pad(start.minute)}${start.repeatMinutes ? ` every ${start.repeatMinutes} min for ${start.durationMinutes} min` : ""}`).join(", ");
-    return [`task ${taskName(job)}: ${days} at ${times}`, `runs: ${process.execPath} "${runJobScript(crew)}" ${job.skill} --name "${job.name}"${job.precheck ? " --precheck" : ""}  (in ${crew.paths.root})`];
+    return [`task ${taskName(job)}: ${days} at ${times}`, `runs: ${process.execPath} ${commandLine([runJobScript(crew), ...runJobArgs(job)])}  (in ${crew.paths.root})`];
   },
 };
 
-export const ADAPTERS = { orca, cron, "windows-task": windowsTask };
+// ---- The commands the owner agreed (tooling.scheduler.create and list) ----------
 
-// ---- Detection ------------------------------------------------------------------
-
-function works(command, args) {
-  const windows = process.platform === "win32";
-  const result = windows
-    ? spawnSync([command, ...args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(" "), { shell: true, encoding: "utf8", timeout: 20_000 })
-    : spawnSync(command, args, { encoding: "utf8", timeout: 20_000 });
-  return result.status === 0 ? (result.stdout || "").trim().split("\n")[0] : undefined;
-}
-
-function findOrca() {
-  const candidates = [
-    process.env.ORCA_CLI_COMMAND || undefined,
-    "orca",
-    process.env.LOCALAPPDATA && forward(path.join(process.env.LOCALAPPDATA, "Programs", "orca", "resources", "bin", "orca.exe")),
-  ].filter(Boolean);
-  return candidates.find((candidate) => (candidate === "orca" || existsSync(candidate)) && works(candidate, ["automations", "list", "--json"]) !== undefined);
-}
-
-// What this machine can run jobs with, and which agent CLIs it has.
-export function detect() {
-  const windows = process.platform === "win32";
-  const orcaCli = findOrca();
-  const crontab = !windows && spawnSync("crontab", ["-l"], { encoding: "utf8" });
+function scheduleValues(crew, job) {
+  let cron = "";
+  try {
+    cron = toCron(job.schedule);
+  } catch {
+    cron = "";
+  }
+  const rrule = /^FREQ=/i.test(job.schedule) ? job.schedule : "";
   return {
-    harnesses: {
-      orca: orcaCli ? `available (${orcaCli})` : "not found",
-      cron: windows ? "not on Windows" : crontab.error ? "not found" : "available",
-      "windows-task": windows ? "available" : "Windows only",
-    },
-    agents: {
-      claude: works("claude", ["--version"]) ?? "not found",
-      codex: works("codex", ["--version"]) ?? "not found",
-    },
-    systemTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    orcaCli,
+    name: job.name,
+    schedule: job.schedule,
+    cron,
+    rrule,
+    timezone: job.timezone,
+    command: job.run,
+    prompt: promptFor(crew, job),
+    agent: job.agent.agent,
+    model: job.agent.model,
+    effort: job.agent.effort,
+    precheck: job.precheck ?? "",
+    root: crew.paths.root,
   };
 }
+
+// On Windows a program may be a .cmd shim, which only starts through the shell.
+function runSync(argv, timeout) {
+  const options = { encoding: "utf8", timeout };
+  return process.platform === "win32" ? spawnSync(commandLine(argv), { ...options, shell: true }) : spawnSync(argv[0], argv.slice(1), options);
+}
+
+function createArgv(crew, job) {
+  return expand(crew.tooling.scheduler.create, scheduleValues(crew, job), PLACEHOLDERS.create);
+}
+
+const agreed = {
+  // A job exists when its name is in what the list command prints.
+  existing(crew) {
+    const list = crew.tooling.scheduler.list;
+    if (!list) throw new Error("no list command was agreed");
+    const result = runSync(expand(list, {}, PLACEHOLDERS.list), 60_000);
+    if (result.status !== 0) throw new Error(`the list command failed: ${(result.stderr || result.stdout || "").trim()}`);
+    return new Map(crew.automations.filter((job) => result.stdout.includes(job.name)).map((job) => [job.name, true]));
+  },
+  create(crew, job) {
+    const result = runSync(createArgv(crew, job), 120_000);
+    if (result.status !== 0) throw new Error(`the create command failed: ${(result.stderr || result.stdout || "").trim()}`);
+  },
+  describe(crew, job) {
+    return [commandLine(createArgv(crew, job))];
+  },
+};
+
+export const ADAPTERS = { cron, "windows-task": windowsTask, agreed };
+
+// The adapter for a crew's scheduler, or undefined when its jobs are set up by hand.
+export function adapterFor(crew) {
+  return ADAPTERS[crew.scheduler.adapter];
+}
+

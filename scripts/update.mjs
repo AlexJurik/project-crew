@@ -6,28 +6,35 @@
 // Usage: node update.mjs <skills worktree> [--base-config <old crew.json>] [--write]
 //                        [--workspace-out <dir>]
 //
+// A crew.json without `tooling` (made before it existed) can't be updated: the
+// tooling is agreed with the owner first, and this lists the fields project-crew no
+// longer reads, whose values move into tooling.
+//
 // Per file it does a three-way merge with `git merge-file`:
-//   base   = the old templates (at crew.lock.json's crewCommit) rendered with the old
-//            crew.json: --base-config, else the one crew.lock.json recorded at the
-//            last render or update, else (older locks) the one committed at HEAD,
+//   base   = what project-crew rendered last time: the templates and scripts at
+//            crew.lock.json's crewCommit, run on the old crew.json (--base-config,
+//            else the one crew.lock.json recorded, else (older locks) the one
+//            committed at HEAD),
 //   theirs = the current templates rendered with the new crew.json (the working copy),
 //   ours   = the file as it is in the skills repo.
 // Run it in a worktree of the skills repo on a new branch, never in the live checkout.
 // Without --write it only reports. With --write it writes merged files (conflicts are
 // marked <<<<<<< ours / >>>>>>> theirs for you to resolve), new files, and an updated
-// crew.lock.json. Files of removed roles are listed, never deleted.
-// The workspace files (AGENTS.md, CLAUDE.md in the project root) are read from the
-// root but never written there: the root may be a main checkout other sessions use.
-// With --workspace-out the merged text goes to that folder, to apply through the
-// root's own branch and PR.
+// crew.lock.json. Files no longer rendered are listed, never deleted.
+// The workspace files (AGENTS.md and the agreed instruction files in the project
+// root) are read from the root but never written there: the root may be a main
+// checkout other sessions use. With --workspace-out the merged text goes to that
+// folder, to apply through the root's own branch and PR.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { crewFromConfig, loadCrew, plannedFiles, readCrewConfig } from "./crew.mjs";
+import { crewFromConfig, plannedFiles, readCrewConfig, toolingMissingMessage, unreadFields } from "./crew.mjs";
 import { CREW_ROOT, crewCommit, readLock, writeLock } from "./lock.mjs";
-import { render } from "./template.mjs";
+import { renderFile } from "./render.mjs";
+
+const WORKSPACE = "_workspace";
 
 function git(args, options = {}) {
   return execFileSync("git", args, { encoding: "utf8", ...options });
@@ -45,35 +52,61 @@ function parseArgs(argv) {
   return args;
 }
 
-// The template text at the commit the project was rendered from; current text when
-// that commit is unknown or the template didn't exist then.
-// A project rendered from uncommitted templates at the current HEAD (a template
-// being changed here) gets the working copy too.
-function oldTemplate(lockCommit, template) {
-  const [commit, dirty] = lockCommit?.split("+") ?? [];
-  const renderedFromWorkingCopy = dirty && commit === crewCommit().split("+")[0];
-  if (commit && commit !== "unknown" && !renderedFromWorkingCopy) {
-    try {
-      return git(["-C", CREW_ROOT, "show", `${commit}:templates/${template}`], { stdio: ["ignore", "pipe", "ignore"] });
-    } catch {
-      return undefined;
-    }
-  }
-  return readFileSync(path.join(CREW_ROOT, "templates", template), "utf8");
-}
-
-function renderWith(text, file, crew) {
-  return file.copy ? text : render(text, crew, file.item);
-}
+// ---- The base: last time's render ---------------------------------------------------
 
 // The crew.json the files were last rendered with. A committed crew.json may already
 // hold the change being applied, so HEAD is only the fallback for older locks.
-function loadBaseCrew(args, lock) {
-  if (args.baseConfig) return loadCrew(args.baseConfig);
-  if (lock.crew) return crewFromConfig(lock.crew, "crew.lock.json");
-  const committed = git(["-C", args.repo, "show", "HEAD:crew.json"], { stdio: ["ignore", "pipe", "pipe"] });
-  return crewFromConfig(JSON.parse(committed), "HEAD:crew.json");
+function baseConfig(args, lock) {
+  if (args.baseConfig) return readCrewConfig(args.baseConfig);
+  if (lock.crew) return lock.crew;
+  return JSON.parse(git(["-C", args.repo, "show", "HEAD:crew.json"], { stdio: ["ignore", "pipe", "pipe"] }));
 }
+
+// project-crew as it was at a commit (its scripts and templates), in a folder of its
+// own; the working copy when the files were rendered from it or the commit is unknown.
+function crewAt(lockCommit, tmp) {
+  const [commit, dirty] = lockCommit?.split("+") ?? [];
+  const renderedFromWorkingCopy = dirty && commit === crewCommit().split("+")[0];
+  if (!commit || commit === "unknown" || renderedFromWorkingCopy) return CREW_ROOT;
+  const dir = path.join(tmp, "crew");
+  const quiet = { stdio: ["ignore", "pipe", "ignore"] };
+  for (const file of git(["-C", CREW_ROOT, "ls-tree", "-r", "--name-only", commit, "--", "scripts", "templates"], quiet).split("\n").filter(Boolean)) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), execFileSync("git", ["-C", CREW_ROOT, "show", `${commit}:${file}`], quiet));
+  }
+  return dir;
+}
+
+function* walk(dir) {
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) yield* walk(full);
+    else yield full;
+  }
+}
+
+function fileKey(out, workspace) {
+  return `${workspace ? `${WORKSPACE}/` : ""}${out.replaceAll("\\", "/")}`;
+}
+
+// Every file last time's render wrote, by key: Map<key, text>. Empty, with a warning,
+// when it can't be rendered again (the merge then can't tell hand-written text from
+// template text, so each changed file is left to compare by hand).
+function renderBase(config, lock, tmp) {
+  const crewRoot = crewAt(lock.crewCommit, tmp);
+  const configFile = path.join(tmp, "base-crew.json");
+  const out = path.join(tmp, "last-render");
+  writeFileSync(configFile, JSON.stringify(config, null, 2));
+  try {
+    execFileSync(process.execPath, [path.join(crewRoot, "scripts", "render.mjs"), configFile, "--out", out], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (error) {
+    console.log(`warning: last time's render can't be repeated (${(error.stderr || error.message).trim().split("\n")[0]}); changed files are left to compare by hand`);
+    return new Map();
+  }
+  return new Map([...walk(out)].map((file) => [path.relative(out, file).replaceAll("\\", "/"), readFileSync(file, "utf8")]));
+}
+
+// ---- The merge --------------------------------------------------------------------
 
 function targetFor(file, crew, repo) {
   return path.join(file.workspace ? crew.project.root : repo, file.out);
@@ -93,17 +126,15 @@ function mergeThreeWay(tmp, ours, base, theirs) {
 }
 
 function planFile(file, context) {
-  const { newCrew, baseCrew, baseFiles, lock, repo, tmp } = context;
+  const { newCrew, base, repo, tmp } = context;
   const target = targetFor(file, newCrew, repo);
-  const theirs = renderWith(readFileSync(path.join(CREW_ROOT, "templates", file.template), "utf8"), file, newCrew);
+  const theirs = renderFile(file, newCrew);
   if (!existsSync(target)) return { target, status: "new", text: theirs };
   const ours = readFileSync(target, "utf8");
-  const baseFile = baseFiles.get(file.out);
-  const baseTemplate = baseFile && oldTemplate(lock.crewCommit, baseFile.template);
-  if (baseTemplate === undefined) return { target: `${target}.crew-new`, status: "no base, compare by hand", text: theirs };
-  const base = renderWith(baseTemplate, baseFile, baseCrew);
-  if (base === theirs) return { target, status: "unchanged" };
-  const merged = mergeThreeWay(tmp, ours, base, theirs);
+  const baseText = base.get(fileKey(file.out, file.workspace));
+  if (baseText === undefined) return { target: `${target}.crew-new`, status: "no base, compare by hand", text: theirs };
+  if (baseText === theirs) return { target, status: "unchanged" };
+  const merged = mergeThreeWay(tmp, ours, baseText, theirs);
   if (merged.text === ours) return { target, status: "unchanged" };
   return { target, status: merged.conflicts ? `merged, ${merged.conflicts} conflict(s)` : "merged", text: merged.text };
 }
@@ -114,17 +145,23 @@ function writeTarget(file, plan, args) {
   return args.workspaceOut ? path.join(args.workspaceOut, path.basename(plan.target)) : undefined;
 }
 
+function loadNewCrew(crewFile) {
+  const config = readCrewConfig(crewFile);
+  if (!config.tooling) throw new Error(toolingMissingMessage(config, crewFile));
+  for (const field of unreadFields(config)) console.log(`warning: ${field} isn't read by project-crew`);
+  return { config, crew: crewFromConfig(config, crewFile) };
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const tmp = mkdtempSync(path.join(os.tmpdir(), "crew-update-"));
   try {
     const crewFile = path.join(args.repo, "crew.json");
-    const newCrew = loadCrew(crewFile);
+    const { config, crew: newCrew } = loadNewCrew(crewFile);
     const lock = readLock(args.repo);
-    const baseCrew = loadBaseCrew(args, lock);
+    const base = renderBase(baseConfig(args, lock), lock, tmp);
     const files = plannedFiles(newCrew);
-    const baseFiles = new Map(plannedFiles(baseCrew).map((file) => [file.out, file]));
-    const context = { newCrew, baseCrew, baseFiles, lock, repo: args.repo, tmp };
+    const context = { newCrew, base, repo: args.repo, tmp };
 
     for (const file of files) {
       const plan = planFile(file, context);
@@ -136,11 +173,13 @@ function main() {
         writeFileSync(writeTo, plan.text);
       }
     }
-    const kept = new Set(files.map((file) => file.out));
-    for (const [out, file] of baseFiles) {
-      if (!kept.has(out)) console.log(`${"role removed: delete?".padEnd(26)} ${targetFor(file, baseCrew, args.repo)}`);
+    const kept = new Set(files.map((file) => fileKey(file.out, file.workspace)));
+    for (const key of base.keys()) {
+      if (kept.has(key)) continue;
+      const where = key.startsWith(`${WORKSPACE}/`) ? path.join(newCrew.project.root, key.slice(WORKSPACE.length + 1)) : path.join(args.repo, key);
+      console.log(`${"no longer rendered: delete?".padEnd(26)} ${where}`);
     }
-    if (args.write) writeLock(args.repo, readCrewConfig(crewFile), files);
+    if (args.write) writeLock(args.repo, config, files);
     else console.log("\nNothing written. Run again with --write.");
   } finally {
     rmSync(tmp, { recursive: true, force: true });

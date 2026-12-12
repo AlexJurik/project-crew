@@ -1,22 +1,31 @@
-// Runs a four-eyes worker (design, build or review) as its own headless agent run, for
-// crews whose workers don't run in Orca (roles.implementation.workers "cli"). The issue
-// worker's parent starts a worker, then waits for its report.
+// Runs a four-eyes worker (design, build or review) for the issue worker's parent:
+// the parent starts a worker, then waits for its report. How a worker runs is the
+// shape agreed with the owner at setup (tooling.workers.shape in crew.json):
+//   run         this script runs the agent's command (tooling.agents.<agent>.run) to
+//               its end, in the background, under a supervisor it starts;
+//   background  the owner's runner starts the worker (tooling.workers.start), says
+//               whether it is done (status) and takes a further brief (send).
 //
 // Usage:
 //   node worker-run.mjs start --issue <id> --role <design|build|review> --agent <agent>
-//                             [--model <model>] [--effort <effort>] --brief <file>
-//     Starts the worker in the background (the flags are what worker-launch.mjs
-//     printed) and prints its id. Exit 6: too little time is left in this run.
+//                             [--model <model>] [--effort <effort>] --brief <file> [--dry-run]
+//     Starts the worker (the flags are what worker-launch.mjs printed) and prints its
+//     id. --dry-run prints the command instead. Exit 6: too little time is left.
 //   node worker-run.mjs wait <id> [--minutes 9]
 //     Blocks until the worker ends, at most --minutes (9 by default, under the
-//     10-minute limit of an agent's shell call).
-//     exit 0  done: prints the report (the agent's final message).
-//     exit 5  still running: call wait again.
-//     exit 1  failed or hit its time limit: prints why and the end of its log.
+//     10-minute limit of an agent's shell call; with wakesParent it looks once).
+//     exit 0  done: prints the report.
+//     exit 5  not done; the last line says what to do.
+//     exit 1  failed or hit its time limit: prints why and the end of its output.
+//   node worker-run.mjs continue <id> --brief <round file> [--dry-run]
+//     A review round for the same role: shape run starts a new run whose brief is the
+//     earlier brief plus the round file; shape background sends the round file to the
+//     same worker (tooling.workers.send), or starts a new one like run when no send
+//     command was agreed. Prints the new id; exits as start.
 //   node worker-run.mjs supervise <dir>     (internal: runs the agent, started by start)
 //
-// Reads ../crew.json: project.slug, project.root, agents.<role>.args (extra arguments
-// for the worker's command line, such as permission flags).
+// Reads ../crew.json: project.slug, project.root, tooling.workers, tooling.agents,
+// agents.<role>.args (extra arguments for the worker's command).
 // Each worker has a folder, ~/.project-crew/workers/<slug>/<issue>/<role>-<n>/, holding
 // brief.md, report.md, log.txt and status.json. Its id is <issue>/<role>-<n>.
 // Variables:
@@ -27,11 +36,11 @@
 //   CREW_WORKERS_DIR             overrides ~/.project-crew/workers
 
 import { spawn } from "node:child_process";
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { awaitAgent, commandLine, headlessCommand, reportCapture, spawnAgent } from "./agent-command.mjs";
+import { agentRun, awaitExit, commandLine, expand, PLACEHOLDERS, runCommand, spawnCommand } from "./command-template.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(HERE, "..");
@@ -41,7 +50,12 @@ const DEADLINE_MARGIN_MINUTES = 5;
 const MIN_LEFT_MINUTES = 15;
 const DEFAULT_WAIT_MINUTES = 9;
 const POLL_MS = 2_000;
+const RUNNER_POLL_MS = 15_000;
+const RUNNER_TIMEOUT_MS = 2 * 60_000;
+const START_GRACE_MS = 60_000;
 const EXIT = { done: 0, failed: 1, usage: 2, running: 5, noTime: 6 };
+const STILL_RUNNING = "Still running: run wait again.";
+const WAKES_PARENT = "Not done: end your turn; you are woken when the worker reports, then run wait again.";
 
 function readCrew() {
   return JSON.parse(readFileSync(path.join(SKILLS_DIR, "crew.json"), "utf8"));
@@ -51,11 +65,14 @@ function workersDir(slug) {
   return path.join(process.env.CREW_WORKERS_DIR ?? path.join(os.homedir(), ".project-crew", "workers"), slug);
 }
 
+const BOOLEAN_OPTIONS = new Set(["dry-run"]);
+
 function parseOptions(argv) {
   const options = { positional: [] };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith("--")) options[argv[i].slice(2)] = argv[++i];
-    else options.positional.push(argv[i]);
+    const name = argv[i].startsWith("--") ? argv[i].slice(2) : undefined;
+    if (!name) options.positional.push(argv[i]);
+    else options[name] = BOOLEAN_OPTIONS.has(name) ? true : argv[++i];
   }
   return options;
 }
@@ -82,7 +99,7 @@ function isAlive(pid) {
   }
 }
 
-// ---- start ------------------------------------------------------------------------
+// ---- The worker's folder ----------------------------------------------------------
 
 // Minutes the worker may run: the worker limit, cut to end before the job's deadline.
 // undefined when the job has too little time left to start one.
@@ -97,55 +114,179 @@ export function workerMinutes(env = process.env, now = Date.now()) {
 function nextWorkerDir(issueDir, role) {
   mkdirSync(issueDir, { recursive: true });
   const taken = readdirSync(issueDir).filter((name) => name.startsWith(`${role}-`)).map((name) => Number(name.slice(role.length + 1)) || 0);
-  const name = `${role}-${Math.max(0, ...taken) + 1}`;
-  mkdirSync(path.join(issueDir, name));
-  return name;
+  return `${role}-${Math.max(0, ...taken) + 1}`;
 }
 
-function start(options) {
-  const { issue, role, agent, brief } = options;
-  if (!issue || !ROLES.includes(role) || !agent || !brief) {
-    console.error("Usage: node worker-run.mjs start --issue <id> --role <design|build|review> --agent <agent> [--model <m>] [--effort <e>] --brief <file>");
-    return EXIT.usage;
-  }
-  const minutes = workerMinutes();
-  if (minutes === undefined) {
-    console.error(`Out of time: this run ends at ${process.env.CREW_JOB_DEADLINE}, less than ${MIN_LEFT_MINUTES} minutes from now. Start no worker.`);
-    return EXIT.noTime;
-  }
-  const crew = readCrew();
+// A new worker: { crew, id, dir } with the folder made and brief.md written.
+function newWorker(crew, { issue, role }, brief) {
   const issueDir = path.join(workersDir(crew.project.slug), issue);
   const name = nextWorkerDir(issueDir, role);
   const dir = path.join(issueDir, name);
-  copyFileSync(brief, path.join(dir, "brief.md"));
-  const extra = crew.agents?.[role]?.args ?? [];
-  const command = headlessCommand({ agent, model: options.model ?? "", effort: options.effort ?? "" }, [...reportCapture(agent, path.join(dir, "report.md")).args, ...extra]);
-  writeStatus(dir, { state: "starting", issue, role, agent, command, cwd: crew.project.root, timeoutMinutes: minutes, startedAt: new Date().toISOString() });
-  const supervisor = spawn(process.execPath, [fileURLToPath(import.meta.url), "supervise", dir], { detached: true, stdio: "ignore", windowsHide: true });
-  supervisor.unref();
-  console.log(`${issue}/${name}`);
-  console.error(`Started ${role} worker on ${commandLine(command)}, limit ${Math.round(minutes)} minutes. Wait: node "${fileURLToPath(import.meta.url).replaceAll("\\", "/")}" wait ${issue}/${name}`);
-  return EXIT.done;
+  mkdirSync(dir);
+  writeFileSync(path.join(dir, "brief.md"), brief);
+  return { id: `${issue}/${name}`, dir };
 }
 
-// ---- supervise --------------------------------------------------------------------
+function workerDir(crew, id) {
+  return path.join(workersDir(crew.project.slug), id);
+}
+
+// ---- Shape run: this script runs the agent ------------------------------------------
+
+function runCommandFor(crew, worker, dir) {
+  const tool = crew.tooling?.agents?.[worker.agent];
+  if (!tool?.run) throw new Error(`Agent ${worker.agent} isn't in tooling.agents in crew.json`);
+  const args = crew.agents?.[worker.role]?.args ?? [];
+  return agentRun(tool, { model: worker.model, effort: worker.effort, args }, { promptFile: path.join(dir, "brief.md"), reportFile: path.join(dir, "report.md") });
+}
+
+function startRun(crew, worker, dir, minutes) {
+  const run = runCommandFor(crew, worker, dir);
+  writeStatus(dir, { state: "starting", shape: "run", ...worker, run, cwd: crew.project.root, timeoutMinutes: minutes, startedAt: new Date().toISOString() });
+  const supervisor = spawn(process.execPath, [fileURLToPath(import.meta.url), "supervise", dir], { detached: true, stdio: "ignore", windowsHide: true });
+  supervisor.unref();
+  return commandLine(run.argv);
+}
 
 function supervise(dir) {
   const status = readStatus(dir);
+  const { run } = status;
   const log = openSync(path.join(dir, "log.txt"), "a");
-  const report = path.join(dir, "report.md");
-  const capture = reportCapture(status.agent, report);
-  const stdout = capture.stdoutIsReport ? openSync(report, "w") : log;
-  const child = spawnAgent(status.command, { cwd: status.cwd, stdio: ["pipe", stdout, log] });
+  const stdout = run.reportOnStdout ? openSync(run.reportFile, "w") : log;
+  const child = spawnCommand(run.argv, { cwd: status.cwd, stdio: ["pipe", stdout, log] });
   child.stdin.on("error", () => {}); // An agent that exits early closes its stdin.
-  child.stdin.end(readFileSync(path.join(dir, "brief.md")));
+  child.stdin.end(run.promptOnStdin ? readFileSync(run.promptFile) : "");
   writeStatus(dir, { ...status, state: "running", supervisorPid: process.pid, agentPid: child.pid });
-  awaitAgent(child, status.timeoutMinutes * 60_000).then(({ code, timedOut, error }) => {
+  awaitExit(child, status.timeoutMinutes * 60_000).then(({ code, timedOut, error }) => {
     for (const fd of new Set([log, stdout])) closeSync(fd);
     const state = timedOut ? "timeout" : code === 0 ? "done" : "failed";
     const startError = error ? `could not start the agent: ${error.message}` : undefined;
     writeStatus(dir, { ...readStatus(dir), state, exitCode: code, error: startError, endedAt: new Date().toISOString() });
   });
+}
+
+// ---- Shape background: the owner's runner runs the worker ---------------------------
+
+function workersTooling(crew) {
+  return crew.tooling?.workers ?? {};
+}
+
+async function runRunner(argv, cwd) {
+  const result = await runCommand(argv, { cwd, timeoutMs: RUNNER_TIMEOUT_MS });
+  if (result.error) return { ...result, code: 1, stderr: `could not start: ${result.error.message}` };
+  return result;
+}
+
+function lastLine(text) {
+  return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).at(-1) ?? "";
+}
+
+function startValues(crew, worker, dir) {
+  return { ...worker, briefFile: path.join(dir, "brief.md"), title: `${worker.issue} ${worker.role}`, root: crew.project.root };
+}
+
+async function startBackground(crew, worker, dir, minutes, dryRun) {
+  const argv = expand(workersTooling(crew).start, startValues(crew, worker, dir), PLACEHOLDERS.start);
+  if (dryRun) return commandLine(argv);
+  const result = await runRunner(argv, crew.project.root);
+  const runnerId = lastLine(result.stdout);
+  if (result.code !== 0 || !runnerId) throw new Error(`The start command failed (exit ${result.code}):\n${`${result.stdout}\n${result.stderr}`.trim()}`);
+  writeStatus(dir, { state: "background", shape: "background", ...worker, runnerId, timeoutMinutes: minutes, startedAt: new Date().toISOString() });
+  return commandLine(argv);
+}
+
+async function sendBackground(crew, previous, worker, dir, minutes, dryRun) {
+  const values = { runnerId: previous.runnerId, briefFile: path.join(dir, "round.md"), title: `${worker.issue} ${worker.role} round` };
+  const argv = expand(workersTooling(crew).send, values, PLACEHOLDERS.send);
+  if (dryRun) return commandLine(argv);
+  const result = await runRunner(argv, crew.project.root);
+  if (result.code !== 0) throw new Error(`The send command failed (exit ${result.code}):\n${`${result.stdout}\n${result.stderr}`.trim()}`);
+  writeStatus(dir, { state: "background", shape: "background", ...worker, runnerId: previous.runnerId, timeoutMinutes: minutes, startedAt: new Date().toISOString() });
+  return commandLine(argv);
+}
+
+// One status check: exit 0 saves the report, 5 means not yet, anything else failed.
+async function checkBackground(crew, dir, status) {
+  if (Date.now() - Date.parse(status.startedAt) > status.timeoutMinutes * 60_000) return { ...status, state: "timeout" };
+  const argv = expand(workersTooling(crew).status, { runnerId: status.runnerId }, PLACEHOLDERS.status);
+  const result = await runRunner(argv, crew.project.root);
+  if (result.code === EXIT.running) return status;
+  if (result.code === 0) {
+    writeFileSync(path.join(dir, "report.md"), result.stdout);
+    const done = { ...status, state: "done", endedAt: new Date().toISOString() };
+    writeStatus(dir, done);
+    return done;
+  }
+  writeFileSync(path.join(dir, "log.txt"), `${result.stdout}\n${result.stderr}`);
+  const failed = { ...status, state: "failed", exitCode: result.code, error: `the status command exited ${result.code}` };
+  writeStatus(dir, failed);
+  return failed;
+}
+
+// ---- start and continue -----------------------------------------------------------
+
+function timeLeft() {
+  const minutes = workerMinutes();
+  if (minutes === undefined) console.error(`Out of time: this run ends at ${process.env.CREW_JOB_DEADLINE}, less than ${MIN_LEFT_MINUTES} minutes from now. Start no worker.`);
+  return minutes;
+}
+
+async function launch(crew, worker, dir, minutes, dryRun) {
+  const shape = workersTooling(crew).shape;
+  if (shape === "background") return startBackground(crew, worker, dir, minutes, dryRun);
+  if (shape !== "run") throw new Error(`tooling.workers.shape is "${shape ?? "missing"}": this crew has no four-eyes workers`);
+  if (dryRun) return commandLine(runCommandFor(crew, worker, dir).argv);
+  return startRun(crew, worker, dir, minutes);
+}
+
+// A dry run prints the command and leaves no worker behind.
+function announce({ id, dir }, command, minutes, dryRun) {
+  if (dryRun) {
+    rmSync(dir, { recursive: true, force: true });
+    return console.log(command);
+  }
+  console.log(id);
+  console.error(`Started on ${command}, limit ${Math.round(minutes)} minutes. Wait: node "${fileURLToPath(import.meta.url).replaceAll("\\", "/")}" wait ${id}`);
+}
+
+async function start(options) {
+  const { issue, role, agent, brief } = options;
+  if (!issue || !ROLES.includes(role) || !agent || !brief) {
+    console.error("Usage: node worker-run.mjs start --issue <id> --role <design|build|review> --agent <agent> [--model <m>] [--effort <e>] --brief <file> [--dry-run]");
+    return EXIT.usage;
+  }
+  const minutes = timeLeft();
+  if (minutes === undefined) return EXIT.noTime;
+  const crew = readCrew();
+  const worker = { issue, role, agent, model: options.model ?? "", effort: options.effort ?? "" };
+  const created = newWorker(crew, worker, readFileSync(brief, "utf8"));
+  announce(created, await launch(crew, worker, created.dir, minutes, options["dry-run"]), minutes, options["dry-run"]);
+  return EXIT.done;
+}
+
+async function continueWorker(options) {
+  const previousId = options.positional[0];
+  if (!previousId || !options.brief) {
+    console.error("Usage: node worker-run.mjs continue <id> --brief <round file> [--dry-run]");
+    return EXIT.usage;
+  }
+  const minutes = timeLeft();
+  if (minutes === undefined) return EXIT.noTime;
+  const crew = readCrew();
+  const previousDir = workerDir(crew, previousId);
+  const previous = readStatus(previousDir);
+  const worker = { issue: previous.issue, role: previous.role, agent: previous.agent, model: previous.model, effort: previous.effort };
+  const round = readFileSync(options.brief, "utf8");
+  const brief = `${readFileSync(path.join(previousDir, "brief.md"), "utf8").trimEnd()}\n\n${round}`;
+  const created = newWorker(crew, worker, brief);
+  const { dir } = created;
+  writeFileSync(path.join(dir, "round.md"), round);
+  const tooling = workersTooling(crew);
+  const command = tooling.shape === "background" && tooling.send && previous.runnerId
+    ? await sendBackground(crew, previous, worker, dir, minutes, options["dry-run"])
+    : await launch(crew, worker, dir, minutes, options["dry-run"]);
+  announce(created, command, minutes, options["dry-run"]);
+  return EXIT.done;
 }
 
 // ---- wait -------------------------------------------------------------------------
@@ -161,12 +302,11 @@ function readReport(dir) {
   return existsSync(file) ? readFileSync(file, "utf8").trim() : "";
 }
 
-const START_GRACE_MS = 60_000;
-
-// The state, counting a worker whose supervisor died (a reboot, a kill) or never
-// started as failed.
-function currentState(dir) {
+// The state, counting a run whose supervisor died (a reboot, a kill) or never started
+// as failed, and asking the runner about a background worker.
+async function currentState(crew, dir) {
   const status = readStatus(dir);
+  if (status.state === "background") return checkBackground(crew, dir, status);
   if (status.state === "running" && !isAlive(status.supervisorPid)) return { ...status, state: "failed", error: "its supervisor stopped" };
   if (status.state === "starting" && Date.now() - Date.parse(status.startedAt) > START_GRACE_MS) return { ...status, state: "failed", error: "its supervisor never started" };
   return status;
@@ -176,29 +316,35 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const NOT_DONE = ["starting", "running", "background"];
+
 async function wait(options) {
   const id = options.positional[0];
   if (!id) {
     console.error("Usage: node worker-run.mjs wait <id> [--minutes 9]");
     return EXIT.usage;
   }
-  const dir = path.join(workersDir(readCrew().project.slug), id);
+  const crew = readCrew();
+  const dir = workerDir(crew, id);
   if (!existsSync(path.join(dir, "status.json"))) {
     console.error(`No worker ${id} in ${path.dirname(dir)}`);
     return EXIT.usage;
   }
-  const until = Date.now() + Number(options.minutes ?? DEFAULT_WAIT_MINUTES) * 60_000;
-  let status = currentState(dir);
-  while (["starting", "running"].includes(status.state) && Date.now() < until) {
-    await sleep(Math.min(POLL_MS, Math.max(0, until - Date.now())));
-    status = currentState(dir);
+  const wakesParent = Boolean(workersTooling(crew).wakesParent);
+  const minutes = options.minutes ?? (wakesParent ? 0 : DEFAULT_WAIT_MINUTES);
+  const until = Date.now() + Number(minutes) * 60_000;
+  let status = await currentState(crew, dir);
+  while (NOT_DONE.includes(status.state) && Date.now() < until) {
+    await sleep(Math.min(status.state === "background" ? RUNNER_POLL_MS : POLL_MS, Math.max(0, until - Date.now())));
+    status = await currentState(crew, dir);
   }
-  return report(dir, id, status);
+  return report(dir, id, status, wakesParent);
 }
 
-function report(dir, id, status) {
-  if (["starting", "running"].includes(status.state)) {
-    console.log(`Worker ${id} is still running (started ${status.startedAt}, limit ${Math.round(status.timeoutMinutes)} minutes). Run wait again.`);
+function report(dir, id, status, wakesParent) {
+  if (NOT_DONE.includes(status.state)) {
+    console.log(`Worker ${id} isn't done (started ${status.startedAt}, limit ${Math.round(status.timeoutMinutes)} minutes).`);
+    console.log(wakesParent ? WAKES_PARENT : STILL_RUNNING);
     return EXIT.running;
   }
   if (status.state === "done") {
@@ -219,8 +365,9 @@ async function main() {
   const options = parseOptions(rest);
   if (command === "start") return start(options);
   if (command === "wait") return wait(options);
+  if (command === "continue") return continueWorker(options);
   if (command === "supervise") return supervise(options.positional[0]);
-  console.error("Usage: node worker-run.mjs start … | wait <id> [--minutes 9]");
+  console.error("Usage: node worker-run.mjs start … | wait <id> [--minutes 9] | continue <id> --brief <file>");
   return EXIT.usage;
 }
 
@@ -230,6 +377,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (code !== undefined) process.exitCode = code;
   } catch (error) {
     console.error(error.message);
-    process.exitCode = EXIT.usage;
+    process.exitCode = EXIT.failed;
   }
 }

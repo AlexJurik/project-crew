@@ -1,19 +1,19 @@
-// Runs one of this crew's scheduled jobs headless (created by project-crew). Every
-// scheduler other than Orca (cron, Windows Task Scheduler, anything else that can
-// start a command) calls it; you can too, to run a job now.
+// Runs one of this crew's scheduled jobs headless (created by project-crew). A
+// scheduler that runs a command (cron, Windows Task Scheduler, any other the owner
+// agreed) calls it; you can too, to run a job now.
 //
 // 1. It skips the run when the same job is still running.
 // 2. --precheck: runs ready-check.mjs (which also syncs the checkouts) and stops
 //    unless it exits 0. Otherwise it syncs the skills and project checkouts itself
 //    (sync-skills.mjs).
-// 3. It starts the agent in project.root with the job's prompt on stdin, and waits.
+// 3. It starts the agent in project.root with the job's prompt, and waits.
 //
 // Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]
 //                         [--agent <id>] [--model <id>] [--effort <level>]
 // Reads ../crew.json: project.slug, project.root, agents.automation (agent, model,
-// effort; --agent, --model and --effort override it for this job),
-// scheduler.command (the agent's whole command line, when the default doesn't fit;
-// "{prompt}" in it is replaced by the prompt, otherwise the prompt goes to stdin).
+// effort, args; --agent, --model and --effort override it for this job), and that
+// agent's command in tooling.agents.<agent> (run, and whether the prompt goes on stdin
+// or in {promptFile}), as agreed with the owner at setup.
 // Output goes to ~/.project-crew/logs/<slug>/<skill>/<time>.log (CREW_LOGS_DIR
 // overrides ~/.project-crew/logs). Exit code: the agent's, 0 for a skipped run, 2
 // when the precheck fails.
@@ -27,7 +27,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { awaitAgent, commandLine, headlessCommand, spawnAgent } from "./agent-command.mjs";
+import { agentRun, awaitExit, commandLine, spawnCommand } from "./command-template.mjs";
 import { syncCheckouts } from "./sync-skills.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -35,7 +35,7 @@ const SKILLS_DIR = path.resolve(HERE, "..");
 const TIMEOUT_MS = Number(process.env.CREW_JOB_TIMEOUT_MINUTES ?? 180) * 60_000;
 
 // The prompt of every scheduled job, whatever runs it. project-crew's automations.mjs
-// imports this for the schedulers it creates jobs in directly (Orca).
+// imports this for schedulers that start an agent themselves.
 export function jobPrompt({ skills, slug, name, skill }) {
   return [
     `You run the scheduled job "${name}".`,
@@ -49,27 +49,30 @@ export function jobPrompt({ skills, slug, name, skill }) {
 }
 
 // The agent, model and effort chosen for scheduled jobs: agents.automation (an object
-// or a bare agent id), older crews tools.automationAgent, else claude.
+// or a bare agent id). There is no default: an agent nobody chose is an error.
 function automationChoice(crew) {
   const given = crew.agents?.automation;
   const choice = typeof given === "string" ? { agent: given } : { ...given };
-  return { agent: choice.agent ?? crew.tools?.automationAgent ?? "claude", model: choice.model ?? "", effort: choice.effort ?? "" };
+  if (!choice.agent) throw new Error("agents.automation isn't chosen in crew.json: agree it with the owner (project-crew, mode B)");
+  return { agent: choice.agent, model: choice.model ?? "", effort: choice.effort ?? "", args: choice.args ?? [] };
 }
 
+// A job's own agent (--agent, --model, --effort) replaces agents.automation's choice.
+// Its args (permissions) stay when the agent is the same.
 function jobChoice(crew, override) {
-  if (!override.agent && !override.model) return automationChoice(crew);
-  return { agent: override.agent ?? automationChoice(crew).agent, model: override.model ?? "", effort: override.effort ?? "" };
+  const base = automationChoice(crew);
+  if (!override.agent && !override.model) return base;
+  const agent = override.agent ?? base.agent;
+  return { agent, model: override.model ?? "", effort: override.effort ?? "", args: agent === base.agent ? base.args : [] };
 }
 
-// scheduler.command as written; else the agent's headless command with the chosen model.
-export function agentCommand(crew, override = {}) {
-  if (crew.scheduler?.command) return crew.scheduler.command;
+// The agent's command from tooling.agents with the chosen model, effort and args:
+// { argv, promptOnStdin, promptFile, reportFile } (see command-template.mjs).
+export function agentCommand(crew, override, files) {
   const choice = jobChoice(crew, override);
-  try {
-    return headlessCommand(choice);
-  } catch {
-    throw new Error(`No command for agent "${choice.agent}": set scheduler.command in crew.json`);
-  }
+  const tool = crew.tooling?.agents?.[choice.agent];
+  if (!tool?.run) throw new Error(`Agent "${choice.agent}" isn't in tooling.agents in crew.json: agree its command with the owner (project-crew, mode B)`);
+  return agentRun(tool, choice, files);
 }
 
 function parseArgs(argv) {
@@ -129,24 +132,26 @@ function precheck(fd) {
 // Runs the agent to its end, or stops it and everything it started at the time limit.
 // Resolves to its exit code, 1 when it couldn't start or ran out of time.
 async function waitForAgent(argv, { input, ...options }, fd) {
-  const child = spawnAgent(argv, { ...options, stdio: ["pipe", fd, fd] });
+  const child = spawnCommand(argv, { ...options, stdio: ["pipe", fd, fd] });
   child.stdin.on("error", () => {}); // An agent that exits early closes its stdin.
   child.stdin.end(input);
-  const { code, timedOut, error } = await awaitAgent(child, TIMEOUT_MS);
+  const { code, timedOut, error } = await awaitExit(child, TIMEOUT_MS);
   if (error) log(fd, `could not start the agent: ${error.message}`);
   if (timedOut) log(fd, `stopped the agent: past the time limit of ${TIMEOUT_MS / 60_000} minutes`);
   return timedOut ? 1 : (code ?? 1);
 }
 
-function startAgent(crew, { prompt, agent }, fd) {
-  const [program, ...rest] = agentCommand(crew, agent);
-  const inline = rest.some((arg) => arg.includes("{prompt}"));
-  // The Windows shell takes the command as one line, so an inline prompt loses its line breaks there.
-  const oneLine = process.platform === "win32" ? prompt.replace(/\r?\n/g, " ") : prompt;
-  const argv = [program, ...rest.map((arg) => arg.replaceAll("{prompt}", oneLine))];
-  log(fd, `$ ${commandLine(argv)}${inline ? "" : "  < prompt"}`);
+// The prompt and the report file sit next to the run's log.
+function runFiles(logFile) {
+  return { promptFile: logFile.replace(/\.log$/, ".prompt.md"), reportFile: logFile.replace(/\.log$/, ".report.md") };
+}
+
+function startAgent(crew, { prompt, agent, logFile }, fd) {
+  const run = agentCommand(crew, agent, runFiles(logFile));
+  writeFileSync(run.promptFile, prompt);
+  log(fd, `$ ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}`);
   const env = { ...process.env, CREW_JOB_DEADLINE: new Date(Date.now() + TIMEOUT_MS).toISOString() };
-  return waitForAgent(argv, { cwd: crew.project.root, env, input: inline ? "" : prompt }, fd);
+  return waitForAgent(run.argv, { cwd: crew.project.root, env, input: run.promptOnStdin ? prompt : "" }, fd);
 }
 
 async function main() {
@@ -155,7 +160,8 @@ async function main() {
   const slug = crew.project.slug;
   const prompt = jobPrompt({ skills: SKILLS_DIR.replaceAll("\\", "/"), slug, name: args.name, skill: args.skill });
   if (args.dryRun) {
-    console.log(`would run in ${crew.project.root}: ${agentCommand(crew, args.agent).join(" ")}\n${prompt}`);
+    const run = agentCommand(crew, args.agent, runFiles(path.join(os.tmpdir(), "dry-run.log")));
+    console.log(`would run in ${crew.project.root}: ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}\n${prompt}`);
     return 0;
   }
   const { dir, file, fd } = openLog(slug, args.skill);
@@ -174,7 +180,7 @@ async function main() {
     } else {
       log(fd, syncCheckouts());
     }
-    const status = await startAgent(crew, { prompt, agent: args.agent }, fd);
+    const status = await startAgent(crew, { prompt, agent: args.agent, logFile: file }, fd);
     log(fd, `job "${args.name}" ended ${new Date().toISOString()} with exit code ${status}`);
     return status;
   } finally {

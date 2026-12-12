@@ -1,49 +1,39 @@
 // Creates the project's scheduled jobs from crew.json, in the scheduler the owner
-// picked (scheduler.harness): Orca, cron, Windows Task Scheduler, or any other.
+// agreed (tooling.scheduler): cron or Windows Task Scheduler (builtIn), any other
+// through the commands agreed for it (create, list), or by hand.
 //
-// Usage: node automations.mjs --detect
-//        node automations.mjs <crew.json> [--harness <id>] [--apply] [--enabled] [--json]
+// Usage: node automations.mjs <crew.json> [--scheduler <cron|windows-task|agreed|by hand>]
+//                             [--apply] [--enabled] [--json]
 //
-// --detect lists the schedulers and agent CLIs this machine has; it needs no crew.json.
 // Without --apply it changes nothing: it prints what it would create and lists the
-// jobs that exist (matched by name); in Orca, also whether each runs on the agent and
-// model crew.json chose. With the scheduler unreachable it still plans. --harness
-// previews another scheduler than crew.json's. With --apply it creates every job that
-// doesn't exist yet, switched off unless --enabled is given. It never edits or removes
-// an existing job: list the differences and let the owner decide.
-// For `other` and `none` it can't create anything: it prints what each job needs
-// (--json for a machine-readable list), and the agent sets them up with that
-// scheduler's own tools.
+// jobs that exist (matched by name). With the scheduler unreachable it still plans.
+// --scheduler previews another way than crew.json's. With --apply it creates every job
+// that doesn't exist yet, switched off unless --enabled is given (cron and Task
+// Scheduler; an agreed create command always creates it switched off). It never edits
+// or removes an existing job: list the differences and let the owner decide.
+// Set up by hand, it prints what each job needs (--json for a machine-readable list).
 //
 // Every job runs in project.root and its prompt only points at the skills, so
 // changing a skill changes the job.
 
-import { HARNESSES, loadCrew } from "./crew.mjs";
+import { loadCrew } from "./crew.mjs";
 import { toCron } from "./schedule.mjs";
-import { ADAPTERS, detect, promptFor } from "./harnesses.mjs";
+import { ADAPTERS, adapterFor, promptFor } from "./harnesses.mjs";
+
+const WAYS = [...Object.keys(ADAPTERS), "by hand"];
 
 function parseArgs(argv) {
-  const args = { config: undefined, harness: undefined, apply: false, enabled: false, json: false, detect: false };
+  const args = { config: undefined, scheduler: undefined, apply: false, enabled: false, json: false };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--harness") args.harness = argv[++i];
+    if (argv[i] === "--scheduler") args.scheduler = argv[++i];
     else if (argv[i] === "--apply") args.apply = true;
     else if (argv[i] === "--enabled") args.enabled = true;
     else if (argv[i] === "--json") args.json = true;
-    else if (argv[i] === "--detect") args.detect = true;
     else args.config = argv[i];
   }
-  if (!args.detect && !args.config) throw new Error("Usage: node automations.mjs --detect | <crew.json> [--harness <id>] [--apply] [--enabled] [--json]");
-  if (args.harness && !(args.harness in HARNESSES)) throw new Error(`--harness must be one of: ${Object.keys(HARNESSES).join(", ")}`);
+  if (!args.config) throw new Error("Usage: node automations.mjs <crew.json> [--scheduler <way>] [--apply] [--enabled] [--json]");
+  if (args.scheduler && !WAYS.includes(args.scheduler)) throw new Error(`--scheduler must be one of: ${WAYS.join(", ")}`);
   return args;
-}
-
-function printDetect() {
-  const found = detect();
-  console.log("Schedulers:");
-  for (const [name, state] of Object.entries(found.harnesses)) console.log(`  ${name.padEnd(13)} ${state}`);
-  console.log("Agent CLIs:");
-  for (const [name, state] of Object.entries(found.agents)) console.log(`  ${name.padEnd(13)} ${state}`);
-  console.log(`This machine's time zone: ${found.systemTimezone}`);
 }
 
 // What a job needs in any scheduler: for `other`, and for --json.
@@ -67,11 +57,11 @@ function jobSpec(crew, job) {
   };
 }
 
-function localClockWarning(crew, harness) {
-  if (!["cron", "windows-task"].includes(harness)) return;
+function localClockWarning(crew, way) {
+  if (!["cron", "windows-task"].includes(way)) return;
   const system = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (system !== crew.project.timezone) {
-    console.log(`warning: ${HARNESSES[harness].label} uses this machine's clock (${system}), not project.timezone (${crew.project.timezone}). Times were not converted.`);
+    console.log(`warning: ${way} uses this machine's clock (${system}), not project.timezone (${crew.project.timezone}). Times were not converted.`);
   }
 }
 
@@ -89,11 +79,11 @@ function jobLine(job) {
   return `${job.name}  [${job.schedule} ${job.timezone}]  skill ${job.skill}${job.precheck ? "  precheck" : ""}`;
 }
 
-function printPlan(crew, harness, adapter) {
+function printPlan(crew, adapter) {
   const existing = adapter ? existingOrNone(crew, adapter) : new Map();
   for (const job of crew.automations) {
     if (existing.has(job.name)) {
-      console.log(`exists        ${jobLine(job)}${adapter.note?.(crew, job, existing.get(job.name)) ?? ""}`);
+      console.log(`exists        ${jobLine(job)}`);
       continue;
     }
     console.log(`would create  ${jobLine(job)}  on ${job.agent.label}`);
@@ -106,8 +96,7 @@ function printPlan(crew, harness, adapter) {
   }
   if (!crew.automations.length) console.log("No scheduled jobs in crew.json.");
   else if (adapter) console.log("\nNothing changed. Run again with --apply to create them (switched off unless --enabled).");
-  else if (harness === "none") console.log("\nNo scheduler: run a job by hand with its command.");
-  else console.log(`\nautomations.mjs can't create jobs in ${crew.scheduler.label}: set each one up with its own tools (references/automations.md, "Create").`);
+  else console.log(`\nautomations.mjs can't create jobs in ${crew.scheduler.label}: set each one up with its own tools from the spec above, or run it by hand with its command (references/automations.md, "Create").`);
 }
 
 function describeByHand(crew, job) {
@@ -124,7 +113,7 @@ function apply(crew, adapter, enabled) {
   const existing = adapter.existing(crew);
   for (const job of crew.automations) {
     if (existing.has(job.name)) {
-      console.log(`exists        ${jobLine(job)}${adapter.note?.(crew, job, existing.get(job.name)) ?? ""}`);
+      console.log(`exists        ${jobLine(job)}`);
       continue;
     }
     try {
@@ -139,16 +128,16 @@ function apply(crew, adapter, enabled) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.detect) return printDetect();
   const crew = loadCrew(args.config);
-  const harness = args.harness ?? crew.scheduler.harness;
-  if (harness !== crew.scheduler.harness) crew.scheduler = { ...crew.scheduler, harness, label: HARNESSES[harness].label ?? "that scheduler" };
-  if (args.json) return console.log(JSON.stringify({ harness, label: crew.scheduler.label, jobs: crew.automations.map((job) => jobSpec(crew, job)) }, null, 2));
-  const adapter = ADAPTERS[harness];
-  localClockWarning(crew, harness);
-  if (!args.apply) return printPlan(crew, harness, adapter);
-  if (!adapter) throw new Error(`--apply works with ${Object.keys(ADAPTERS).join(", ")}; for ${harness}, set the jobs up by hand (run without --apply to see them).`);
-  apply(crew, adapter, args.enabled);
+  const way = args.scheduler ?? crew.scheduler.adapter;
+  if (args.json) return console.log(JSON.stringify({ scheduler: crew.scheduler.label, way, jobs: crew.automations.map((job) => jobSpec(crew, job)) }, null, 2));
+  if (way === "agreed" && !crew.tooling.scheduler?.create) throw new Error("No create command was agreed (tooling.scheduler.create)");
+  const adapter = way === crew.scheduler.adapter ? adapterFor(crew) : ADAPTERS[way];
+  localClockWarning(crew, way);
+  if (!args.apply) return printPlan(crew, adapter);
+  if (!adapter) throw new Error(`--apply works with ${Object.keys(ADAPTERS).join(", ")}; these jobs are set up by hand (run without --apply to see them).`);
+  if (args.enabled && way === "agreed") console.log("note: an agreed create command makes each job switched off; switch it on with the scheduler's own switch.");
+  apply(crew, adapter, args.enabled && way !== "agreed");
 }
 
 try {
