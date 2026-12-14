@@ -1,117 +1,102 @@
 ---
 name: {{project.slug}}-issue
-description: Work one {{project.name}} Linear issue from Ready for agent to a hand-off. {{#if fourEyes.on}}First size it; a small issue is done by one agent with its own tools, a large one runs four eyes (design, builder and reviewer/tester as separate workers on the models {{owner.name}} chose, with {{owner.name}} approving the design).{{/if}}{{#unless fourEyes.on}}One agent does it with its own tools: this crew has no four-eyes workers.{{/unless}} Child of the {{project.slug}} skill; load it when a prompt names a {{linear.team}} issue to work, says "pick up", or comes from the "{{project.name}} issue worker" automation.
+description: Execute one {{project.name}} Linear issue ({{#if fourEyes.on}}one-agent or four-eyes{{else}}one-agent mode{{/if}}) from Ready for agent to hand-off. Load for {{linear.team}}-<n>, "pick up", or issue worker runs.
 ---
 
 # Working a {{project.name}} issue
 
-Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` (the board) first. Comments you write start with `[parent]`.
+Load `{{project.slug}}` and `{{project.slug}}-linear` first. Prefix comments `[parent]`.
 
-## 1. Choose and claim
+## 1. Choose & claim
 
-1. If the prompt names an issue, take it. Otherwise list **Ready for agent** issues in project `{{linear.project}}` (team `{{linear.team}}` is shared: filter by project) without `human-only`, and take the highest priority (Urgent first, no priority last), oldest first. None: end with "Nothing ready." and stop.
-2. Read the issue and **all** comments. A comment without a `[name]` prefix is {{owner.name}}'s. Their comments override the description: their answers settle the issue's questions, their instructions add to the task, and a question they ask is part of the task, answered in your hand-off.
-3. Decide whether you can work it. You can't when it has `human-only`, has no Goal, or has no acceptance criteria that its description and {{owner.name}}'s comments make clear. Questions to {{owner.name}} that weren't answered: if the issue states a recommendation, follow it and say so in your plan; if it doesn't, you can't work it.
-   - **Can't**: move it to **Needs decision** and comment `[parent] Can't start: <exactly what's missing, as one question with your recommendation>.` Don't add `agent-working`. End the run. Leaving it in Ready would make every run pick it again.
-4. Claim: move it to **In Progress**, add the label `agent-working`, comment `[parent] Claimed.` The precheck counts this label and starts a run only while fewer than {{roles.implementation.maxIssues}} open issues of the project have it, so remove it whenever you stop ({{#if fourEyes.on}}sections 4 and 5{{else}}section 4{{/if}}).
+1. Take the named issue; otherwise pick the highest-priority (Urgent→None), oldest **Ready for agent** issue in project `{{linear.project}}` without `human-only`. None → end with `"Nothing ready."`
+2. Read the issue and **all** comments (unprefixed comments are {{owner.name}}'s and override the description; answer {{owner.name}}'s questions in your hand-off).
+3. Check workability: requires no `human-only`, a Goal, clear acceptance criteria, and no unanswered question lacking a recommendation (if a recommendation exists, follow it and state so).
+   - **Unworkable:** move to **Needs decision**, comment `[parent] Can't start: <1 question + recommendation>`, do **not** add `agent-working`, stop.
+4. **Claim:** move to **In Progress**, add `agent-working`, comment `[parent] Claimed.` Remove `agent-working` whenever you stop ({{#if fourEyes.on}}Sections 4–5{{else}}Section 4{{/if}}).
 
 {{#if fourEyes.on}}
-## 2. Size it: one agent or four eyes
+## 2. Size: one agent or four eyes
 
-Orchestration costs time and attention. Use it only when the issue is big enough that a second and third pair of eyes pays off.
+**Four eyes** if any apply:
+- Touches >1 repo, adds/changes a DB migration, or deletes data.
+- Touches billing, pricing, sign-in, permissions, or security.
+- Adds a screen/flow or changes daily-use flows. <!-- FILL: name this product's critical flows, or delete this comment. -->
+- Likely >~200 lines or >8 files, leaves real design choices open, or has label `four-eyes`.
 
-**Four eyes** when any of these is true:
+**One agent** otherwise (clear bug, copy/translation, small single-screen change, chore, docs, research). Inspect code briefly if unsure. Comment `[parent] Size: one agent | four eyes, because <reason>.`
 
-- It changes more than one repo.
-- It adds or changes a database migration, or deletes data.
-- It touches billing, pricing, sign-in, permissions or other security.
-- It adds a new screen or flow, or changes one most customers use every day. <!-- FILL: name this product's critical flows, or delete this comment. -->
-- It will likely change more than about 200 lines or 8 files.
-- The issue leaves real design choices open.
-- {{owner.name}} added the label `four-eyes`.
-
-**One agent** otherwise: a bug with a clear cause, copy or translation changes, a small change on one screen, a chore, docs, an investigation or research.
-
-When unsure, look at the code for a few minutes before deciding. Comment the decision: `[parent] Size: one agent | four eyes, because <reason>.`
-
-An issue that comes back to Ready for agent after {{owner.name}} approved its design (a `[design] Design note` comment, then moved back with no later change request) is four eyes, and skips design.
+An issue returning to **Ready for agent** after a `[design] Design note` with no later change request is four eyes and skips design.
 
 {{else}}
 ## 2. One agent only
 
-This crew works in one-agent mode: every issue is done by one agent (section 3). An issue labelled `four-eyes` gets a comment that four eyes isn't set up here, and is still done by one agent.
+This crew works in one-agent mode: every issue is done by one agent (Section 3). If labelled `four-eyes`, comment that four eyes isn't configured and proceed as one agent.
 
 {{/if}}
 ## 3. One agent
 
-You do the work yourself, with your own tools (your subagents may search and read for you).
-
-1. Comment a short plan: approach, files, tests. Three to six lines.
-2. Build it per `{{project.slug}}` rules 3.3 and 3.4, in your own worktree, on the issue's `gitBranchName` (or the existing PR's branch, rebased, if the issue links an open PR).
-3. Run the repo's tests and type checks. For anything visible, take screenshots at 375 px and 1280 px, light and dark (with {{tooling.browser}}), and attach them to the issue. Keep the PID of every server you start and stop only those PIDs, never by name or command-line pattern (`{{project.slug}}/reference.md`, "Local preview").
-4. Review your own diff against every acceptance criterion and `clean-code` before you push.
+1. Comment a 3–6 line plan (approach, files, tests).
+2. Build in your own worktree on the issue's `gitBranchName` (or rebased linked PR branch) per `{{project.slug}}` rules 3.3–3.4.
+3. Run tests & type checks. For visible UI, attach 375 px & 1280 px light/dark screenshots (with {{tooling.browser}}) and stop local servers by PID only (`{{project.slug}}/reference.md`).
+4. Self-review diff against all acceptance criteria and `clean-code`.
 {{#if fourEyes.on}}
-5. Open the draft PR, then hand back (section 5). If the issue is bigger than it looked, stop building, comment why, and switch to four eyes from design.
+5. Open draft PR and hand back (Section 5). If bigger than expected, stop, comment why, and switch to four eyes from design.
 {{else}}
-5. Open the draft PR, then hand back (section 4). If the issue is bigger than it looked, say so in the hand-back and suggest how to split it.
+5. Open draft PR and hand back (Section 4). If bigger than expected, note it and suggest a split.
 {{/if}}
 
 {{#if fourEyes.on}}
 ## 4. Four eyes
 
-You are the parent: you write no code and no design. You brief three workers and pass results between them. Each worker runs on the agent and model {{owner.name}} chose, the way this crew's workers run (`{{project.slug}}/reference.md`, "Tooling"). Write each brief to a file, then start the worker with `node "{{paths.skills}}/automations/worker-run.mjs" start --issue {{linear.team}}-n --role <launch> <launch flags> --brief <file>`. It prints the worker's id. Then run `node "{{paths.skills}}/automations/worker-run.mjs" wait <id>`, giving that shell call a 10-minute timeout:
+Parent writes no code or design. See `{{project.slug}}/reference.md` ("Tooling") for how workers run. Write each brief to a file (issue ID/title/URL, skill, required report). A report starting with `BLOCKED: <question>` → **Needs decision**, remove `agent-working`, stop.
 
-- **Exit 0**: the worker's report is printed.
-{{#if fourEyes.wakesParent}}
-- **Exit 5**: not done yet. End your turn; you are woken when the worker reports. Then run `wait` again.
-{{else}}
-- **Exit 5**: still running. Run `wait` again, nothing in between.
-{{/if}}
-- **Exit 1**: the worker failed or ran out of its time, or (from `start` or `continue`) its start or round could not be sent: step 6.
-- **Exit 6** (from `start` or `continue`): out of time (below).
-
-| Role | Launch | Runs on ({{owner.name}}'s choice) | Skill | Changes code? |
+| Role | Launch | Model | Skill | Edits? |
 |---|---|---|---|---|
 | Design | `design` | {{agents.design.label}} | `{{project.slug}}-design` | No |
 | Builder | `build` | {{agents.build.label}} | `{{project.slug}}-build` | Yes |
 | Reviewer / tester | `review` | {{agents.review.label}} | `{{project.slug}}-review` | No |
 
-**Launch flags.** Never pick an agent or a model yourself. Before starting a worker, run `node "{{paths.skills}}/automations/worker-launch.mjs" <launch>`. It checks the choice in `crew.json` (cached for a day) and prints the flags to pass (`--agent … --model … --effort …`):
+**Launch flags** (never pick agent/model manually): run `node "{{paths.skills}}/automations/worker-launch.mjs" <launch>`.
+- **Exit 0:** use printed flags.
+- **Exit 3 (default fallback):** interactive → ask user which listed model to use; scheduled → use printed flags, comment `[parent] <role> ran on <agent>'s default: <reason>`, and file/comment **Needs decision** `Pick a new model for the <role> worker` with reason + recommendation.
+- **Exit 2 or 4:** comment error, move to **Needs decision**, remove `agent-working`, stop.
 
-- **Exit 0**: use the flags as printed.
-- **Exit 3**: the chosen model or effort doesn't work any more, and the printed flags fall back to the agent's default. When someone is watching (an interactive session), stop and ask them which model to use, offering what the script listed. In a scheduled run, use the printed flags, say so in your next comment (`[parent] <role> ran on <agent>'s default: <the script's reason>`), and file one **Needs decision** issue, `Pick a new model for the <role> worker`, with the script's reason and your recommendation (comment on it instead if one is open).
-- **Exit 4**: the agent's command isn't found. Comment the script's message, move the issue to **Needs decision**, remove `agent-working`, stop.
-- **Exit 2**: the agent or `crew.json` couldn't be used. Same as exit 4: comment the script's message, **Needs decision**, remove `agent-working`, stop.
+**Start & wait:** run `node "{{paths.skills}}/automations/worker-run.mjs" start --issue {{linear.team}}-n --role <launch> <flags> --brief <file>` → prints worker ID. Then run `node "{{paths.skills}}/automations/worker-run.mjs" wait <id>` (10-min shell timeout):
+- **Exit 0:** report printed.
+{{#if fourEyes.wakesParent}}
+- **Exit 5:** not done yet. End your turn; you are woken when the worker reports. Then run `wait` again.
+{{else}}
+- **Exit 5:** still running. Run `wait` again, nothing in between.
+{{/if}}
+- **Exit 1:** worker failed/timed out (step 6).
+- **Exit 6** (`start`/`continue`): <15 min left in scheduled run → **Needs decision**, remove `agent-working`, comment `[parent] Out of time after <step>; move it back to Ready for agent to continue.` with last report, stop (resume from last report when returned).
 
-Every brief names the issue (ID, title, URL), the skill to follow, and what the worker's report must hold. A report whose first line is `BLOCKED: <question>` means **Needs decision** with that question, remove `agent-working`, stop.
-
-**Out of time.** A scheduled run has a deadline, and `start` exits 6 when less than 15 minutes are left. Move the issue to **Needs decision**, remove `agent-working`, comment `[parent] Out of time after <step>; move it back to Ready for agent to continue.` with the last worker's report, and end the run. When the issue comes back, continue from the last report on it, as you skip design after an approval.
-
-1. **Design** (skip it when the design was approved). Brief: the issue, {{owner.name}}'s change requests if this is a redesign. Report: the design note's first line and anything the builder must know.
-2. **Gate.** Four-eyes designs wait for {{owner.name}}: move the issue to **Needs decision**, remove `agent-working`, comment `[parent] Design ready for your approval (see the design note). Approve: move this back to Ready for agent. Changes: comment them, then move it back.` End the run.
-3. **Build.** Brief: the issue, the design note (pasted or linked), the branch name. Report: PR links, worktree paths, tests with results, what wasn't checked. Keep the builder's id.
-4. **Review and test.** Brief: the issue, design note, PRs, worktrees, the builder's report. Report: APPROVE or CHANGES, the numbered list, test evidence. Keep the reviewer's id.
-5. **Fix rounds, at most 2.** CHANGES: write a round file headed "{{linear.team}}-n review round <n>" with the reviewer's numbered list, and run `node "{{paths.skills}}/automations/worker-run.mjs" continue <builder's id> --brief <round file>`. It prints the new id; wait for it. Then `continue` the reviewer the same way, with the builder's answer, for a re-review. Still CHANGES after round 2, or builder and reviewer disagree on what the issue asks: **Needs decision** with both sides and your recommendation, remove `agent-working`, stop.
-6. **Workers fail** (`wait` exits 1, with the end of the worker's output): start it once more with the same brief. Fails again: comment, **Needs decision**, remove `agent-working`, stop.
+1. **Design** (skip if approved): brief issue + {{owner.name}}'s change requests. Report: note's first line + builder notes.
+2. **Gate:** move to **Needs decision**, remove `agent-working`, comment `[parent] Design ready for your approval (see the design note). Approve: move this back to Ready for agent. Changes: comment them, then move it back.` Stop.
+3. **Build:** brief issue, design note, branch name. Report: PR links, worktree paths, test results, not checked. Keep builder ID.
+4. **Review & test:** brief issue, design note, PRs, worktrees, builder report. Report: verdict, numbered list, test evidence. Keep reviewer ID.
+5. **Fix rounds (max 2):** on CHANGES, write a round file headed `{{linear.team}}-n review round <n>` with the numbered list and run `node "{{paths.skills}}/automations/worker-run.mjs" continue <builder-id> --brief <round-file>`, wait for it, then `continue` reviewer with builder's reply. Still CHANGES after round 2 or disagreement → **Needs decision** with both sides + recommendation, remove `agent-working`, stop.
+6. **Worker failure** (`wait` exit 1): retry once with the same brief; fails again → comment, **Needs decision**, remove `agent-working`, stop.
 
 {{/if}}
 ## {{#if fourEyes.on}}5{{else}}4{{/if}}. Hand back
 
-Move the issue to **In Review** (or **Done** when no PR was needed, with the result in the comment), remove `agent-working`, and comment:
+Move to **In Review** (or **Done** if no PR), remove `agent-working`, and comment:
 
-```
+```markdown
 [parent] Ready for review.
 {{#if fourEyes.on}}
 - Size: one agent | four eyes
 {{/if}}
 - Design: <design note link, or "plan above">
 - PRs: <links>
-- Review / test: <"self-review" or "APPROVE by <the reviewer's agent and model> after n round(s)">; <one line of test evidence>
+- Review / test: <"self-review" or "APPROVE by <agent/model> after n round(s)">; <1-line test evidence>
 - Tests: <commands and results>
-- Your questions: <answers to questions {{owner.name}} asked in comments, or leave out>
+- Your questions: <answers to {{owner.name}}'s comment questions, or omit>
 - Not checked: <…>
 - After merge: <migrations, deploy order, or "nothing">
-- Overlaps: <other open PRs touching the same files, or "none">
+- Overlaps: <other open PRs touching same files, or "none">
 ```
 
-Follow-ups you or a worker found become **Triage** issues with Source `follow-up`, related to this one.
+File any follow-ups as related **Triage** issues (Source `follow-up`).

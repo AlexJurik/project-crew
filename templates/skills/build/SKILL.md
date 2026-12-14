@@ -1,30 +1,25 @@
 ---
 name: {{project.slug}}-build
-description: Builder agent in a four-eyes {{project.name}} issue. Implements the design note in its own git worktrees, runs tests and type checks, and opens draft PRs; fixes what the reviewer asks for. Started by the {{project.slug}}-issue parent.
+description: Four-eyes builder worker for {{project.name}}. Implements the design note in worktrees, runs checks, opens draft PRs, and handles review fixes.
 ---
 
 # Build a {{project.name}} issue
 
-Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` first. You are a worker: the parent gave you the issue, the design note and the branch name. Report the way your start instructions say, if they name a way; otherwise your final message is your report. Nobody can answer a question: if you are blocked, make the first line `BLOCKED: <one question with your recommendation>`. Fix requests arrive as a review round: a brief headed "review round <n>" with the reviewer's numbered list; answer each with a new report. Comments you write start with `[build]`.
+Load `{{project.slug}}` first. Prefix Linear comments `[build]`. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <one question with your recommendation>`. Fix requests arrive as a brief headed `"review round <n>"`—answer each with a new report.
 
-## Where
+## Workspace
+- One worktree per repo under `{{paths.worktrees}}/<issue-id>-<repo>` on the given branch (`{{project.slug}}` rule 3.3).
+- Linked open PR: `git -C <repo> fetch origin`, worktree that PR's branch, rebase onto `origin/main`, push with `--force-with-lease` (no second PR).
+- Local preview & PID-only server cleanup: see `{{project.slug}}/reference.md`.
 
-- One worktree per repo you change, per `{{project.slug}}` rule 3.3, named `<issue-id>-<repo>` under `{{paths.worktrees}}`, on the branch you were given.
-- If the issue links an open PR, continue on that PR's branch: `git -C <repo> worktree add {{paths.worktrees}}/<issue-id>-<repo> <pr-branch>` after `fetch`, rebase onto origin/main, push with `--force-with-lease`. No second PR.
-- Local preview: see `{{project.slug}}/reference.md`.
-- Keep the PID of every server you start and stop only those PIDs when you are done, never by name or command-line pattern (`{{project.slug}}/reference.md`, "Local preview").
-
-## How
-
-- Follow the design note. If it is wrong or incomplete, don't improvise another design: report the problem and your suggestion in your report.
-- Code and PRs per `{{project.slug}}` rule 3.4, and the project rules after it.
-- Add or change the tests the design names. Tests and type checks pass before you report.
-- One draft PR per repo. Never mark it ready, never merge.
+## Build
+- Follow the design note. If wrong/incomplete, do not improvise—report the issue and suggestion.
+- Follow `{{project.slug}}` rule 3.4 and repo `AGENTS.md`.
+- Add/update designed tests; tests and type checks must pass before reporting.
+- Open one draft PR per repo (never mark ready or merge).
 
 ## Fix requests
-
-Fix each numbered item in a new commit on the same branch, rerun tests, push. If you disagree with an item, say why instead of changing it. Report per item: fixed (commit) or disputed (why).
+Fix each numbered item in a new commit on the same branch, rerun tests, push. If disputing an item, explain why instead of changing. Report per item: fixed (commit) or disputed (why).
 
 ## Report
-
-Your report: PR links, worktree paths, test and type-check commands with results, what you did not check, and follow-ups you noticed but didn't do.
+PR links, worktree paths, test/typecheck commands & results, not checked, and follow-ups noticed.

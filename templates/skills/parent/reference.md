@@ -1,84 +1,68 @@
 # {{project.name}} reference
 
-Facts that change. Keep them here, once; skills link to this file. Fix a fact here when you find it wrong.
+Variable facts kept in one place. Fix any fact here if you find it wrong.
 
-## The product
-
-- {{project.summary}}
-- Customers: {{project.customers}}.
-- Goal now: {{project.goal}}
-- Markets: {{project.markets}}. Languages: {{project.languages}}.
+## Product
+- **What:** {{project.summary}}
+- **Customers:** {{project.customers}}.
+- **Goal:** {{project.goal}}
+- **Markets & languages:** {{project.markets}}. Languages: {{project.languages}}.
 <!-- FILL: plans and prices, the main features, and where the product's own words live (site copy, glossary). Keep it to what an agent must look up. -->
 
-## Repos
+## Repos (`{{paths.root}}`)
 
-| Folder under `{{paths.root}}` | GitHub | What | Linear Area |
+| Folder | GitHub | What | Linear Area |
 |---|---|---|---|
 {{#each repos}}
 | `{{.folder}}` | {{.github}} | {{.what}} | `{{.area}}` |
 {{/each}}
-| `{{skillsRepo.folder}}` | {{#if skillsRepo.github}}{{skillsRepo.github}}{{else}}none yet{{/if}} | These skills and the automation scripts | `skills` |
-| `{{worktreesFolder}}` | none | Agents' own git worktrees | — |
+| `{{skillsRepo.folder}}` | {{#if skillsRepo.github}}{{skillsRepo.github}}{{else}}none yet{{/if}} | Skills & automations | `skills` |
+| `{{worktreesFolder}}` | none | Agent git worktrees | — |
 
 <!-- FILL: other folders under the root an agent may meet (local-only folders with no remote, a root that is not a repo), or delete this comment. -->
 
 ## Local preview
-
 <!-- FILL: how to run each repo locally (commands, ports, env files a new worktree lacks, test accounts or demo modes), and how to stop a server you started without touching processes other sessions run (by its own PID, never by name). -->
 
-## Data agents may read
-
+## Read-only data sources
 <!-- FILL: each source with how to reach it read-only: production database (command, read-only user), analytics (tool and project id, what it covers and since when), SEO tool, payments dashboard. Say what each does NOT cover. -->
 
 ## Linear
-
-- Workspace {{linear.workspace}}, project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}} in team `{{linear.team}}`. The team is shared with other products, each in its own project: filter by project (`{{project.slug}}-linear`).
-- Board guide: the project document "How this board works".
-- Linear's GitHub app links PRs whose branch holds the issue ID.
+- Workspace {{linear.workspace}}, shared team `{{linear.team}}`, project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}}. Filter by project (`{{project.slug}}-linear`). Board guide doc: "How this board works". Branches with the issue ID auto-link PRs.
 
 ## Scheduled jobs
-
 {{#if automations}}
-Run by {{scheduler.label}} on {{agents.automation.label}}, in `{{paths.root}}`, time zone {{project.timezone}}. Each job's prompt only points at its skill, so changing a skill changes the job.
-
+Run by {{scheduler.label}} on {{agents.automation.label}}, in `{{paths.root}}`, TZ {{project.timezone}}.
 {{#each automations}}
 - **{{.name}}** (`{{.schedule}}`): skill `{{.skill}}`{{#if .precheck}}, precheck `{{.precheck}}`{{/if}}{{#if .ownAgent}}, on {{.agent.label}}{{/if}}.
 {{/each}}
-
-- Run one now: {{scheduler.runNow}}.
-- Past runs: {{scheduler.history}}.
 {{else}}
 None.
 {{/if}}
 <!-- FILL: anything about this crew's scheduler an agent must know (how the unattended runs get their permissions, where the Linear API key for the precheck lives, a job made by hand). Delete this line if there is nothing. -->
 
 ## Tooling
-
-What {{owner.name}} agreed for this crew (`tooling` in `crew.json`). Change it only with {{owner.name}}, through project-crew mode B.
-
+Agreed in `crew.json` (`tooling`); change only with {{owner.name}} via `project-crew` mode B.
 - Machine: {{tooling.os}}.
 - Scheduler: {{scheduler.label}}. Run a job now: {{scheduler.runNow}}. Past runs: {{scheduler.history}}.
-- Agents and their commands (`{model}`, `{effort}` and the role's `args` are filled in; a part in [brackets] is left out when its value is empty):
+- Agents (`[brackets]` = optional when empty):
 {{#each toolingText.agents}}
   - `{{.id}}`: `{{.run}}`, prompt {{.prompt}}, report {{.report}}{{#if .models}}; models: `{{.models}}`{{/if}}.
 {{/each}}
 {{#if fourEyes.on}}
-- Four-eyes workers ({{fourEyes.shape}}): `node "{{paths.skills}}/automations/worker-run.mjs" start --issue <id> --role <design|build|review> <flags from automations/worker-launch.mjs> --brief <file>` prints the worker's id; `wait <id>` (exit 0 done, 5 not done, 1 failed or out of its time, 6 from `start` or `continue`: no time left); `continue <id> --brief <round file>` for a review round. Briefs go in files; never heredocs.
+- Four-eyes workers ({{fourEyes.shape}}): `node "{{paths.skills}}/automations/worker-run.mjs" start --issue <id> --role <design|build|review> <flags from worker-launch.mjs> --brief <file>` → worker ID; `wait <id>` (0 done, 5 running, 1 failed/timeout, 6 out of time); `continue <id> --brief <round file>`. Briefs go in files, never heredocs.
 {{#if toolingText.workers.start}}
-  - The runner's commands: start `{{toolingText.workers.start}}`; status `{{toolingText.workers.status}}`{{#if toolingText.workers.send}}; send `{{toolingText.workers.send}}`{{/if}}.{{#if fourEyes.wakesParent}} The runner wakes the parent when a worker reports.{{/if}}
+  - The runner's commands: start `{{toolingText.workers.start}}`; status `{{toolingText.workers.status}}`{{#if toolingText.workers.send}}; send `{{toolingText.workers.send}}`{{/if}}.{{#if fourEyes.wakesParent}} Wakes parent on report.{{/if}}
 {{/if}}
-  - Each worker's folder: `~/.project-crew/workers/{{project.slug}}/<issue>/<role>-<n>/` with `brief.md`, `report.md`, `log.txt` and `status.json`.
-  - Time limits: a worker stops after `CREW_WORKER_TIMEOUT_MINUTES` (default 60), and 5 minutes before a scheduled run's deadline (`CREW_JOB_DEADLINE`, set by `run-job.mjs`). `start` refuses when less than 15 minutes are left.
-  - Models {{owner.name}} chose (`agents` in `crew.json`): design {{agents.design.label}}; build {{agents.build.label}}; review {{agents.review.label}}. `worker-launch.mjs` checks each, cached for a day in `~/.project-crew/model-checks.json`.
+  - Worker folder: `~/.project-crew/workers/{{project.slug}}/<issue>/<role>-<n>/` (`brief.md`, `report.md`, `log.txt`, `status.json`). Timeout: `CREW_WORKER_TIMEOUT_MINUTES` (default 60) or 5 min before `CREW_JOB_DEADLINE`; `start` refuses with <15 min left.
+  - Chosen models (`crew.json`): design {{agents.design.label}}; build {{agents.build.label}}; review {{agents.review.label}} (checked by `worker-launch.mjs`, cached 1d in `~/.project-crew/model-checks.json`).
 {{else}}
-- Four-eyes workers: none; the issue worker works in one-agent mode.
+- Four-eyes workers: none (one-agent mode).
 {{/if}}
-- Browser for screenshots: {{tooling.browser}}.
-- Linear: {{tooling.linear}}. The issue worker's precheck asks Linear's API with the key in `LINEAR_API_KEY` or `~/.project-crew/linear-api-key`.
-- Skill folders the agents read: {{#each tooling.skillDirs}}`{{.}}` {{/each}}{{#unless tooling.skillDirs}}none agreed{{/unless}}.
-- Workspace instruction files: `AGENTS.md`{{#each tooling.instructionFiles}}, `{{.path}}`{{/each}}.
-- Unattended runs can't answer permission prompts: what they may do comes from the agents' own settings, or `agents.<role>.args` in `crew.json`.
+- Browser: {{tooling.browser}}.
+- Linear: {{tooling.linear}}. Precheck uses `LINEAR_API_KEY` or `~/.project-crew/linear-api-key`.
+- Skill folders: {{#each tooling.skillDirs}}`{{.}}` {{/each}}{{#unless tooling.skillDirs}}none agreed{{/unless}}.
+- Workspace instructions: `AGENTS.md`{{#each tooling.instructionFiles}}, `{{.path}}`{{/each}}. Unattended permissions come from agent settings or `agents.<role>.args`.
 
 ## Known quirks
-
 <!-- FILL: checks that always fail on branches, tools that misbehave on this OS, anything that cost an agent time once. Empty is fine at the start: write "None yet." -->

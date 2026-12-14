@@ -1,156 +1,88 @@
 ---
 name: {{project.slug}}-linear
-description: How to create, find and update issues on the {{project.name}} Linear board (project {{linear.project}} in the shared team {{linear.team}}): tools, states, labels, the issue template, duplicate checks, and how scheduled roles propose work. Child of the {{project.slug}} skill; load it whenever a {{project.name}} session logs work, findings or decisions on Linear.
+description: How to read, create, comment on, and update {{project.name}} Linear issues (project {{linear.project}}, team {{linear.team}}). Load whenever logging or updating Linear.
 ---
 
-# The {{project.name}} Linear board
+# {{project.name}} Linear board
 
-Parent: `{{project.slug}}` (it says *when* to log). This skill says *how*.
+Parent: `{{project.slug}}` (*when* to log). This skill says *how*. Board: project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}} in shared team `{{linear.team}}`.
 
-Board: project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}} in team `{{linear.team}}`. The people's guide is the project document "How this board works".
-
-## The team is shared; the project is yours
-
-Team `{{linear.team}}` holds other products too, each in its own Linear project (Linear's free plan has few teams, so every product shares this one). Their issues have the same `{{linear.team}}-` prefix, the same states and the same labels. So:
-
-- **Every list and search filters by project `{{linear.project}}`** (the project filter of whatever tool you use). A team-only query returns other products' issues.
-- **Every issue you create is in project `{{linear.project}}`.**
-- **Never read, comment on, move or label an issue of another project**, even when its ID or title looks like yours. If one turns up, check its project before you act.
-- States and labels belong to the team: never rename or delete one; other projects use it.
+## Shared team rule
+Team `{{linear.team}}` holds multiple products.
+- **Always filter and create with project `{{linear.project}}`.**
+- **Never read, comment on, move, or label another project's issue** (verify project before acting). Never rename or delete team states/labels.
 
 ## Tools
-
-Reach Linear with: {{tooling.linear}} (`{{project.slug}}/reference.md`, "Tooling"). Whatever the tool, these are the operations, always in project `{{linear.project}}`:
-
-- **find**: list or search issues, filtered by project and state;
-- **read**: one issue (check that its project is `{{linear.project}}`) and all its comments;
-- **create**: an issue in the project, with its state and labels;
-- **comment**: on an issue;
-- **move**: set an issue's state;
-- **link a PR**: attach the PR's URL to the issue;
-- **add or remove one label**, such as `agent-working`. A call that sets the label list replaces all labels: pass the full set.
-
-Write long bodies to a temp file outside the repos when the tool takes a file.
+Reach Linear with: {{tooling.linear}} (`{{project.slug}}/reference.md`, "Tooling"). Operations in project `{{linear.project}}`: find (filtered by project/state), read (issue + all comments), create (with state/labels), comment, move, link PR, and add/remove labels (note: setting the full label list replaces existing labels). Write long bodies to a temp file outside repos when the tool accepts a file.
 
 ## States
 
-| State | Who sets it | Use it for |
+| State | Who sets it | Use |
 |---|---|---|
-| Triage | Any agent | A suggestion {{owner.name}} hasn't looked at |
-| Backlog | {{owner.name}} | Accepted, not scheduled |
-| Needs decision | Any agent | Blocked on {{owner.name}}; the latest comment holds the question |
-| Ready for agent | **{{owner.name}} only** | The queue the issue worker takes from{{#if roles.implementation}}, at most {{roles.implementation.maxIssues}} at a time{{/if}}. Also how {{owner.name}} approves a design: moving the issue back here |
-| In Progress | The agent doing it | Work has started |
-| In Review | The agent doing it | Draft PRs linked, or a result waiting for {{owner.name}} to read |
-| Done | GitHub on merge, or the agent when no PR was needed | Finished |
-| Canceled / Duplicate | {{owner.name}}, or an agent for its own duplicate | Not doing it |
+| Triage | Any agent | Unreviewed suggestion |
+| Backlog | {{owner.name}} | Accepted, unscheduled |
+| Needs decision | Any agent | Blocked on {{owner.name}} (latest comment = question) |
+| Ready for agent | **{{owner.name}} only** | Issue-worker queue{{#if roles.implementation}} (max {{roles.implementation.maxIssues}} active){{/if}}; also approves a design |
+| In Progress | Working agent | Work started |
+| In Review | Working agent | Draft PRs linked or result ready for {{owner.name}} |
+| Done | GitHub on merge, or agent (no-PR work) | Finished |
+| Canceled / Duplicate | {{owner.name}}, or agent for own duplicate | Not doing |
 
 ## Labels
-
 Every issue gets:
-
-- **Area**, one or more: {{#each labels.areas}}`{{.}}` {{/each}}(`skills` is these skills and the automations).
-- **Type**, one: {{#each labels.types}}`{{.}}` {{/each}}
-- **Source**, one: where it came from.
-  - `session`: an interactive session (someone talking to an agent).
-  - `follow-up`: found while an agent worked another issue.
+- **Area** (1+): {{#each labels.areas}}`{{.}}` {{/each}}(`skills` = skills & automations).
+- **Type** (1): {{#each labels.types}}`{{.}}` {{/each}}
+- **Source** (1):
+  - `session`: interactive session.
+  - `follow-up`: found while working another issue.
 {{#each sourceLabels}}
   - `{{.name}}`: {{.what}}.
 {{/each}}
-- `human-only` when only {{owner.name}} can do it: deploys, production migrations, billing, merges, sign-ins.
-{{#if roles.implementation}}
-- `agent-working`: set and removed only by the agent working the issue for the issue worker. The precheck starts a new run only while fewer than {{roles.implementation.maxIssues}} open issues of the project have it.
-- `four-eyes`: {{owner.name}} wants design, build and an independent review/test for this issue, whatever its size (`{{project.slug}}-issue` section 2).
-{{/if}}
+- **Optional:** `human-only` ({{owner.name}}-only ops: deploys, migrations, billing, merges, sign-ins){{#if roles.implementation}}, `agent-working` (issue-worker lock, max {{roles.implementation.maxIssues}} open in `{{linear.project}}`), `four-eyes` (force design/build/review){{/if}}.
 
-## Before creating: look for duplicates
+## Duplicate check
+Before creating, search `{{linear.project}}` open issues and issues closed in the last 60 days using 2–3 distinctive words. Match found → comment instead. Link related issues (`relatedTo` / `blockedBy`).
 
-Search project `{{linear.project}}`'s open issues and those closed in the last 60 days with two or three distinctive words from your title. If one matches, comment on it instead. Link related issues ("related to {{linear.team}}-n", or `relatedTo` / `blockedBy` in `save_issue`).
+## Issue template
+Write short, jargon-free sentences for {{owner.name}}; outcome-based title (e.g. "Retry a failed upload automatically").
 
-## Writing an issue
-
-Write for {{owner.name}}: short sentences, the same word for the same thing, no jargon they didn't use. The title says the outcome, for example "Retry a failed upload automatically", not "Investigate uploads".
-
-```
+```markdown
 ## Goal
-One or two sentences: what changes for a customer or visitor.
+1–2 sentences: what changes for a customer or visitor.
 
 ## Context
-What you saw, with links (PRs, files, numbers, the session that found it).
+Evidence + links (PRs, files, numbers, session).
 
 ## Acceptance criteria
 - [ ] Checkable statements.
 
 ## Repos and deploy order
-Which repos; which part deploys first.
+Repos touched; deploy sequence.
 
 ## Decisions already made
-What {{owner.name}} decided. Agents don't reopen these.
+{{owner.name}}'s decisions (do not reopen).
 
 ## Out of scope
 What not to touch.
-```
 
-Put file lists, plans, queries and logs at the end in a collapsible section (Linear opens one with `>>>` and its title, and closes it with `>>>` on its own line):
-
-```
 >>> Agent notes
-…
+File lists, plans, queries, logs.
 >>>
 ```
 
 ## Comments
+Agents may post via {{owner.name}}'s account, so **a comment without a `[name]` prefix is {{owner.name}}'s** and overrides the description. Always start comments with `[<agent>]`, `[parent|design|build|review]`, or `[<Source>]`.
 
-Agents may post through {{owner.name}}'s Linear account, so the author shown can be {{owner.name}}. The prefix is how everyone tells comments apart: **a comment without a `[name]` prefix is {{owner.name}}'s**, and it overrides the description.
+Standard hand-off:
 
-Start every comment with your name in brackets: your agent's name in a session (such as `[<agent>]`), your role in the issue worker (`[parent]`, `[design]`, `[build]`, `[review]`), or the job's Source label such as `[product-owner]`. Say what happened, then what's next. For a hand-off:
-
-```
+```markdown
 [<agent>] Ready for review.
 - PRs: <links>
 - Tests: <commands and results>
-- Not checked: <for example, not checked in a browser>
+- Not checked: <…>
 - After merge: <migrations, deploy order, or "nothing">
-- Overlaps: <other open PRs touching the same files, or "none">
+- Overlaps: <other open PRs touching same files, or "none">
 ```
 
-## Proposing work
-
-The scheduled roles that review and suggest (product owner, scaling, marketing, sales, digest and the like) share these rules. Their own skill says what to look at; this section says how to hand it over.
-
-**Never:**
-
-- Move an issue to Backlog, Ready for agent, In Progress or Done. Proposals go to **Triage**; questions to **Needs decision**. {{owner.name}} approves by moving an issue to Ready for agent.
-- Build, publish, post, send messages or emails, or change setup in any tool. Drafts go in issues.
-- Write a customer's or person's name or email into Linear or a report.
-
-**Ground first.** Read project `{{linear.project}}`'s open issues in your area and its issues with your Source from the last 90 days, **Canceled** ones too: Canceled means {{owner.name}} said no, so propose it again only with new evidence and say what is new. Read your last report and its comments: {{owner.name}}'s comments there ("file idea 4", "drop 2", "dig into 3") are instructions for this run; do them first.
-
-**Rank ideas** by impact on the goal ({{project.goal}}), then confidence (numbers, customer words, a competitor fact; a hunch alone is low), then effort after looking at the code. Drop hunch-only ideas unless they are cheap to test; then propose the test.
-
-**The report, every run:** a Linear document in project {{linear.project}}, titled `<Role> <YYYY-MM-DD>`:
-
-```
-# <Role> <date>
-<one line: the most important thing>
-
-## Numbers
-What moved, with the periods compared.
-
-## What I found
-The evidence behind the ideas, each point with its source.
-
-## Ideas, ranked
-| # | Idea | Kind | Impact | Confidence | Effort | Filed as |
-Every idea, filed or not; one or two lines each below the table.
-
-## Questions for {{owner.name}}
-At most 3, each with your recommendation.
-
-## Earlier ideas
-What happened on the board to the last report's ideas.
-```
-
-**Issues, at most 3 new per run:** {{owner.name}}'s requests from report comments first, then the top ideas. A choice only {{owner.name}} can make (a price, a market, a budget) is a **Needs decision** issue with one question and your recommendation; it counts toward the 3. Each issue: **Triage**, your Source label, its Areas and Type, the template above, written so the issue worker can do it the day it moves to Ready for agent, with a link to the report. New evidence for an existing issue is a comment on it, not a new issue.
-
-If Linear is unreachable, put the whole report in the final message and list the issues you would have created.
+## Proposing roles
+Proposing roles also load [proposing.md](proposing.md).
