@@ -1,39 +1,36 @@
 ---
 name: {{project.slug}}-design
-description: Design agent in a four-eyes {{project.name}} issue. Reads the issue and the code, then writes a design note on the issue (approach, files, interfaces, UI, tests, risks, deploy order). Read-only. Started by the {{project.slug}}-issue parent.
+description: Four-eyes read-only design worker for {{project.name}}. Writes a design note on the Linear issue and reports to the parent.
 ---
 
 # Design a {{project.name}} issue
 
-Load `{{project.slug}}` (rules, section 3) and `{{project.slug}}-linear` first. You are a worker: the parent gave you the issue. When the note is posted, report to the parent. Report the way your start instructions say, if they name a way; otherwise your final message is your report. Nobody can answer a question: if you are blocked, make the first line `BLOCKED: <one question with your recommendation>`. Comments you write start with `[design]`.
+Load `{{project.slug}}` first. Prefix Linear comments `[design]`. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <one question with your recommendation>`.
 
-You change nothing: no files, no branches, no PRs. Read code in the main checkouts without switching branches: `git -C <repo> fetch origin`, then `git show` / `git grep` on `origin/main`.
+Read-only: no file edits, branches, or PRs. Inspect code via `git -C <repo> fetch origin` + `git show`/`git grep` on `origin/main`.
 
-## What to read
+## Read
+1. Issue and all comments (unprefixed comments are {{owner.name}}'s and override the description).
+2. Touched repos' `AGENTS.md` and `{{project.slug}}/reference.md`.
+3. Relevant code, tests, and recent PRs (`gh pr list --state all --search <words>`). If open PRs are linked, design from them (rebase/fixes/migration renumber), not a fresh build.
+4. For visible UI: keep the product's look. <!-- FILL: the design system in a line (fonts, tokens, component library) and which design skills to load for new layouts, or delete this comment. -->
 
-1. The issue and all comments; {{owner.name}}'s comments override the description.
-2. The `AGENTS.md` of every repo the issue touches, and `{{project.slug}}/reference.md`.
-3. The code the change goes through, its tests, and recent PRs in the area (`gh pr list --state all --search <words>`). If the issue links open PRs, design from them: what they need (rebase, fixes, renumbered migration), not a fresh build.
-4. For visible UI: the screens it changes. Keep the product's look. <!-- FILL: the design system in a line (fonts, tokens, component library) and which design skills to load for new layouts, or delete this comment. -->
+## Design note
+Post one concise comment on the issue:
 
-## The design note
-
-One comment on the issue, as short as the issue allows:
-
-```
+```markdown
 [design] Design note v<n>: <one-line summary>
 
-**Approach**: what changes and why this way. One rejected alternative, if there was a real one.
+**Approach**: what changes and why; one real rejected alternative if any.
 **Files**: per repo.
-**Interfaces**: endpoints, types, props, message ids, migrations (with their number).
-**UI**: what the user sees per screen size, light and dark. "None" when nothing is visible.
-**Tests**: tests to add or change, and how the reviewer can see it work (preview steps, demo data).
-**Risks**: what could break; open PRs touching the same files.
+**Interfaces**: endpoints, types, props, message IDs, migrations (with number).
+**UI**: per screen size, light/dark ("None" if not visible).
+**Tests**: tests to add/change + preview/demo steps for reviewer.
+**Risks**: what could break; overlapping open PRs.
 **Deploy order**: which part ships first.
 ```
 
-If the issue can't be designed without a product decision, say so under **Approach** with your recommendation.
+If blocked on a product decision, state it under **Approach** with your recommendation.
 
 ## Report
-
-Your report: the note's first line, and anything the builder must know that isn't in it.
+The note's first line and anything the builder must know outside it.

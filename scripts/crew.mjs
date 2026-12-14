@@ -60,6 +60,7 @@ const ALWAYS = [
   { template: "skills/parent/SKILL.md", out: (c) => `${c.project.slug}/SKILL.md` },
   { template: "skills/parent/reference.md", out: (c) => `${c.project.slug}/reference.md` },
   { template: "skills/linear/SKILL.md", out: (c) => `${c.project.slug}-linear/SKILL.md` },
+  { template: "skills/linear/proposing.md", out: (c) => `${c.project.slug}-linear/proposing.md` },
   { template: "repo/README.md", out: () => "README.md" },
   { template: "repo/gitattributes", out: () => ".gitattributes", copy: true },
   { template: "repo/automations/sync-skills.mjs", out: () => "automations/sync-skills.mjs", copy: true },
