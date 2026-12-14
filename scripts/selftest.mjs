@@ -76,7 +76,11 @@ function renderVariant(crew, root, name, change = (config) => config) {
   run("render.mjs", [path.join(root, `${name}.json`), "--out", out]);
   writeFileSync(path.join(out, "crew.json"), JSON.stringify(config));
   const file = (relative) => readFileSync(path.join(out, relative), "utf8");
-  const read = (suffix) => file(suffix ? `${crew.project.slug}-${suffix}/SKILL.md` : `${crew.project.slug}/reference.md`);
+  const read = (suffix) => {
+    if (suffix === "ops") return file(`${crew.project.slug}/ops.md`);
+    if (suffix === "decisions") return file(`${crew.project.slug}/decisions.md`);
+    return file(suffix ? `${crew.project.slug}-${suffix}/SKILL.md` : `${crew.project.slug}/reference.md`);
+  };
   return { out, config, file, read, has: (relative) => existsSync(path.join(out, relative)) };
 }
 
@@ -166,8 +170,8 @@ function checkJobAgents(crew, root) {
     ...config,
     tooling: { ...config.tooling, scheduler: { label: "my-scheduler", create: ["my-scheduler", "add", "{name}", "{cron}", ["--model", "{model}"], "--run", "{command}"], list: ["my-scheduler", "list"] } },
   }));
-  const reference = agreed.read("");
-  assert(reference.includes(`skill \`${crew.project.slug}-daily-digest\`, on agent-a, model-small.`) && !reference.includes(`skill \`${crew.project.slug}-pr-hygiene\`, on`), "the reference names a job's own agent, and only that one");
+  const ops = agreed.read("ops");
+  assert(ops.includes(`skill \`${crew.project.slug}-daily-digest\`, on agent-a, model-small.`) && !ops.includes(`skill \`${crew.project.slug}-pr-hygiene\`, on`), "ops.md names a job's own agent, and only that one");
   const config = path.join(root, "job-agent.json");
   const plan = run("automations.mjs", [config]);
   assert(plan.includes(`my-scheduler add "${digest}" "30 8 * * *" --model model-small --run`), "an agreed create command gets a job's own agent and model");
@@ -201,7 +205,7 @@ async function checkSchedules() {
 
 function checkSchedulers(crew, root) {
   const windows = renderVariant(crew, root, "scheduler-windows", (config) => ({ ...config, roles: { ...config.roles, implementation: { enabled: false } } }));
-  assert(windows.read("").includes("- Scheduler: Windows Task Scheduler. Run a job now: ") && windows.read("").includes("schtasks /Run"), "the reference names the agreed scheduler and how to run a job now");
+  assert(windows.read("ops").includes("- Scheduler: Windows Task Scheduler. Run a job now: ") && windows.read("ops").includes("schtasks /Run"), "ops.md names the agreed scheduler and how to run a job now");
   const file = path.join(root, "scheduler-windows.json");
   for (const way of ["cron", "windows-task", "by hand"]) {
     const plan = run("automations.mjs", [file, "--scheduler", way]);
@@ -213,9 +217,9 @@ function checkSchedulers(crew, root) {
   const xml = taskXml(loaded, hygiene, false).replaceAll("&quot;", '"');
   assert(acme.out && xml.includes('--name "Acme PR hygiene"'), "Task Scheduler gets a job name with spaces (and no s) quoted");
   const byHand = renderVariant(crew, root, "scheduler-hand", (config) => ({ ...config, tooling: { ...config.tooling, scheduler: { label: "my-scheduler" } } }));
-  assert(byHand.read("").includes("Run by my-scheduler") && byHand.read("").includes("- Scheduler: my-scheduler."), "another scheduler is named in the reference");
+  assert(byHand.read("ops").includes("Run by my-scheduler") && byHand.read("ops").includes("- Scheduler: my-scheduler."), "another scheduler is named in ops.md");
   const none = renderVariant(crew, root, "scheduler-none", (config) => ({ ...config, tooling: { ...config.tooling, scheduler: undefined } }));
-  assert(none.read("").includes("nobody (jobs are run by hand)"), "without a scheduler the jobs are run by hand");
+  assert(none.read("ops").includes("nobody (jobs are run by hand)"), "without a scheduler the jobs are run by hand");
 }
 
 // ---- Rendered crews: run, background, none -----------------------------------------
@@ -249,14 +253,15 @@ function fixtureCrew(crew, change = {}) {
 function checkRunShape(crew, root) {
   const shaped = renderVariant(fixtureCrew(crew), root, "shape-run");
   const issue = shaped.read("issue");
-  assert(issue.includes('worker-run.mjs" start') && issue.includes('worker-run.mjs" wait') && issue.includes('worker-run.mjs" continue') && issue.includes("Run `wait` again, nothing in between"), "shape run: the issue worker starts, waits for and continues workers with worker-run.mjs");
-  assert(issue.includes('worker-launch.mjs" <launch>') && issue.includes("(with my-browser-tool)") && shaped.read("review").includes("with my-browser-tool"), "shape run: launch flags are checked, and screenshots use the agreed browser");
-  assert(["design", "build", "review"].every((role) => shaped.read(role).includes("Report the way your start instructions say")), "the worker skills report the generic way");
-  const reference = shaped.read("");
-  assert(reference.includes("## Tooling") && reference.includes("- Machine: my-os 1.0.") && reference.includes("`agent-a`: `agent-a run [--model {model}] [--effort {effort}] {args}`") && reference.includes("- Linear: my-linear-tool."), "the reference has a Tooling section with the agreed values");
+  assert(issue.includes('worker.mjs" run') && issue.includes('worker.mjs" wait') && issue.includes('worker.mjs" continue') && issue.includes("run `wait <id>` again, nothing in between"), "shape run: the issue worker starts, waits for and continues workers with worker.mjs");
+  assert(issue.includes("(with my-browser-tool)") && shaped.read("review").includes("with my-browser-tool"), "shape run: screenshots use the agreed browser");
+  assert(["design", "build", "review"].every((role) => shaped.read(role).includes("Report the way your start instructions say") && !shaped.read(role).includes(`${crew.project.slug}-linear`)), "the worker skills report the generic way without loading linear");
+  const ops = shaped.read("ops");
+  assert(ops.includes("## Tooling") && ops.includes("- Machine: my-os 1.0.") && ops.includes("`agent-a`: `agent-a run [--model {model}] [--effort {effort}] {args}`") && ops.includes("- Linear: my-linear-tool."), "ops.md has a Tooling section with the agreed values");
+  assert(shaped.read("decisions").includes("decisions & preferences") && shaped.has(`${crew.project.slug}-linear/proposing.md`), "decisions.md and linear/proposing.md are rendered");
   assert(shaped.read("linear").includes("Reach Linear with: my-linear-tool"), "the Linear skill names the agreed way to Linear");
   assert(shaped.file("_workspace/MY-AGENT.md") === "Read AGENTS.md first.\n" && shaped.file("README.md").includes("`/made/up/skills-a` `/made/up/skills-b`"), "the instruction files and skill folders come from tooling");
-  assert(shaped.has("automations/worker-run.mjs") && shaped.has("automations/worker-launch.mjs") && shaped.has("automations/command-template.mjs"), "shape run: the worker scripts are rendered");
+  assert(shaped.has("automations/worker.mjs") && shaped.has("automations/worker-run.mjs") && shaped.has("automations/worker-launch.mjs") && shaped.has("automations/command-template.mjs"), "shape run: the worker scripts are rendered");
   return shaped;
 }
 
@@ -264,8 +269,8 @@ function checkBackgroundShape(crew, root) {
   const workers = { shape: "background", start: ["runner", "start", "{briefFile}", "{title}"], status: ["runner", "status", "{runnerId}"], send: ["runner", "send", "{runnerId}", "{briefFile}"], wakesParent: true };
   const shaped = renderVariant(fixtureCrew(crew, { workers }), root, "shape-background");
   const issue = shaped.read("issue");
-  assert(issue.includes("End your turn; you are woken when the worker reports") && !issue.includes("nothing in between"), "shape background with wakesParent: the parent ends its turn");
-  assert(shaped.read("").includes("The runner's commands: start `runner start {briefFile} {title}`"), "the reference lists the runner's agreed commands");
+  assert(issue.includes("end your turn; you are woken when the worker reports") && !issue.includes("nothing in between"), "shape background with wakesParent: the parent ends its turn");
+  assert(shaped.read("ops").includes("The runner's commands: start `runner start {briefFile} {title}`"), "ops.md lists the runner's agreed commands");
   return shaped;
 }
 
@@ -432,6 +437,12 @@ function checkRunWorkers(crew, root, standIn) {
   const fromFile = start("agent-f").stdout.trim();
   const fileReport = runScript(script, ["wait", fromFile], env);
   assert(fileReport.status === 0 && fileReport.stdout.includes("REPORT"), "an agent that takes {promptFile} and writes {reportFile} reports through the file");
+  const unified = path.join(workers.out, "automations", "worker.mjs");
+  const uDone = runScript(unified, ["run", "--issue", "SAM-2", "--role", "build", "--brief", brief], { ...env, STANDIN_SLEEP_MS: "200" });
+  const uDoneBody = JSON.parse(uDone.stdout);
+  assert(uDone.status === 0 && uDoneBody.status === "done" && uDoneBody.report.includes("REPORT"), "worker.mjs run returns structured JSON { status: done, report }");
+  const uBlocked = runScript(unified, ["run", "--issue", "SAM-3", "--role", "design", "--brief", brief], { ...env, STANDIN_SLEEP_MS: "100", STANDIN_REPLY: "BLOCKED: Need a product call." });
+  assert(uBlocked.status === 0 && JSON.parse(uBlocked.stdout).status === "blocked", "worker.mjs detects BLOCKED: replies cleanly");
   const slow = start("agent-a", { CREW_WORKER_TIMEOUT_MINUTES: "0.01" }).stdout.trim();
   const timedOut = runScript(script, ["wait", slow], env);
   assert(timedOut.status === 1 && timedOut.stdout.includes("time limit"), "a worker past its time limit is stopped and wait exits 1");
@@ -515,6 +526,8 @@ function checkRunJob(crew, root, standIn) {
 function checkToolingScript(crew, root, standIn) {
   const detected = JSON.parse(run("tooling.mjs", ["detect", "--json"]));
   assert(["os", "shell", "timezone", "node", "schedulers"].every((key) => key in detected), "tooling.mjs detect --json has os, shell, timezone, node and schedulers");
+  const discovered = JSON.parse(run("tooling.mjs", ["discover", root, "--json"]));
+  assert(["workspace", "skillDirs", "gitHosts", "repos", "siblingCrews"].every((key) => key in discovered), "tooling.mjs discover --json inspects workspace, skillDirs, gitHosts, repos and siblingCrews");
   const which = runScript(path.join(HERE, "tooling.mjs"), ["which", "agent-a"], standIn.env);
   assert(which.status === 0 && which.stdout.includes("agent-a 1.0"), "tooling.mjs which resolves the stand-in and its version");
   const shaped = launchCrew(crew, root, "tooling-check", {});
@@ -573,8 +586,14 @@ async function main() {
     const marketing = renderVariant(crew, root, "source", (config) => ({ ...config, roles: { ...config.roles, marketing: { enabled: true, source: "marketing-review" } } }));
     assert(marketing.read("marketing").includes("Sign every comment `[marketing-review]`"), "a role's Source label can be renamed");
     assert(issueSkill.includes(`| Reviewer / tester | \`review\` | ${crew.agents.review.agent}, ${crew.agents.review.model} at ${crew.agents.review.effort} |`), "the issue worker names the chosen review model");
-    assert(issueSkill.includes(`node "${crew.skillsRepo.path.replaceAll("\\", "/")}/automations/worker-launch.mjs" <launch>`), "the issue worker checks the model before starting a worker, and quotes the skills path");
+    assert(issueSkill.includes(`node "${crew.skillsRepo.path.replaceAll("\\", "/")}/automations/worker.mjs" run`), "the issue worker runs workers through worker.mjs with a quoted skills path");
     assert(labelsOf({ ...crew, roles: { ...crew.roles, productOwner: { enabled: true, schedule: "" } } }, root).sources.includes("product-owner"), "a role without a schedule still gets its Source label");
+    const dedicated = renderVariant(crew, root, "dedicated-branch", (config) => ({
+      ...config,
+      linear: { ...config.linear, teamMode: "dedicated-team" },
+      repos: config.repos.map((r, i) => (i === 0 ? { ...r, defaultBranch: "develop" } : r)),
+    }));
+    assert(!dedicated.read("linear").includes("## Shared team rule") && dedicated.read("").includes("| `develop` |"), "dedicated-team mode and custom defaultBranch render cleanly");
 
     const parent = path.join(skills, crew.project.slug, "SKILL.md");
     const filled = readFileSync(parent, "utf8").replace(/^<!-- FILL: 2–6 bullets.*$/m, HAND_WRITTEN);
@@ -583,6 +602,14 @@ async function main() {
     git(["add", "-A"], skills);
     git(["commit", "-qm", "init"], skills);
 
+    // Simulate a squash-merged & deleted branch: crewCommit no longer exists in git,
+    // but crew.lock.json's baseFiles snapshot still lets update.mjs merge cleanly (JA-118).
+    const lockPath = path.join(skills, "crew.lock.json");
+    const lockObj = JSON.parse(readFileSync(lockPath, "utf8"));
+    lockObj.crewCommit = "deadbeef00000000000000000000000000000000";
+    writeFileSync(lockPath, JSON.stringify(lockObj, null, 2));
+    git(["commit", "-qam", "simulate squashed crewCommit"], skills);
+
     // The role change is committed before update runs: the merge base must still be
     // the crew.json the files were rendered with (crew.lock.json), not HEAD's.
     crew.roles.sales.enabled = true;
@@ -590,7 +617,7 @@ async function main() {
     git(["commit", "-qam", "enable sales"], skills);
     const report = run("update.mjs", [skills, "--write"]);
     const merged = readFileSync(parent, "utf8");
-    assert(!report.includes("conflict") && !report.includes("compare by hand"), "update merges without conflicts");
+    assert(!report.includes("conflict") && !report.includes("compare by hand"), "update merges without conflicts even when crewCommit is gone (baseFiles snapshot)");
     assert(merged.includes(`\`${crew.project.slug}-sales\``), "update adds a committed role change to the routing table");
     assert(readFileSync(path.join(skills, `${crew.project.slug}-linear`, "SKILL.md"), "utf8").includes("`sales`"), "update adds the new role's Source to the Linear skill");
     assert(JSON.parse(readFileSync(path.join(skills, "crew.lock.json"), "utf8")).crew.roles.sales.enabled, "the lock records the crew.json it rendered");

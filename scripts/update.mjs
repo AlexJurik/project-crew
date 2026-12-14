@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import os from "node:os";
 import path from "node:path";
 import { crewFromConfig, plannedFiles, readCrewConfig, toolingMissingMessage, unreadFields } from "./crew.mjs";
-import { CREW_ROOT, crewCommit, readLock, writeLock } from "./lock.mjs";
+import { CREW_ROOT, crewCommit, lockFileKey, readLock, writeLock } from "./lock.mjs";
 import { renderFile } from "./render.mjs";
 
 const WORKSPACE = "_workspace";
@@ -92,7 +92,10 @@ function fileKey(out, workspace) {
 // Every file last time's render wrote, by key: Map<key, text>. Empty, with a warning,
 // when it can't be rendered again (the merge then can't tell hand-written text from
 // template text, so each changed file is left to compare by hand).
-function renderBase(config, lock, tmp) {
+function renderBase(config, lock, tmp, useSnapshot) {
+  if (useSnapshot && lock.baseFiles && typeof lock.baseFiles === "object") {
+    return new Map(Object.entries(lock.baseFiles));
+  }
   const crewRoot = crewAt(lock.crewCommit, tmp);
   const configFile = path.join(tmp, "base-crew.json");
   const out = path.join(tmp, "last-render");
@@ -159,11 +162,13 @@ function main() {
     const crewFile = path.join(args.repo, "crew.json");
     const { config, crew: newCrew } = loadNewCrew(crewFile);
     const lock = readLock(args.repo);
-    const base = renderBase(baseConfig(args, lock), lock, tmp);
+    const base = renderBase(baseConfig(args, lock), lock, tmp, !args.baseConfig);
     const files = plannedFiles(newCrew);
     const context = { newCrew, base, repo: args.repo, tmp };
+    const newBaseFiles = {};
 
     for (const file of files) {
+      newBaseFiles[lockFileKey(file)] = renderFile(file, newCrew);
       const plan = planFile(file, context);
       const writeTo = writeTarget(file, plan, args);
       const note = file.workspace && plan.text !== undefined ? `  -> ${writeTo ?? "not written (pass --workspace-out <dir>)"}` : "";
@@ -179,7 +184,7 @@ function main() {
       const where = key.startsWith(`${WORKSPACE}/`) ? path.join(newCrew.project.root, key.slice(WORKSPACE.length + 1)) : path.join(args.repo, key);
       console.log(`${"no longer rendered: delete?".padEnd(26)} ${where}`);
     }
-    if (args.write) writeLock(args.repo, config, files);
+    if (args.write) writeLock(args.repo, config, files, newBaseFiles);
     else console.log("\nNothing written. Run again with --write.");
   } finally {
     rmSync(tmp, { recursive: true, force: true });

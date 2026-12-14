@@ -1,0 +1,46 @@
+# Setup: discovery, roles & confirmation
+
+Lead with what discovery found—never ask what you can read. Use multiple-choice or compact tables with `(Recommended)` first and room for custom answers.
+
+## 1. Recon first
+Run `node <this-skill>/scripts/tooling.mjs discover <workspace> --json` and inspect each repo (stack, test/lint/build/deploy scripts, CI, default branch, existing `AGENTS.md`/rules, analytics/SEO/DB access).
+For any coding agent CLI you see on `PATH`, read its `--help` yourself to draft its `tooling.agents.<id>` template (`run`, `prompt`, `report`, `models`)—never make the owner write JSON templates from scratch.
+
+## 2. Built-in roles & unlimited custom agents
+
+Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md`) and `<slug>-linear` (+ `proposing.md`). All other roles are optional:
+
+| Built-in key | Skills | Purpose | Default schedule | Source |
+|---|---|---|---|---|
+| `implementation` | `-issue` (+ `-design`, `-build`, `-review` if four-eyes) | Sizes & builds **Ready for agent** issues into draft PRs | `*/30 8-19 * * *` (with precheck) | — |
+| `prHygiene` | `-pr-hygiene` | Daily check of open PRs (conflicts, CI, 14d stale, unlinked) | Daily 08:00 | `pr-hygiene` |
+| `productOwner` | `-product-owner` | Metrics, PMF, market/competitor leverage, product proposals | Mon 10:00 | `product-owner` |
+| `scaling` | `-scaling` | 10× bottlenecks, reliability, cost, security, architecture refactors | Wed 10:00 | `scaling` |
+| `marketing` | `-marketing` | Search, high-intent content, conversion, social, AI visibility | Tue 10:00 | `marketing` |
+| `sales` | `-sales` | Funnel, channels, leads, outreach drafts, offers, partnerships | Fri 10:00 | `sales` |
+| `dailyDigest` | `-daily-digest` | Yesterday's numbers vs day/week prior; flags anomalies | Daily 08:30 | `daily-digest` |
+
+**Custom agents (`custom[]`):** The owner can add **any** specialist agent—not limited to the table above. For each custom agent ask only:
+- `slug` & `title` (e.g. `support-triage`, `docs-keeper`, `qa-scout`, `security-auditor`)
+- `purpose` (1 crisp sentence: its mission)
+- `proposesOnly` (`true` = Triage/Needs decision proposals only; `false` = builds draft PRs/artifacts directly)
+- `schedule` (cron/RRULE, or omit for on-demand) and optional dedicated `agent`/model override.
+
+*Guidance:* Fewer high-signal roles beat noisy ones. Recommend starting with `implementation` + `prHygiene` + 1–2 strategic/custom roles the owner will actually read.
+
+## 3. Compact confirmation (2 quick exchanges)
+
+**Exchange 1 — Confirm discovered setup + choose roles:**
+Present ONE pre-filled table covering:
+- Product summary, customers, goal, markets/languages, timezone, owner name, `slug`, `skillsRepo.path`
+- Discovered repos, default branches, git host CLI (`gh`/`glab`), Linear team (`shared-project` vs `dedicated-team`) & project name
+- Discovered device tooling: OS, scheduler (`cron`/`windows-task`/other/by-hand), agent CLI command templates, worker shape (`run` / `background` / `none`), browser tool, Linear tool, `skillDirs`, `instructionFiles`, unattended permissions strategy (allow-list in agent settings recommended over skip-permissions flags)
+
+Ask the owner to: (a) correct any row, (b) pick built-in roles + describe any custom agents they want, and (c) confirm private GitHub/remote repo for `skills/`.
+
+**Exchange 2 — Role inputs, models & product guardrails:**
+1. **Model picks (`Picking models`):** Never invent model IDs. Run `node <this-skill>/scripts/models.mjs <crew.json> --list <agent>` when `models` is configured, else ask the owner for valid IDs. Ask in one batch for: `design`, `build`, `review` (different agent if two exist for independence), and `automation` (plus any per-role cheap overrides). Verify with `node <this-skill>/scripts/models.mjs <crew.json>`.
+2. **Role inputs** (only for chosen roles & only what discovery missed): read-only prod DB/analytics/billing/SEO queries, outreach legal rules, critical daily-use flows (for four-eyes sizing), working hours.
+3. **Product guardrails:** "never get wrong" facts (rule 3.7), owner-only prod commands (rule 3.5), durable taste/rejection principles (`decisions.md`), non-English writing rules, known quirks.
+
+Run `node <this-skill>/scripts/tooling.mjs check <crew.json>` before showing the final execution plan.

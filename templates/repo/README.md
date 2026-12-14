@@ -2,15 +2,15 @@
 
 Skills and automation scripts for {{project.name}} (live checkout: `{{paths.skills}}`, always on `main`). Managed via `project-crew` (`crew.json`, `crew.lock.json`).
 
-- `{{project.slug}}`: parent skill (routing, universal rules in Section 3, Linear logging, scheduled runs) + `reference.md` (variable facts).
-- `{{project.slug}}-linear`: Linear board usage (project `{{linear.project}}`, shared team `{{linear.team}}`) + `proposing.md` (loaded by proposing roles).
+- `{{project.slug}}`: parent skill (routing, universal rules in Section 3, Linear logging, scheduled runs) + `reference.md` (runtime facts) + `ops.md` (schedules & tooling) + `decisions.md` (durable preferences & rejections).
+- `{{project.slug}}-linear`: Linear board usage (project `{{linear.project}}`, team `{{linear.team}}`) + `proposing.md` (proposing roles).
 {{#each enabledRoles}}
 - {{.title}}: {{#each .skills}}`{{.}}` {{/each}}
 {{/each}}
 {{#each custom}}
 - {{.title}}: `{{.skill}}`
 {{/each}}
-- `automations/`: `run-job.mjs`, `command-template.mjs`, `sync-skills.mjs`{{#if roles.implementation}}, `ready-check.mjs`{{/if}}{{#if fourEyes.on}}, `worker-launch.mjs`, `worker-run.mjs`{{/if}}. `automations/local/` holds custom adapters untouched by `project-crew`.
+- `automations/`: `run-job.mjs`, `command-template.mjs`, `sync-skills.mjs`{{#if roles.implementation}}, `ready-check.mjs`{{/if}}{{#if fourEyes.on}}, `worker.mjs`, `worker-launch.mjs`, `worker-run.mjs`{{/if}}. `automations/local/` holds custom adapters untouched by `project-crew`.
 
 <!-- FILL: skills and files this project keeps by hand, outside project-crew (workflows, prompts, data files), or delete this comment. -->
 
@@ -29,4 +29,4 @@ None.
 {{/if}}
 
 ## Changing a skill
-Never edit `{{paths.skills}}` directly. Branch in a worktree under `{{paths.worktrees}}`, open a draft PR, and let {{owner.name}} merge. `automations/sync-skills.mjs` fast-forwards the live checkout before scheduled runs (or run `git -C "{{paths.skills}}" pull --ff-only`). Use `project-crew` to add roles or upgrade templates.
+Never edit `{{paths.skills}}` directly. Branch in a worktree under `{{paths.worktrees}}`, open a draft PR, and let {{owner.name}} merge. `automations/sync-skills.mjs` fast-forwards the live checkout before scheduled runs (or run `git -C "{{paths.skills}}" pull --ff-only`). Use `project-crew` to add roles, create custom agents, or upgrade templates.

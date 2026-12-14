@@ -5,15 +5,17 @@ description: How to read, create, comment on, and update {{project.name}} Linear
 
 # {{project.name}} Linear board
 
-Parent: `{{project.slug}}` (*when* to log). This skill says *how*. Board: project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}} in shared team `{{linear.team}}`.
+Parent: `{{project.slug}}` (*when* to log). This skill says *how*. Board: project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}} in {{#if linear.sharedTeam}}shared {{/if}}team `{{linear.team}}`.
 
+{{#if linear.sharedTeam}}
 ## Shared team rule
 Team `{{linear.team}}` holds multiple products.
 - **Always filter and create with project `{{linear.project}}`.**
 - **Never read, comment on, move, or label another project's issue** (verify project before acting). Never rename or delete team states/labels.
 
+{{/if}}
 ## Tools
-Reach Linear with: {{tooling.linear}} (`{{project.slug}}/reference.md`, "Tooling"). Operations in project `{{linear.project}}`: find (filtered by project/state), read (issue + all comments), create (with state/labels), comment, move, link PR, and add/remove labels (note: setting the full label list replaces existing labels). Write long bodies to a temp file outside repos when the tool accepts a file.
+Reach Linear with: {{tooling.linear}} (`{{project.slug}}/ops.md`). Operations in project `{{linear.project}}`: find (filtered by project/state), read (issue + all comments), create (with state/labels), comment, move, link PR, and add/remove labels (setting the full label list replaces existing labels). Write long bodies to a temp file outside repos when the tool accepts a file.
 
 ## States
 
@@ -44,7 +46,7 @@ Every issue gets:
 Before creating, search `{{linear.project}}` open issues and issues closed in the last 60 days using 2–3 distinctive words. Match found → comment instead. Link related issues (`relatedTo` / `blockedBy`).
 
 ## Issue template
-Write short, jargon-free sentences for {{owner.name}}; outcome-based title (e.g. "Retry a failed upload automatically").
+Short, jargon-free sentences for {{owner.name}}; outcome-based title (e.g. "Retry a failed upload automatically").
 
 ```markdown
 ## Goal

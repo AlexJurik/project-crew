@@ -1,12 +1,3 @@
-// crew.lock.json: what a skills repo was last rendered from. render.mjs writes it,
-// update.mjs reads it as the merge base and writes it again.
-//
-//   crewCommit  the project-crew commit whose templates and scripts were used
-//               ("+uncommitted" when they had local changes, "unknown" outside git)
-//   crew        the crew.json those templates were rendered with, so a later update
-//               merges against it even after an edited crew.json was committed
-//   files       each rendered file and its template
-
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -31,13 +22,17 @@ export function readLock(repo) {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { crewCommit: "unknown" };
 }
 
-// crewConfig is the crew.json as written (not the derived crew), so it can be loaded again.
-export function writeLock(repo, crewConfig, files) {
+export function lockFileKey(file) {
+  return `${file.workspace ? "_workspace/" : ""}${file.out.replaceAll("\\", "/")}`;
+}
+
+export function writeLock(repo, crewConfig, files, baseFiles) {
   const lock = {
     crewCommit: crewCommit(),
     renderedAt: new Date().toISOString(),
     crew: crewConfig,
     files: files.map((file) => ({ out: file.workspace ? `<project root>/${file.out}` : file.out, template: file.template })),
+    ...(baseFiles ? { baseFiles } : {}),
   };
   writeFileSync(path.join(repo, LOCK_FILE), `${JSON.stringify(lock, null, 2)}\n`);
 }
