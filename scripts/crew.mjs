@@ -59,6 +59,8 @@ export const ROLES = [
 const ALWAYS = [
   { template: "skills/parent/SKILL.md", out: (c) => `${c.project.slug}/SKILL.md` },
   { template: "skills/parent/reference.md", out: (c) => `${c.project.slug}/reference.md` },
+  { template: "skills/parent/ops.md", out: (c) => `${c.project.slug}/ops.md` },
+  { template: "skills/parent/decisions.md", out: (c) => `${c.project.slug}/decisions.md` },
   { template: "skills/linear/SKILL.md", out: (c) => `${c.project.slug}-linear/SKILL.md` },
   { template: "skills/linear/proposing.md", out: (c) => `${c.project.slug}-linear/proposing.md` },
   { template: "repo/README.md", out: () => "README.md" },
@@ -75,6 +77,7 @@ const IMPLEMENTATION_EXTRA = [
 const WORKER_FILES = [
   { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
   { template: "repo/automations/worker-run.mjs", out: () => "automations/worker-run.mjs", copy: true },
+  { template: "repo/automations/worker.mjs", out: () => "automations/worker.mjs", copy: true },
 ];
 // The implementation role's skills that exist only with four-eyes workers.
 const WORKER_SKILLS = ["design", "build", "review"];
@@ -112,8 +115,8 @@ const SCHEMA = {
   owner: { name: true },
   skillsRepo: { path: true, github: true },
   worktreesDir: true,
-  repos: [{ folder: true, github: true, what: true, area: true }],
-  linear: { workspace: true, team: true, project: true, projectUrl: true, extraAreas: true, extraSources: true },
+  repos: [{ folder: true, github: true, what: true, area: true, defaultBranch: true }],
+  linear: { workspace: true, team: true, teamMode: true, project: true, projectUrl: true, extraAreas: true, extraSources: true },
   agents: { design: AGENT_FIELDS, build: AGENT_FIELDS, review: AGENT_FIELDS, automation: AGENT_FIELDS },
   roles: Object.fromEntries(ROLES.map((role) => [role.key, ROLE_FIELDS])),
   custom: [{ slug: true, title: true, purpose: true, schedule: true, proposesOnly: true, agent: true }],
@@ -150,6 +153,10 @@ function validate(config, file) {
   const extraSources = config.linear.extraSources;
   if (extraSources !== undefined && !(Array.isArray(extraSources) && extraSources.every((source) => source?.name && source?.what))) {
     throw new Error("linear.extraSources must be a list of { \"name\": …, \"what\": … }");
+  }
+  const teamMode = config.linear.teamMode;
+  if (teamMode !== undefined && !["shared-project", "dedicated-team"].includes(teamMode)) {
+    throw new Error("linear.teamMode must be \"shared-project\" or \"dedicated-team\"");
   }
   validateTooling(config.tooling);
   validateWorkers(config);
@@ -219,7 +226,7 @@ function validateTooling(tooling) {
   if (!agents || typeof agents !== "object" || !Object.keys(agents).length) throw new Error("tooling.agents must name at least one agent and its command");
   for (const [id, tool] of Object.entries(agents)) validateAgentTool(id, tool);
   validateScheduler(tooling.scheduler);
-  for (const key of ["os", "browser", "linear"]) if (tooling[key] !== undefined && typeof tooling[key] !== "string") throw new Error(`tooling.${key} must be a string`);
+  for (const key of ["os", "browser", "linear", "gitHost"]) if (tooling[key] !== undefined && typeof tooling[key] !== "string") throw new Error(`tooling.${key} must be a string`);
   if (tooling.skillDirs !== undefined && !isStringArray(tooling.skillDirs)) throw new Error("tooling.skillDirs must be an array of folders");
   const files = tooling.instructionFiles;
   if (files !== undefined && !(Array.isArray(files) && files.every((entry) => typeof entry?.path === "string" && typeof entry?.text === "string"))) {
@@ -303,16 +310,22 @@ function withDefaults(config) {
       folder: path.relative(config.project.root, config.skillsRepo.path) || config.skillsRepo.path,
       github: config.skillsRepo.github ?? "",
     },
-    linear: { workspace: "", projectUrl: "", ...config.linear },
+    linear: {
+      workspace: "",
+      projectUrl: "",
+      teamMode: "shared-project",
+      ...config.linear,
+      sharedTeam: (config.linear.teamMode ?? "shared-project") === "shared-project",
+    },
     agents: describeAgents(config),
     tooling: withToolingDefaults(config.tooling),
-    repos: config.repos ?? [],
+    repos: (config.repos ?? []).map((repo) => ({ defaultBranch: "main", ...repo })),
   };
 }
 
 function withToolingDefaults(tooling) {
   const text = Object.fromEntries(TOOLING_TEXT.map((key) => [key, tooling[key] ?? fillMarker(`tooling.${key}`)]));
-  return { ...tooling, ...text, skillDirs: tooling.skillDirs ?? [], instructionFiles: tooling.instructionFiles ?? [], workers: { shape: "none", wakesParent: false, ...tooling.workers } };
+  return { ...tooling, ...text, gitHost: tooling.gitHost ?? "gh", skillDirs: tooling.skillDirs ?? [], instructionFiles: tooling.instructionFiles ?? [], workers: { shape: "none", wakesParent: false, ...tooling.workers } };
 }
 
 // Each agent as the templates print it: the agent, and the model and effort the

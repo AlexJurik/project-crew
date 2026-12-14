@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadCrew, plannedFiles, readCrewConfig, unreadFields } from "./crew.mjs";
-import { CREW_ROOT, writeLock } from "./lock.mjs";
+import { CREW_ROOT, lockFileKey, writeLock } from "./lock.mjs";
 import { render } from "./template.mjs";
 
 const TEMPLATES = path.join(CREW_ROOT, "templates");
@@ -57,11 +57,14 @@ function main() {
   for (const field of unreadFields(readCrewConfig(args.config))) console.error(`warning: ${field} isn't read by project-crew`);
   if (args.labels) return console.log(JSON.stringify(crew.labels, null, 2));
   const files = plannedFiles(crew);
+  const baseFiles = {};
   for (const file of files) {
+    const content = renderFile(file, crew);
+    baseFiles[lockFileKey(file)] = content;
     const target = targetPath(file, crew, args.out);
-    console.log(`${writeFile(target, renderFile(file, crew), args.force).padEnd(8)} ${target}`);
+    console.log(`${writeFile(target, content, args.force).padEnd(8)} ${target}`);
   }
-  if (!args.out) writeLock(crew.skillsRepo.path, readCrewConfig(args.config), files);
+  if (!args.out) writeLock(crew.skillsRepo.path, readCrewConfig(args.config), files, baseFiles);
   console.log("Next: write the FILL sections, then node check.mjs on the skills repo.");
 }
 

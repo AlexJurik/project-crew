@@ -1,45 +1,94 @@
 # project-crew
 
-A skill that gives any software project an agent crew: its own skill set, a Linear board that coordinates the work, and scheduled jobs, run with the tools the user confirms for their machine. It names no agent, runner or scheduler beyond the operating system's own: those are agreed per crew and written to its `crew.json` (`tooling`). It generalizes the Pulz8 setup (parent skill with routing and rules, a Linear skill, an issue worker that works alone or with four eyes, roles that only propose, automations).
+Turn any established software project into a human-in-the-loop **software factory** using whatever coding agents, schedulers, and tools are already on your machine.
 
-Start with [SKILL.md](SKILL.md).
+**Agent-agnostic & zero-clone install:** `project-crew` hardcodes no specific coding agent, model, or scheduler, and can be installed directly as an open agent skill package or CLI without cloning git.
 
-```
-SKILL.md                 the skill: modes A set up, B change roles, C upgrade, D audit
-references/              roles, interview, crew.json fields, Linear setup, install, automations
-templates/
-  crew.example.json      a filled crew.json for a made-up project
-  skills/<role>/SKILL.md the project skills, with {{tags}} and FILL markers
-  repo/                  README, .gitattributes, automations/ (run-job.mjs, command-template.mjs, sync-skills.mjs,
-                         ready-check.mjs, worker-launch.mjs, worker-run.mjs)
-  workspace/             AGENTS.md for the project root (other instruction files come from tooling)
-scripts/
-  render.mjs             crew.json -> a new skill set (never overwrites); --labels prints the Linear labels
-  update.mjs             three-way merge of template or crew.json changes into an existing set
-  check.mjs              lists FILL markers and tags still left
-  automations.mjs        crew.json -> scheduled jobs in cron, Task Scheduler or through the agreed commands (dry
-                         run compares with what exists; --apply creates them switched off), a spec for any other
-  harnesses.mjs          one adapter per way of creating jobs
-  schedule.mjs           cron and RRULE schedules, converted for each scheduler
-  tooling.mjs            detect (OS, shell, time zone, OS schedulers), which <name>, check <crew.json>
-  models.mjs             checks a crew.json's agent and model picks; --list runs an agent's agreed models command
-  neutral.mjs            fails on any agent, runner or model name in the repo (names stored as hashes)
-  lock.mjs, crew.mjs     crew.lock.json, and crew.json plus what the templates derive from it
-  selftest.mjs           end-to-end check of the templates and scripts
+---
+
+## Quick Start (No Git Clone Needed)
+
+Requires **Node.js 18+**. Pick either zero-clone install method:
+
+### Option 1 — Open Agent Skills CLI (recommended)
+```bash
+npx skills add AlexJurik/project-crew -g
 ```
 
-## Changing the templates
+### Option 2 — Direct zero-clone `npx` installer (auto-detects your agent skill folders)
+```bash
+# Directly from GitHub (no npm publish needed):
+npx github:AlexJurik/project-crew install
 
-1. Change a template or script.
-2. `node scripts/selftest.mjs` must print "All good." It includes `neutral.mjs`: name no agent, runner or model anywhere here. `node scripts/neutral.mjs --try <word>` says whether a word is caught; `--hash <word>` adds one.
-3. Commit. Projects pick the change up with mode C (`update.mjs`), which merges it into their files and keeps what they wrote by hand.
-
-## Install
-
-Link this folder as a skill into each skill folder your agents read, for example on Windows:
-
-```powershell
-foreach ($root in "<skill folder>", "<another skill folder>") {
-  New-Item -ItemType Junction -Path "$root\project-crew" -Target "C:\Projects\project-crew"
-}
+# Or once published to npm:
+npx project-crew install
 ```
+Preview detected folders first with `--dry-run`, target a custom folder with `--dir <path>`, or remove with `uninstall`.
+
+### Option 3 — Local checkout (for editing `project-crew` templates)
+```bash
+git clone https://github.com/AlexJurik/project-crew.git
+node project-crew/bin/project-crew.mjs install --link
+```
+
+---
+
+## Run It From Any Coding Agent
+
+Open **any** coding agent inside your project workspace and ask in plain English:
+
+- **Set up a new factory:** `"Use project-crew to set up a software factory for this project."`
+- **Add any custom agent:** `"Use project-crew to add a custom QA Scout / Support Triage / Docs Keeper agent."`
+- **Change roles, schedules, or models:** `"Use project-crew to update roles or models for this project."`
+- **Upgrade templates:** `"Use project-crew to upgrade this project's skills to the latest templates."`
+- **Health audit:** `"Use project-crew to audit this project's crew."`
+
+The agent discovers your repos, default branches, CI, stack, and local tools, presents **one confirmation table** (never assuming your preferences), and renders a self-contained `skills/` repo once you approve.
+
+---
+
+## What It Sets Up
+
+```text
+<your-project>/
+├─ AGENTS.md (+ your agent's instruction files)   Loaded in every session
+└─ skills/                                        Private git repo on default branch
+   ├─ crew.json                                   Single config: repos, roles, tooling, models
+   ├─ crew.lock.json                              Template snapshot for conflict-free upgrades
+   ├─ <slug>/                                     Parent skill: rules, routing, reference.md, ops.md, decisions.md
+   ├─ <slug>-linear/                              Board workflow + proposing.md (loaded only by strategists)
+   ├─ <slug>-<role>/                              Built-in roles you pick (issue worker, PR hygiene, PO, scaling, ...)
+   ├─ <slug>-<custom>/                            Any custom agents you invent
+   └─ automations/                                Headless runners, git sync, precheck, unified worker.mjs
+```
+
+**The factory loop:** Strategist/specialist agents inspect your real metrics, code, and market → file high-conviction ideas in **Triage** → you approve by moving an issue to **Ready for agent** → the **issue worker** designs, builds, tests, and opens a **draft PR** → you review and merge.
+
+---
+
+## Built-In & Unlimited Custom Agents
+
+Start with only the roles you will actually read, or **define any custom agent you want** (`custom[]` in `crew.json`):
+
+- **Built-in roles (optional):** `implementation` (one-agent or four-eyes design/build/review), `prHygiene`, `productOwner`, `scaling`, `marketing`, `sales`, `dailyDigest`.
+- **Custom agents (unlimited):** Create any specialist—proposing-only (`proposesOnly: true`) or autonomous execution (`proposesOnly: false`), scheduled on any cron/RRULE or run on demand, with its own model override. Examples: *Support Triage*, *Docs & Changelog Keeper*, *Security Auditor*, *Release Coordinator*, *QA Regression Scout*, *Localization Editor*.
+
+---
+
+## CLI & Contributing
+
+```text
+package.json             Zero-dependency npm/npx package manifest & bin entry
+bin/project-crew.mjs     Zero-clone installer (install/uninstall) & CLI wrapper
+SKILL.md                 Meta-skill router (Modes A Set up, B Change, C Upgrade, D Audit)
+references/              setup.md, config.md, automations.md, linear-setup.md, install.md
+templates/               Skill templates, crew.example.json, workspace AGENTS.md, automations/
+scripts/                 discover/check (tooling.mjs), render.mjs, update.mjs, automations.mjs,
+                         models.mjs, check.mjs, neutral.mjs, selftest.mjs
+```
+
+After changing any template or script, run:
+```bash
+npm test
+```
+It runs `node scripts/selftest.mjs` end-to-end (package install/uninstall without `.git`, render, 3-way merge upgrade, schedule conversion, worker execution, and `neutral.mjs` to ensure zero vendor agent/runner/model names leak into `project-crew`).

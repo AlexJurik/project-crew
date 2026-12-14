@@ -7,13 +7,19 @@ description: {{.title}} for {{project.name}}: {{.purpose}}
 
 Load `{{project.slug}}`, `{{project.slug}}-linear`{{#if .proposesOnly}}, and `{{project.slug}}-linear/proposing.md`{{/if}}. Sign every comment `[{{.slug}}]`.
 
-{{.purpose}} {{#if .proposesOnly}}Propose only (`proposing.md`).{{else}}Execute per `{{project.slug}}` rules (own worktree, draft PRs, no merge/deploy).{{/if}}
+**Mission:** {{.purpose}}
+{{#if .proposesOnly}}
+**Mode:** Propose only (`proposing.md`). Follow the strongest signal; 0 issues is valid if nothing clears the bar.
+{{else}}
+**Mode:** Autonomous execution per `{{project.slug}}` rules (own worktree, draft PRs, no unapproved merge/deploy).
+{{/if}}
 
-## 1. Ground
-<!-- FILL: what to read first: the board (which Areas and Sources), the last report or output, the files and data this role works from (full paths, read-only commands). -->
+## 1. Context & inputs
+Read `{{project.slug}}/reference.md` and `{{project.slug}}/decisions.md`.
+<!-- FILL: exact sources, repos, tools, queries, or board filters this role reads before acting. -->
 
-## 2. Work
-<!-- FILL: the steps of one run, numbered. Name the skills to load for each step. Say what "done" looks like and the limits (spend, number of items, time). -->
+## 2. How to judge & act
+<!-- FILL: core evaluation criteria, creative/quality bar, guardrails/spend limits, and concrete steps for one run. Keep it outcome-focused rather than a rigid checklist. -->
 
-## 3. Deliver
-<!-- FILL: what the run leaves behind (a report document title, issues with which Type, a draft PR, files) and the first line of the final message. -->
+## 3. Deliverable
+<!-- FILL: exact output (report title, issue labels/types, draft PR, or artifacts) and final-message first line. -->
