@@ -555,6 +555,25 @@ function checkNeutral(root) {
   assert(!runFails("neutral.mjs", ["--hashes", list, "--try", "zorblax-quux"]).failed, "--try says a hashed name is banned");
 }
 
+function checkPackageCli(crew, root) {
+  const cli = path.join(HERE, "..", "bin", "project-crew.mjs");
+  const targetDir = path.join(root, "installed-skills");
+  const installed = path.join(targetDir, "project-crew");
+  const ins = spawnSync(process.execPath, [cli, "install", "--dir", targetDir], { encoding: "utf8" });
+  assert(ins.status === 0 && existsSync(path.join(installed, "SKILL.md")) && !existsSync(path.join(installed, ".git")), "project-crew install copies a standalone non-git skill package");
+  const disc = spawnSync(process.execPath, [path.join(installed, "bin", "project-crew.mjs"), "discover", root, "--json"], { encoding: "utf8" });
+  assert(disc.status === 0 && JSON.parse(disc.stdout).workspace, "installed non-git package runs discover via bin/project-crew.mjs");
+  const cfgPath = path.join(root, "pkg-crew.json");
+  const pkgOut = path.join(root, "pkg-rendered");
+  const pkgCrew = { ...clone(crew), skillsRepo: { ...crew.skillsRepo, path: pkgOut } };
+  writeFileSync(cfgPath, JSON.stringify(pkgCrew, null, 2));
+  const rend = spawnSync(process.execPath, [path.join(installed, "bin", "project-crew.mjs"), "render", cfgPath], { encoding: "utf8" });
+  const lock = JSON.parse(readFileSync(path.join(pkgOut, "crew.lock.json"), "utf8"));
+  assert(rend.status === 0 && lock.crewVersion && lock.baseFiles, "installed non-git package renders a crew with crewVersion and baseFiles");
+  const unins = spawnSync(process.execPath, [cli, "uninstall", "--dir", targetDir], { encoding: "utf8" });
+  assert(unins.status === 0 && !existsSync(installed), "project-crew uninstall removes the installed skill cleanly");
+}
+
 async function checkShapes(crew, root) {
   checkCommandTemplates();
   await checkProgramPath(root);
@@ -569,6 +588,7 @@ async function checkShapes(crew, root) {
   checkRunJob(crew, root, standIn);
   checkToolingScript(crew, root, standIn);
   checkLocalAdapters(crew, root);
+  checkPackageCli(crew, root);
   checkNeutral(root);
 }
 

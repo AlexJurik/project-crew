@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { crewFromConfig, readCrewConfig, templateText } from "./crew.mjs";
 import { commandLine, expand, findOnPath, PLACEHOLDERS, runAgentOnce, runCommand } from "../templates/repo/automations/command-template.mjs";
 
@@ -34,19 +35,24 @@ export function detect() {
   };
 }
 
-function discoverSkillDirs() {
+export function discoverSkillDirs() {
   const home = os.homedir();
-  const dirs = [];
-  try {
-    for (const entry of readdirSync(home, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !entry.name.startsWith(".")) continue;
-      const candidate = path.join(home, entry.name, "skills");
-      if (existsSync(candidate) && statSync(candidate).isDirectory()) {
-        dirs.push(candidate.replaceAll("\\", "/"));
+  const dirs = new Set();
+  const scanParent = (parent, requireDot) => {
+    try {
+      for (const entry of readdirSync(parent, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        if (requireDot && !entry.name.startsWith(".")) continue;
+        const candidate = path.join(parent, entry.name, "skills");
+        if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+          dirs.add(candidate.replaceAll("\\", "/"));
+        }
       }
-    }
-  } catch {}
-  return dirs.sort();
+    } catch {}
+  };
+  scanParent(home, true);
+  scanParent(path.join(home, ".config"), false);
+  return [...dirs].sort();
 }
 
 function gitRead(dir, args) {
@@ -245,7 +251,9 @@ async function main() {
   throw new Error("Usage: node tooling.mjs detect|discover [dir] [--json] | which <name> [<name> …] | check <crew.json> [--dry-run]");
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 2;
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 2;
+  });
+}

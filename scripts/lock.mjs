@@ -26,9 +26,19 @@ export function lockFileKey(file) {
   return `${file.workspace ? "_workspace/" : ""}${file.out.replaceAll("\\", "/")}`;
 }
 
+function packageVersion() {
+  try {
+    return JSON.parse(readFileSync(path.join(CREW_ROOT, "package.json"), "utf8")).version ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export function writeLock(repo, crewConfig, files, baseFiles) {
+  const version = packageVersion();
   const lock = {
     crewCommit: crewCommit(),
+    ...(version ? { crewVersion: version } : {}),
     renderedAt: new Date().toISOString(),
     crew: crewConfig,
     files: files.map((file) => ({ out: file.workspace ? `<project root>/${file.out}` : file.out, template: file.template })),

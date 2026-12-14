@@ -2,7 +2,48 @@
 
 Turn any established software project into a human-in-the-loop **software factory** using whatever coding agents, schedulers, and tools are already on your machine.
 
-**Agent-agnostic by design:** `project-crew` hardcodes no specific coding agent, model, or scheduler. During setup, it discovers the tools on your device, asks which ones you prefer, and generates a tailored, self-contained skill repo for your project.
+**Agent-agnostic & zero-clone install:** `project-crew` hardcodes no specific coding agent, model, or scheduler, and can be installed directly as an open agent skill package or CLI without cloning git.
+
+---
+
+## Quick Start (No Git Clone Needed)
+
+Requires **Node.js 18+**. Pick either zero-clone install method:
+
+### Option 1 — Open Agent Skills CLI (recommended)
+```bash
+npx skills add AlexJurik/project-crew -g
+```
+
+### Option 2 — Direct zero-clone `npx` installer (auto-detects your agent skill folders)
+```bash
+# Directly from GitHub (no npm publish needed):
+npx github:AlexJurik/project-crew install
+
+# Or once published to npm:
+npx project-crew install
+```
+Preview detected folders first with `--dry-run`, target a custom folder with `--dir <path>`, or remove with `uninstall`.
+
+### Option 3 — Local checkout (for editing `project-crew` templates)
+```bash
+git clone https://github.com/AlexJurik/project-crew.git
+node project-crew/bin/project-crew.mjs install --link
+```
+
+---
+
+## Run It From Any Coding Agent
+
+Open **any** coding agent inside your project workspace and ask in plain English:
+
+- **Set up a new factory:** `"Use project-crew to set up a software factory for this project."`
+- **Add any custom agent:** `"Use project-crew to add a custom QA Scout / Support Triage / Docs Keeper agent."`
+- **Change roles, schedules, or models:** `"Use project-crew to update roles or models for this project."`
+- **Upgrade templates:** `"Use project-crew to upgrade this project's skills to the latest templates."`
+- **Health audit:** `"Use project-crew to audit this project's crew."`
+
+The agent discovers your repos, default branches, CI, stack, and local tools, presents **one confirmation table** (never assuming your preferences), and renders a self-contained `skills/` repo once you approve.
 
 ---
 
@@ -25,36 +66,6 @@ Turn any established software project into a human-in-the-loop **software factor
 
 ---
 
-## Quick Start (Works With Any Coding Agent)
-
-### 1. Clone and link `project-crew`
-Requires **Node.js 18+** and **Git**. Clone this repo anywhere (e.g. `~/project-crew` or `C:\Projects\project-crew`), then link it into your coding agent's skills directory:
-
-**macOS / Linux:**
-```bash
-git clone https://github.com/AlexJurik/project-crew.git ~/project-crew
-ln -s ~/project-crew "<your-agent-skills-dir>/project-crew"
-```
-
-**Windows (PowerShell):**
-```powershell
-git clone https://github.com/AlexJurik/project-crew.git C:\Projects\project-crew
-New-Item -ItemType Junction -Path "<your-agent-skills-dir>\project-crew" -Target "C:\Projects\project-crew"
-```
-
-### 2. Run it from your project folder
-Open **any** coding agent inside your project workspace and ask in plain English:
-
-- **Set up a new factory:** `"Use project-crew to set up a software factory for this project."`
-- **Add any custom agent:** `"Use project-crew to add a custom QA Scout / Support Triage / Docs Keeper agent."`
-- **Change roles, schedules, or models:** `"Use project-crew to update roles or models for this project."`
-- **Upgrade templates:** `"Use project-crew to upgrade this project's skills to the latest templates."`
-- **Health audit:** `"Use project-crew to audit this project's crew."`
-
-The agent runs `node scripts/tooling.mjs discover <workspace>`, inspects your repos/CI/stack/device tools, presents **one confirmation table** (never assuming your preferences), and builds the factory once you approve.
-
----
-
 ## Built-In & Unlimited Custom Agents
 
 Start with only the roles you will actually read, or **define any custom agent you want** (`custom[]` in `crew.json`):
@@ -64,9 +75,11 @@ Start with only the roles you will actually read, or **define any custom agent y
 
 ---
 
-## Repository Structure & Contributing
+## CLI & Contributing
 
 ```text
+package.json             Zero-dependency npm/npx package manifest & bin entry
+bin/project-crew.mjs     Zero-clone installer (install/uninstall) & CLI wrapper
 SKILL.md                 Meta-skill router (Modes A Set up, B Change, C Upgrade, D Audit)
 references/              setup.md, config.md, automations.md, linear-setup.md, install.md
 templates/               Skill templates, crew.example.json, workspace AGENTS.md, automations/
@@ -76,6 +89,6 @@ scripts/                 discover/check (tooling.mjs), render.mjs, update.mjs, a
 
 After changing any template or script, run:
 ```bash
-node scripts/selftest.mjs
+npm test
 ```
-It runs end-to-end render, 3-way merge upgrade, schedule conversion, worker execution, and `neutral.mjs` (ensuring no vendor agent, runner, or model names leak into `project-crew`).
+It runs `node scripts/selftest.mjs` end-to-end (package install/uninstall without `.git`, render, 3-way merge upgrade, schedule conversion, worker execution, and `neutral.mjs` to ensure zero vendor agent/runner/model names leak into `project-crew`).
