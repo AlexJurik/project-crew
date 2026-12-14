@@ -8,7 +8,7 @@ For any coding agent CLI you see on `PATH`, read its `--help` yourself to draft 
 
 ## 2. Built-in roles & unlimited custom agents
 
-Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md`) and `<slug>-linear` (+ `proposing.md`). All other roles are optional:
+Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md`) and `<slug>-linear` (+ `proposing.md`). **All built-in roles below are optional** and can run on-demand (`schedule: ""`) or on a schedule only when the owner opts in:
 
 | Built-in key | Skills | Purpose | Default schedule | Source |
 |---|---|---|---|---|

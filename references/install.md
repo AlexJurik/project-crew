@@ -1,11 +1,11 @@
 # Install & verify
 
-Link every folder containing `SKILL.md` in `<skills>/` into every directory in `tooling.skillDirs`. Stop and ask if a conflicting name already exists.
+Skill links live strictly inside **user-scoped** skill directories under `$HOME` (`tooling.skillDirs`)—never system-wide paths. Preview first and create links only after the owner confirms. Stop and ask if a conflicting name already exists.
 
-**Windows (PowerShell):**
+**Windows (PowerShell, run by owner or after confirmation):**
 ```powershell
 $skills = "<skills repo>"
-foreach ($root in "<each dir in tooling.skillDirs>") {
+foreach ($root in "<each user dir in tooling.skillDirs>") {
   New-Item -ItemType Directory -Force $root | Out-Null
   Get-ChildItem $skills -Directory | Where-Object { Test-Path "$($_.FullName)\SKILL.md" } | ForEach-Object {
     $link = Join-Path $root $_.Name
@@ -14,7 +14,7 @@ foreach ($root in "<each dir in tooling.skillDirs>") {
 }
 ```
 
-**macOS / Linux:** `ln -s <skills repo>/<skill> <skill dir>/<skill>` for each dir in `tooling.skillDirs`.
+**macOS / Linux:** `ln -s <skills repo>/<skill> <user skill dir>/<skill>` for each dir in `tooling.skillDirs`.
 
 **Removing a link:** delete only the link (`cmd /c rmdir <link>` on Windows; `rm <link>` on POSIX)—never recursively, or you wipe the target folder.
 
