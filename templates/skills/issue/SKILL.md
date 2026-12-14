@@ -75,10 +75,16 @@ Move to **In Review** (or **Done** if no PR), remove `agent-working`, comment:
 [parent] Ready for review.
 {{#if fourEyes.on}}
 - Size: one agent | four eyes
+{{else}}
+- Size: one agent
 {{/if}}
 - Design: <design note link, or "plan above">
 - PRs: <links>
+{{#if fourEyes.on}}
 - Review / test: <"self-review" or "APPROVE by <agent/model> after n round(s)">; <1-line test evidence>
+{{else}}
+- Review / test: self-review; <1-line test evidence>
+{{/if}}
 - Tests: <commands and results>
 - Your questions: <answers to {{owner.name}}'s comment questions, or omit>
 - Not checked: <…>
