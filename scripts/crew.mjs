@@ -98,6 +98,7 @@ export function loadCrew(file) {
 export function crewFromConfig(config, file = "crew.json") {
   validate(config, file);
   const crew = withDerived(config);
+  validateJobNames(crew);
   validateLabels(crew);
   return crew;
 }
@@ -107,7 +108,8 @@ export function crewFromConfig(config, file = "crew.json") {
 // Every field the scripts read. `true` takes anything below it; an object lists its
 // fields; an array's one element describes each item. Anything else in a crew.json
 // is a field project-crew doesn't read (unreadFields).
-const ROLE_FIELDS = { enabled: true, schedule: true, source: true, agent: true, maxIssues: true };
+const WORKSPACE_FIELDS = { repo: true, newWorktreeFrom: true };
+const ROLE_FIELDS = { enabled: true, schedule: true, source: true, agent: true, maxIssues: true, workspace: WORKSPACE_FIELDS };
 const AGENT_FIELDS = { agent: true, model: true, effort: true, args: true };
 const SCHEMA = {
   crewVersion: true,
@@ -119,7 +121,7 @@ const SCHEMA = {
   linear: { workspace: true, team: true, teamMode: true, project: true, projectUrl: true, extraAreas: true, extraSources: true },
   agents: { design: AGENT_FIELDS, build: AGENT_FIELDS, review: AGENT_FIELDS, automation: AGENT_FIELDS },
   roles: Object.fromEntries(ROLES.map((role) => [role.key, ROLE_FIELDS])),
-  custom: [{ slug: true, title: true, purpose: true, schedule: true, proposesOnly: true, agent: true }],
+  custom: [{ slug: true, title: true, name: true, purpose: true, delivers: true, schedule: true, proposesOnly: true, agent: true, workspace: WORKSPACE_FIELDS }],
   tooling: true,
 };
 
@@ -161,6 +163,8 @@ function validate(config, file) {
   validateTooling(config.tooling);
   validateWorkers(config);
   validateChoices(config);
+  validateCustomRoles(config.custom ?? []);
+  validateWorkspaces(config);
 }
 
 export function toolingMissingMessage(config, file = "crew.json") {
@@ -280,6 +284,38 @@ export function jobAgentOverrides(config) {
   return [...roles, ...custom];
 }
 
+function validateCustomRoles(custom) {
+  for (const role of custom) {
+    const where = `custom ${role.slug}`;
+    if (role.name !== undefined && !(typeof role.name === "string" && role.name.trim())) throw new Error(`${where}.name must be the job's full name`);
+    if (role.delivers === undefined) continue;
+    if (!(typeof role.delivers === "string" && role.delivers.trim().endsWith("."))) throw new Error(`${where}.delivers must be one sentence ending with a full stop`);
+    if (role.proposesOnly) throw new Error(`${where}: delivers and proposesOnly: true don't go together (a role proposes, delivers or builds)`);
+  }
+}
+
+function roleWorkspaces(config) {
+  const roles = Object.entries(config.roles ?? {}).filter(([, given]) => given?.workspace !== undefined).map(([key, given]) => [`roles.${key}.workspace`, given.workspace]);
+  const custom = (config.custom ?? []).filter((role) => role.workspace !== undefined).map((role) => [`custom ${role.slug}.workspace`, role.workspace]);
+  return [...roles, ...custom];
+}
+
+function validateWorkspaces(config) {
+  const folders = (config.repos ?? []).map((repo) => repo.folder);
+  for (const [where, workspace] of roleWorkspaces(config)) {
+    if (!workspace || typeof workspace !== "object" || Array.isArray(workspace)) throw new Error(`${where} must be { "repo": …, "newWorktreeFrom"?: … }`);
+    if (!folders.includes(workspace.repo)) throw new Error(`${where}.repo must be one of repos[].folder (${folders.join(", ") || "none"})`);
+    const ref = workspace.newWorktreeFrom;
+    if (ref !== undefined && !(typeof ref === "string" && ref.trim())) throw new Error(`${where}.newWorktreeFrom must be a git ref, such as origin/main`);
+  }
+}
+
+function validateJobNames(crew) {
+  const names = crew.automations.map((job) => job.name);
+  const twice = [...new Set(names.filter((name, index) => names.indexOf(name) !== index))];
+  if (twice.length) throw new Error(`Two jobs share a name: ${twice.join(", ")}. Give a custom role its own name in crew.json.`);
+}
+
 // Labels are the shared team's: an Area and a Source can't have the same name.
 function validateLabels(crew) {
   const clash = crew.labels.areas.filter((area) => crew.labels.sources.includes(area));
@@ -372,14 +408,14 @@ function withDerived(config) {
   const custom = (base.custom ?? []).map((role) => ({
     ...role,
     skill: `${base.project.slug}-${role.slug}`,
-    automationName: `${base.project.name} ${role.title.toLowerCase()}`,
+    automationName: role.name ?? `${base.project.name} ${role.title.toLowerCase()}`,
   }));
   const crew = { ...base, roles, custom, fourEyes: describeFourEyes(base, roles) };
+  crew.paths = { skills: forward(base.skillsRepo.path), root: forward(base.project.root), worktrees: forward(base.worktreesDir) };
   crew.enabledRoles = ROLES.filter((role) => roles[role.key].enabled).map((role) => describeRole(crew, role));
   crew.automations = buildAutomations(crew);
   crew.sourceLabels = buildSourceLabels(crew);
   crew.labels = buildLabels(crew);
-  crew.paths = { skills: forward(base.skillsRepo.path), root: forward(base.project.root), worktrees: forward(base.worktreesDir) };
   crew.scheduler = describeScheduler(crew);
   crew.toolingText = describeTooling(crew.tooling);
   return crew;
@@ -428,15 +464,26 @@ function buildAutomations(crew) {
       precheck: role.automation.precheck ? `node "${forward(crew.skillsRepo.path)}/automations/ready-check.mjs"` : null,
       timezone,
       ...jobAgent(crew, crew.roles[role.key].agent),
+      ...jobWorkspace(crew, crew.roles[role.key].workspace),
     }));
   const custom = crew.custom.filter((role) => role.schedule)
-    .map((role) => ({ name: role.automationName, skill: role.skill, source: role.slug, schedule: role.schedule, precheck: null, timezone, ...jobAgent(crew, role.agent) }));
+    .map((role) => ({ name: role.automationName, skill: role.skill, source: role.slug, schedule: role.schedule, precheck: null, timezone, ...jobAgent(crew, role.agent), ...jobWorkspace(crew, role.workspace) }));
   return [...builtIn, ...custom].map((job) => ({ ...job, run: runCommand(crew, job) }));
+}
+
+function jobWorkspace(crew, workspace) {
+  if (!workspace) return { repo: null, workdir: crew.paths.root, newWorktreeFrom: null };
+  return { repo: workspace.repo, workdir: `${crew.paths.root}/${forward(workspace.repo)}`, newWorktreeFrom: workspace.newWorktreeFrom ?? null };
 }
 
 // The way to run a job that any scheduler running a command can call.
 function runCommand(crew, job) {
-  return `node "${forward(crew.skillsRepo.path)}/automations/run-job.mjs" ${job.skill} --name "${job.name}"${job.precheck ? " --precheck" : ""}${agentFlags(job)}`;
+  return `node "${forward(crew.skillsRepo.path)}/automations/run-job.mjs" ${job.skill} --name "${job.name}"${job.precheck ? " --precheck" : ""}${agentFlags(job)}${workspaceFlags(job)}`;
+}
+
+function workspaceFlags(job) {
+  if (!job.repo) return "";
+  return ` --workdir "${job.workdir}"${job.newWorktreeFrom ? ` --new-worktree-from ${job.newWorktreeFrom}` : ""}`;
 }
 
 function agentFlags(job) {

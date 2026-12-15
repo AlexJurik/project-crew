@@ -33,7 +33,8 @@ function jobSpec(crew, job) {
     schedule: job.schedule,
     cron,
     timezone: job.timezone,
-    workingDirectory: crew.paths.root,
+    workingDirectory: job.workdir,
+    newWorktreeFrom: job.newWorktreeFrom,
     prompt: promptFor(crew, job),
     precheck: job.precheck,
     command: job.run,
@@ -59,7 +60,12 @@ function existingOrNone(crew, adapter) {
 }
 
 function jobLine(job) {
-  return `${job.name}  [${job.schedule} ${job.timezone}]  skill ${job.skill}${job.precheck ? "  precheck" : ""}`;
+  return `${job.name}  [${job.schedule} ${job.timezone}]  skill ${job.skill}${job.precheck ? "  precheck" : ""}${placeText(job)}`;
+}
+
+function placeText(job) {
+  if (!job.repo) return "";
+  return job.newWorktreeFrom ? `  in a new ${job.repo} worktree per run from ${job.newWorktreeFrom}` : `  in ${job.repo}`;
 }
 
 function printPlan(crew, adapter) {
@@ -86,6 +92,7 @@ function describeByHand(crew, job) {
   return [
     `schedule: ${spec.schedule}${spec.cron && spec.cron !== spec.schedule ? `  (cron: ${spec.cron})` : ""}, ${spec.timezone}`,
     `command (local schedulers): ${spec.command}  (in ${spec.workingDirectory})`,
+    ...(spec.newWorktreeFrom ? [`folder (schedulers that start an agent themselves): a new worktree of ${spec.workingDirectory} per run, from ${spec.newWorktreeFrom}`] : []),
     "prompt (schedulers that start an agent themselves):",
     ...spec.prompt.split("\n").map((line) => `  ${line}`),
   ];

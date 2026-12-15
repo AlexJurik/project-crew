@@ -183,7 +183,7 @@ export const PLACEHOLDERS = {
   start: ["agent", "model", "effort", "briefFile", "title", "issue", "role", "root"],
   status: ["runnerId"],
   send: ["runnerId", "briefFile", "title"],
-  create: ["name", "schedule", "cron", "rrule", "timezone", "command", "prompt", "agent", "model", "effort", "precheck", "root"],
+  create: ["name", "schedule", "cron", "rrule", "timezone", "command", "prompt", "agent", "model", "effort", "precheck", "root", "workdir", "newWorktreeFrom"],
   list: [],
 };
 
