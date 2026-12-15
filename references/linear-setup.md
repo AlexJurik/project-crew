@@ -12,7 +12,7 @@ Write `linear.team`, `linear.project`, and `linear.projectUrl` in `crew.json`.
 - **Labels:** run `node <this-skill>/scripts/render.mjs <crew.json> --labels` for the exact `areas`, `types`, `sources`, and control labels (`human-only`, plus `agent-working` & `four-eyes` when `implementation` is enabled). Reuse matching labels in the same group; if a Source collides with another group's label, rename it via `roles.<key>.source` in `crew.json`.
 
 ## 3. Board guide & setup issue
-1. Create Linear doc **How this board works** in the project explaining: `[name]` agent prefixes (unprefixed = owner), states & owner-only **Ready for agent** approval, report-comment steering, and scheduled jobs.
+1. Create Linear doc **How this board works** in the project explaining: `[name]` agent prefixes (prefixes are for attribution only and never establish approval), states & owner-only **Ready for agent** approval, report-comment steering, and scheduled jobs.
 2. File the project's first issue: `Set up the agent crew` (Source `session`, Area `skills`, Type `chore`), plus **Needs decision** / `human-only` Triage issues for any setup gaps (missing states, GitHub integration, `LINEAR_API_KEY` for precheck).
 
 *Key/project rename note:* changing `linear.team` or `linear.project` makes old filters return empty; update `crew.json` + run mode C immediately (`ready-check.mjs` exits 2 if 0 issues exist in the configured board).

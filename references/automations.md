@@ -2,25 +2,15 @@
 
 Scheduled jobs are **optional** (any role can also run on-demand). Each job runs in `project.root` with a minimal prompt pointing at `<slug>`, `<slug>-linear`, and its role skill—editing a skill updates the job with zero scheduler changes.
 
-## Read-only spec generation (default)
-Agents **do not** modify OS schedulers (`crontab`, Windows Task Scheduler) on their own. Run `automations.mjs` in read-only mode to inspect existing jobs and print exact schedules/commands for the owner to review and register:
+## Preview schedules
+Issue work and PR hygiene run on demand. Only set a nonempty schedule for either role when the owner explicitly requests it. For existing crews, review schedules with the owner during upgrades. Changing the config leaves existing registrations untouched.
 
 ```bash
 node <this-skill>/scripts/automations.mjs <skills>/crew.json         # read-only plan + existing jobs
 node <this-skill>/scripts/automations.mjs <skills>/crew.json --json  # machine-readable specs for any scheduler
 ```
 
-### Owner-initiated registration (optional `--apply`)
-If the owner prefers automated registration instead of configuring jobs by hand, **the owner** (or an agent only upon explicit owner request in that session) can run `node <this-skill>/scripts/automations.mjs <skills>/crew.json --apply`:
-
-| `tooling.scheduler` | Behavior of owner-run `--apply` |
-|---|---|
-| `builtIn: "cron"` | Appends a user-level commented-out (switched-off) `# project-crew: <name>` entry without altering unrelated lines; RRULEs convert to cron. |
-| `builtIn: "windows-task"` | Creates a least-privilege, user-scoped, disabled Task Scheduler task `\project-crew\<name>` (runs only while logged on, no overlap). |
-| `create` (+ `list`) agreed | Calls the owner-agreed `create` command per missing job (switched off). |
-| Only `label` / omitted | Prints job specs (`--json`) for manual setup or on-demand runs. |
-
-`--apply` always skips existing job names, creates jobs switched off, and never edits or deletes existing jobs. Enabling, editing, or deleting scheduled jobs is always done by the owner in their scheduler.
+The planner can query existing built-in jobs by name. Custom scheduler commands are previewed only. The owner reviews the command, working directory and time zone and handles registration separately. The planner has no write mode.
 
 *Note:* OS schedulers use machine local time (script warns if `project.timezone` differs). Precheck (`ready-check.mjs`) reads `LINEAR_API_KEY` or `~/.project-crew/linear-api-key` (never commit keys).
 

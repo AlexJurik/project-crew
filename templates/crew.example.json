@@ -70,7 +70,6 @@
   "roles": {
     "implementation": {
       "enabled": true,
-      "schedule": "*/30 8-19 * * *",
       "maxIssues": 1
     },
     "prHygiene": {

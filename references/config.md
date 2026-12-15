@@ -26,7 +26,7 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `tooling.os` | no* | Machine label (e.g. `"Windows 11, PowerShell 7"`) |
 | `tooling.agents.<id>` | ≥1 | `{ run: [...], prompt?: "stdin"|"file", report?: "stdout"|"file", models?: [...] }`. `run` placeholders: `{model}`, `{effort}`, `{args}`, `{promptFile}`, `{reportFile}` |
 | `tooling.workers` | with `implementation` | `{ shape: "run"|"background"|"none", start?, status?, send?, wakesParent? }`. `background` requires `start` & `status`; `wakesParent` only valid with `background` |
-| `tooling.scheduler` | with scheduled jobs | `{ label, builtIn?: "cron"|"windows-task", create?, list?, runNow?, history? }` |
+| `tooling.scheduler` | with scheduled jobs | `{ label, builtIn?: "cron"|"windows-task", create?, list?, runNow?, history? }` (create is preview-only, legacy list is ignored) |
 | `tooling.browser`, `.linear` | no* | Screenshot tool & Linear access description |
 | `tooling.gitHost` | no | Git host CLI (default `"gh"`, e.g. `"glab"`) |
 | `tooling.skillDirs[]` | no | Directories where skill folders are linked |
