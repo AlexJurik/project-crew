@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { toCron, toDailyStarts, WEEKDAY_NAMES } from "./schedule.mjs";
 import { jobPrompt } from "../templates/repo/automations/run-job.mjs";
-import { commandLine, expand, PLACEHOLDERS } from "../templates/repo/automations/command-template.mjs";
+import { commandLine, expand, PLACEHOLDERS, runCommandSync } from "../templates/repo/automations/command-template.mjs";
 
 const TASK_FOLDER = "\\project-crew\\";
 const CRON_MARK = "# project-crew: ";
@@ -169,10 +169,8 @@ function scheduleValues(crew, job) {
   };
 }
 
-// On Windows a program may be a .cmd shim, which only starts through the shell.
 function runSync(argv, timeout) {
-  const options = { encoding: "utf8", timeout };
-  return process.platform === "win32" ? spawnSync(commandLine(argv), { ...options, shell: true }) : spawnSync(argv[0], argv.slice(1), options);
+  return runCommandSync(argv, { encoding: "utf8", timeout });
 }
 
 function createArgv(crew, job) {

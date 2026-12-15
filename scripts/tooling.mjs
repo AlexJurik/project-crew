@@ -1,10 +1,10 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { crewFromConfig, readCrewConfig, templateText } from "./crew.mjs";
-import { commandLine, expand, findOnPath, PLACEHOLDERS, runAgentOnce, runCommand } from "../templates/repo/automations/command-template.mjs";
+import { commandLine, expand, findOnPath, PLACEHOLDERS, runAgentOnce, runCommand, runCommandSync } from "../templates/repo/automations/command-template.mjs";
 
 const VERSION_TIMEOUT_MS = 20_000;
 const PROBE_TIMEOUT_MS = Number(process.env.CREW_PROBE_TIMEOUT_SECONDS) * 1000 || 2 * 60_000;
@@ -148,8 +148,7 @@ function printDiscover(workspaceRoot, asJson) {
 }
 
 function version(file) {
-  const options = { encoding: "utf8", timeout: VERSION_TIMEOUT_MS };
-  const result = process.platform === "win32" ? spawnSync(commandLine([file, "--version"]), { ...options, shell: true }) : spawnSync(file, ["--version"], options);
+  const result = runCommandSync([file, "--version"], { encoding: "utf8", timeout: VERSION_TIMEOUT_MS });
   return `${result.stdout ?? ""}${result.stderr ?? ""}`.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "";
 }
 

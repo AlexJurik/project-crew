@@ -14,7 +14,7 @@ import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { commandLine, expand, isAlive, PLACEHOLDERS, runCommand, withArgs } from "../templates/repo/automations/command-template.mjs";
+import { commandLine, expand, isAlive, PLACEHOLDERS, runCommand, runCommandSync, withArgs } from "../templates/repo/automations/command-template.mjs";
 import { loadCrew } from "./crew.mjs";
 import { taskXml } from "./harnesses.mjs";
 
@@ -127,6 +127,19 @@ async function checkProgramPath(root) {
   assert(commandLine([program, "a b", "c"]) === `"${program}" "a b" c`, "commandLine quotes a program path with a space");
   const result = await runCommand([program, "a b", "c"], { timeoutMs: 30_000 });
   assert(result.code === 0 && result.stdout.trim() === "a b|c", "a program in a folder with a space starts, with its arguments intact");
+  await checkPercentArguments(program);
+}
+
+// The Windows shell expands %NAME% even inside quotes: an agreed argument or a title
+// holding one must still reach the program as written.
+async function checkPercentArguments(program) {
+  const argv = [program, "%PATH%", "JA-1 %PATH% build", "50%"];
+  const expected = "%PATH%|JA-1 %PATH% build|50%";
+  const result = await runCommand(argv, { timeoutMs: 30_000 });
+  assert(result.code === 0 && result.stdout.trim() === expected, "an argument and a title holding %PATH% reach the program unchanged");
+  const sync = runCommandSync(argv, { encoding: "utf8", timeout: 30_000 });
+  assert(sync.status === 0 && sync.stdout.trim() === expected, "runCommandSync passes an argument holding %PATH% unchanged");
+  assert(commandLine(argv).endsWith(` %PATH% "JA-1 %PATH% build" 50%`), "commandLine shows a % argument as written");
 }
 
 // ---- Validation ---------------------------------------------------------------------

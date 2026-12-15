@@ -14,7 +14,8 @@
 // findOnPath(program) -> the full path of a program, or undefined.
 // spawnCommand(argv, options) starts it like child_process.spawn. On Windows a
 //   program may be a .cmd shim, which only starts through the shell, so the arguments
-//   are quoted into one command line there.
+//   are quoted into one command line there, with each % kept from expanding.
+// runCommandSync(argv, options) runs it to its end like child_process.spawnSync.
 // isAlive(pid) -> whether a process is still running.
 // awaitExit(child, timeoutMs) waits for it, and stops it with everything it started at
 //   the time limit. runCommand(argv, options) does both and captures its output.
@@ -97,15 +98,34 @@ function quote(arg) {
   return /[\s"&|<>^]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg;
 }
 
-// The command as one line: what the logs show, what the Windows shell runs and what
-// Task Scheduler passes. The program is quoted too, for paths like C:\Program Files.
+// The Windows shell expands %NAME% even inside quotes, and a caret escapes % only
+// outside them. So each % leaves the quotes as ^%: "a "^%"PATH"^%" b" reaches the
+// program as a %PATH% b, and no variable name can end in the caret.
+function shellQuote(arg) {
+  if (!arg.includes("%")) return quote(arg);
+  return `"${arg.replaceAll('"', '\\"').replaceAll("%", '"^%"')}"`;
+}
+
+// The command as one line: what the logs show and what Task Scheduler passes. The
+// program is quoted too, for paths like C:\Program Files.
 export function commandLine(argv) {
   return argv.map(quote).join(" ");
 }
 
+// The command as the Windows shell must read it.
+function shellLine(argv) {
+  return argv.map(shellQuote).join(" ");
+}
+
 export function spawnCommand(argv, options) {
   const [program, ...args] = argv;
-  return WINDOWS ? spawn(commandLine(argv), { ...options, shell: true, windowsHide: true }) : spawn(program, args, { ...options, detached: true });
+  return WINDOWS ? spawn(shellLine(argv), { ...options, shell: true, windowsHide: true }) : spawn(program, args, { ...options, detached: true });
+}
+
+// Runs a command to its end like child_process.spawnSync, through the shell on Windows.
+export function runCommandSync(argv, options) {
+  const [program, ...args] = argv;
+  return WINDOWS ? spawnSync(shellLine(argv), { ...options, shell: true, windowsHide: true }) : spawnSync(program, args, options);
 }
 
 // Stops a command started with spawnCommand and everything it started (the Windows
