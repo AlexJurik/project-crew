@@ -16,13 +16,13 @@ export const ROLES = [
     title: "Implementation",
     skills: ["issue", "design", "build", "review"],
     defaults: { maxIssues: 1 },
-    automation: { name: "issue worker", skill: "issue", source: null, schedule: "*/30 8-19 * * *", precheck: true },
+    automation: { name: "issue worker", skill: "issue", source: null, schedule: "", precheck: true },
   },
   {
     key: "prHygiene",
     title: "PR hygiene",
     skills: ["pr-hygiene"],
-    automation: { name: "PR hygiene", skill: "pr-hygiene", source: "pr-hygiene", schedule: "0 8 * * *" },
+    automation: { name: "PR hygiene", skill: "pr-hygiene", source: "pr-hygiene", schedule: "" },
   },
   {
     key: "productOwner",
@@ -82,7 +82,7 @@ const WORKER_FILES = [
 // The implementation role's skills that exist only with four-eyes workers.
 const WORKER_SKILLS = ["design", "build", "review"];
 export const WORKER_SHAPES = ["run", "background", "none"];
-// The operating-system schedulers project-crew creates jobs in itself.
+// Built-in schedule preview formats.
 export const BUILT_IN_SCHEDULERS = ["cron", "windows-task"];
 export const TOOLING_MISSING = "Agree this crew's tooling with the owner first (SKILL.md, Tooling)";
 
@@ -241,8 +241,8 @@ function fourEyesOn(config) {
 }
 
 function hasJobs(config) {
-  const roles = ROLES.filter((role) => role.automation && isEnabled(config.roles?.[role.key]) && config.roles?.[role.key]?.schedule !== "");
-  return roles.length > 0 || (config.custom ?? []).some((role) => role.schedule);
+  const roles = normalizeRoles(config.roles ?? {});
+  return ROLES.some((role) => role.automation && roles[role.key].enabled && roles[role.key].schedule !== "") || (config.custom ?? []).some((role) => role.schedule);
 }
 
 function isEnabled(given) {

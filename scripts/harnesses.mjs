@@ -1,15 +1,5 @@
-// How automations.mjs creates a crew's jobs in a scheduler. Every adapter has:
-//   existing(crew)             the jobs already there, by name (throws when unreachable)
-//   create(crew, job, enabled) creates one job (switched off unless enabled)
-//   describe(crew, job)        what create would make, for the dry run
-// Two are the operating system's own schedulers (cron, Windows Task Scheduler). The
-// third, "agreed", runs the commands the owner agreed in tooling.scheduler (create,
-// list). A scheduler with neither is set up by hand from the printed job spec.
-
+// Preview job details. Only built-in adapters query existing jobs.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { toCron, toDailyStarts, WEEKDAY_NAMES } from "./schedule.mjs";
 import { jobPrompt } from "../templates/repo/automations/run-job.mjs";
 import { commandLine, expand, PLACEHOLDERS } from "../templates/repo/automations/command-template.mjs";
@@ -57,13 +47,6 @@ function readCrontab() {
 const cron = {
   existing() {
     return new Map(readCrontab().split("\n").filter((line) => line.startsWith(CRON_MARK)).map((line) => [line.slice(CRON_MARK.length).trim(), true]));
-  },
-  create(crew, job, enabled) {
-    const current = readCrontab();
-    const block = `${CRON_MARK}${job.name}\n${enabled ? "" : "# "}${cronLine(crew, job)}\n`;
-    const text = `${current}${current && !current.endsWith("\n") ? "\n" : ""}${block}`;
-    const result = spawnSync("crontab", ["-"], { input: text, encoding: "utf8" });
-    if (result.status !== 0) throw new Error(`crontab -: ${result.stderr.trim()}`);
   },
   describe(crew, job) {
     return [`${CRON_MARK}${job.name}`, `# ${cronLine(crew, job, { shortPath: true })}   (written commented out = off)`];
@@ -124,17 +107,6 @@ const windowsTask = {
   existing(crew) {
     return new Map(crew.automations.filter((job) => spawnSync("schtasks", ["/Query", "/TN", taskName(job)], { stdio: "ignore" }).status === 0).map((job) => [job.name, true]));
   },
-  create(crew, job, enabled) {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "crew-task-"));
-    try {
-      const file = path.join(dir, "task.xml");
-      writeFileSync(file, Buffer.from(`﻿${taskXml(crew, job, enabled)}`, "utf16le"));
-      const result = spawnSync("schtasks", ["/Create", "/TN", taskName(job), "/XML", file], { encoding: "utf8" });
-      if (result.status !== 0) throw new Error(`schtasks /Create: ${(result.stderr || result.stdout).trim()}`);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  },
   describe(crew, job) {
     const { weekdays, starts } = toDailyStarts(job.schedule);
     const days = weekdays.length === 7 ? "every day" : weekdays.map((day) => WEEKDAY_NAMES[day].slice(0, 3)).join(",");
@@ -143,7 +115,7 @@ const windowsTask = {
   },
 };
 
-// ---- The commands the owner agreed (tooling.scheduler.create and list) ----------
+// ---- Preview the configured scheduler command ----------
 
 function scheduleValues(crew, job) {
   let cron = "";
@@ -169,29 +141,11 @@ function scheduleValues(crew, job) {
   };
 }
 
-// On Windows a program may be a .cmd shim, which only starts through the shell.
-function runSync(argv, timeout) {
-  const options = { encoding: "utf8", timeout };
-  return process.platform === "win32" ? spawnSync(commandLine(argv), { ...options, shell: true }) : spawnSync(argv[0], argv.slice(1), options);
-}
-
 function createArgv(crew, job) {
   return expand(crew.tooling.scheduler.create, scheduleValues(crew, job), PLACEHOLDERS.create);
 }
 
 const agreed = {
-  // A job exists when its name is in what the list command prints.
-  existing(crew) {
-    const list = crew.tooling.scheduler.list;
-    if (!list) throw new Error("no list command was agreed");
-    const result = runSync(expand(list, {}, PLACEHOLDERS.list), 60_000);
-    if (result.status !== 0) throw new Error(`the list command failed: ${(result.stderr || result.stdout || "").trim()}`);
-    return new Map(crew.automations.filter((job) => result.stdout.includes(job.name)).map((job) => [job.name, true]));
-  },
-  create(crew, job) {
-    const result = runSync(createArgv(crew, job), 120_000);
-    if (result.status !== 0) throw new Error(`the create command failed: ${(result.stderr || result.stdout || "").trim()}`);
-  },
   describe(crew, job) {
     return [commandLine(createArgv(crew, job))];
   },

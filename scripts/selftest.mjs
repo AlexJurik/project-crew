@@ -49,6 +49,17 @@ function writeConfig(root) {
   crew.project.root = root;
   crew.skillsRepo.path = path.join(root, "skills");
   crew.worktreesDir = path.join(root, "wt");
+  const defaults = path.join(root, "defaults.json");
+  writeFileSync(defaults, JSON.stringify(crew));
+  const jobs = JSON.parse(run("automations.mjs", [defaults, "--json"])).jobs;
+  assert(jobs.length > 0, "other enabled jobs still render");
+  assert(!jobs.some(({ skill }) => [crew.project.slug + "-issue", crew.project.slug + "-pr-hygiene"].includes(skill)), "issue and PR roles default to on-demand");
+  for (const flag of ["--apply", "--enabled"]) {
+    const result = runFails("automations.mjs", [defaults, flag, "--json"]);
+    assert(result.failed && result.output.includes("Read-only planner"), "planner rejects " + flag);
+  }
+  crew.roles.implementation.schedule = "*/30 8-19 * * *";
+  crew.roles.prHygiene.schedule = "0 8 * * *";
   crew.roles.sales.enabled = false;
   mkdirSync(crew.skillsRepo.path, { recursive: true });
   const file = path.join(crew.skillsRepo.path, "crew.json");
@@ -176,6 +187,7 @@ function checkJobAgents(crew, root) {
   const plan = run("automations.mjs", [config]);
   assert(plan.includes(`my-scheduler add "${digest}" "30 8 * * *" --model model-small --run`), "an agreed create command gets a job's own agent and model");
   const jobs = JSON.parse(run("automations.mjs", [config, "--scheduler", "by hand", "--json"])).jobs;
+  assert(jobs.some((job) => job.skill === crew.project.slug + "-issue" && job.precheck), "explicit issue schedules retain the precheck");
   assert(jobs.find((job) => job.name === digest).command.endsWith("--agent agent-a --model model-small"), "the run-job command passes a job's own agent and model");
   assert(!jobs.find((job) => job.name === `${crew.project.name} PR hygiene`).command.includes("--agent"), "a job without its own agent runs on agents.automation");
   const cron = run("automations.mjs", [config, "--scheduler", "cron"]);

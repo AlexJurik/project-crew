@@ -12,8 +12,8 @@ Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md`) a
 
 | Built-in key | Skills | Purpose | Default schedule | Source |
 |---|---|---|---|---|
-| `implementation` | `-issue` (+ `-design`, `-build`, `-review` if four-eyes) | Sizes & builds **Ready for agent** issues into draft PRs | `*/30 8-19 * * *` (with precheck) | — |
-| `prHygiene` | `-pr-hygiene` | Daily check of open PRs (conflicts, CI, 14d stale, unlinked) | Daily 08:00 | `pr-hygiene` |
+| `implementation` | `-issue` (+ `-design`, `-build`, `-review` if four-eyes) | Sizes & builds **Ready for agent** issues into draft PRs | On demand | — |
+| `prHygiene` | `-pr-hygiene` | Check PR metadata (conflicts, CI, 14d stale, unlinked) | On demand | `pr-hygiene` |
 | `productOwner` | `-product-owner` | Metrics, PMF, market/competitor leverage, product proposals | Mon 10:00 | `product-owner` |
 | `scaling` | `-scaling` | 10× bottlenecks, reliability, cost, security, architecture refactors | Wed 10:00 | `scaling` |
 | `marketing` | `-marketing` | Search, high-intent content, conversion, social, AI visibility | Tue 10:00 | `marketing` |
