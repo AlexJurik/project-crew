@@ -24,15 +24,14 @@ Read the issue (all comments), design note, and each PR diff (`{{tooling.gitHost
 Post one Linear comment (request CHANGES only for real bugs, missed ACs, UX/security flaws, or broken rules):
 
 ```markdown
-[review] APPROVE   (or: [review] CHANGES)
+[review] APPROVE: <one line why>   (or: [review] CHANGES: <n> items)
 
-Acceptance criteria: <each: met / not met + evidence>
-Tests: <commands and results>
-Seen working: <checks; screenshots attached>
-Not tested: <…>
+- Acceptance criteria: <n/n met>; not met: <each + evidence, or omit>
+- Tested: <tests one line; flows seen working; screenshots attached>
+- Not tested: <…, or omit>
 Changes needed:
 1. <file:line — what is wrong — what to do>
-Suggestions (non-blocking, optional):
+Suggestions (non-blocking, max 3, or omit):
 - <…>
 ```
 

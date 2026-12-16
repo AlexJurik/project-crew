@@ -15,13 +15,13 @@ Shared rules for proposing roles.
 5. **High bar:** 0–1 strong, evidence-backed issues beat 3 weak ones. Filing zero new issues is valid when nothing clears the bar.
 
 ## Report (Linear document in project `{{linear.project}}`, every run)
-Title: `<Role> <YYYY-MM-DD>`. Keep it crisp—skip empty sections rather than padding:
+Title: `<Role> <YYYY-MM-DD>`. The part above Agent notes fits one screen (`{{project.slug}}` Section 5); skip empty sections:
 - One-line headline (most important finding)
-- **Numbers** (what moved, periods compared)
-- **Key findings** (each point with its source)
-- **Ranked ideas** (`# | Idea | Kind | Impact | Confidence | Effort | Filed as` + 1–2 lines each)
+- **Numbers** (max 5 rows: what moved, periods compared)
+- **Key findings** (max 5 bullets, each with its source)
+- **Top ideas** (max 3: `# | Idea | Impact | Confidence | Effort | Filed as`, one line each)
 - **Questions for {{owner.name}}** (max 3, each with your recommendation)
-- **Earlier ideas** (board status of last report's ideas)
+- `>>> Agent notes`: full ranked list, evidence, queries, and **Earlier ideas** (board status of last report's ideas)
 
 ## Issues (at most 3 new per run)
 {{owner.name}}'s report-comment requests first, then top ideas (`Needs decision` counts toward the 3). Use the `{{project.slug}}-linear` template (Triage, your Source, Areas, Type, report link), written so the issue worker can execute it immediately on Ready. New evidence for an existing issue = comment on it. If Linear is unreachable, include the full report and proposed issues in your final message.
