@@ -71,7 +71,7 @@ The agent discovers your repos, default branches, CI, stack, and local tools, pr
 Start with only the roles you will actually read, or **define any custom agent you want** (`custom[]` in `crew.json`):
 
 - **Built-in roles (optional):** `implementation` (one-agent or four-eyes design/build/review), `prHygiene`, `productOwner`, `scaling`, `marketing`, `sales`, `dailyDigest`.
-- **Custom agents (unlimited):** Create any specialist—proposing-only (`proposesOnly: true`) or autonomous execution (`proposesOnly: false`), scheduled on any cron/RRULE or run on demand, with its own model override. Examples: *Support Triage*, *Docs & Changelog Keeper*, *Security Auditor*, *Release Coordinator*, *QA Regression Scout*, *Localization Editor*.
+- **Custom agents (unlimited):** Create any specialist—proposing-only (`proposesOnly: true`), delivering (`delivers`: a report or a published draft, with findings to Triage) or autonomous execution (neither), scheduled on any cron/RRULE or run on demand, with its own job name, model override and workspace (a repo, or a fresh worktree of it each run). Examples: *Support Triage*, *Docs & Changelog Keeper*, *Security Auditor*, *Release Coordinator*, *QA Regression Scout*, *Localization Editor*.
 
 ---
 

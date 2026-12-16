@@ -103,6 +103,18 @@
       "purpose": "Reads yesterday's support tickets about Brightdesk itself and files the bugs and confusing screens they point to.",
       "schedule": "FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
       "proposesOnly": true
+    },
+    {
+      "slug": "release-notes",
+      "title": "Release notes",
+      "name": "Brightdesk weekly release notes",
+      "purpose": "Writes the week's release notes for the site from the changes merged into the app.",
+      "delivers": "Pushes the week's release notes to the site as a draft post, the one exception to rule 3.1, and ends with a two-line summary of them.",
+      "schedule": "FREQ=WEEKLY;BYDAY=FR;BYHOUR=14;BYMINUTE=0",
+      "workspace": {
+        "repo": "site",
+        "newWorktreeFrom": "origin/main"
+      }
     }
   ],
   "tooling": {

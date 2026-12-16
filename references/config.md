@@ -15,8 +15,11 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `repos[]` | no | `{ folder, github, what, area, defaultBranch? }` (`defaultBranch` defaults to `"main"`) |
 | `linear.team`, `.project` | yes | Team key & project name. Optional: `teamMode` (`"shared-project"` default, or `"dedicated-team"`), `workspace`, `projectUrl`, `extraAreas[]`, `extraSources[]` (`{ name, what }`; Area & Source names may not collide) |
 | `agents.{design,build,review,automation}` | as needed | `{ agent, model?, effort?, args? }` (`agent` must exist in `tooling.agents`; `effort` requires `model`; `args` = string array) |
-| `roles.<key>` | no | `true` or `{ enabled, schedule?, source?, agent?, maxIssues? }` |
-| `custom[]` | no | Unlimited custom agents: `{ slug, title, purpose, schedule?, proposesOnly?, agent? }` |
+| `roles.<key>` | no | `true` or `{ enabled, schedule?, source?, agent?, maxIssues?, workspace? }` |
+| `custom[]` | no | Unlimited custom agents: `{ slug, title, name?, purpose, delivers?, schedule?, proposesOnly?, agent?, workspace? }` |
+| `custom[].name` | no | The job's full name, used as written. Default `<project.name> <title lower-cased>`. Two jobs (built-in or custom) with the same name are refused |
+| `custom[].delivers` | no | One sentence ending with a full stop: what a run leaves behind besides proposals and PRs. A role proposes (`proposesOnly: true`), delivers (`delivers`) or builds (neither); `delivers` with `proposesOnly: true` is refused |
+| `workspace` (on `roles.<key>` and `custom[]`) | no | `{ repo, newWorktreeFrom? }`: the job runs in that `repos[].folder` checkout, or with `newWorktreeFrom` (a git ref such as `origin/main`) in a new worktree of it made from that ref each run. Without it the job runs in `project.root`. An unknown repo or an empty ref is refused |
 | `tooling` | yes | Confirmed device tooling (below) |
 
 ## Tooling (`crew.json` → `tooling`)
@@ -33,7 +36,7 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `tooling.instructionFiles[]` | no | Extra root instruction files besides `AGENTS.md`: `[{ path, text }]` |
 
 ## Command templates
-Array of strings `[program, arg1, ...]`. `{placeholders}` expand; inner arrays (`["--model", "{model}"]`) drop whole if any placeholder inside is empty; `"{args}"` spreads `agents.<role>.args`. Unknown placeholders fail validation. Custom runner wrappers live in `<skills>/automations/local/` (never touched by `project-crew`).
+Array of strings `[program, arg1, ...]`. `{placeholders}` expand (`tooling.scheduler.create` also gets `{workdir}`, the folder the job runs in, and `{newWorktreeFrom}`, empty without a new worktree); inner arrays (`["--model", "{model}"]`) drop whole if any placeholder inside is empty; `"{args}"` spreads `agents.<role>.args`. Unknown placeholders fail validation. Custom runner wrappers live in `<skills>/automations/local/` (never touched by `project-crew`).
 
 ## Template syntax & derived fields
 `{{a.b}}`, `{{#if}}…{{else}}…{{/if}}`, `{{#unless}}`, `{{#each}}`, `<!-- FILL: … -->`. `scripts/crew.mjs` derives `enabledRoles`, `agents.<role>.label`, `automations[]`, `scheduler.*`, `fourEyes.{on,shape,wakesParent}`, `linear.sharedTeam`, `toolingText.*`, `sourceLabels[]`, `labels.{areas,sources,types}`, and forward-slash `paths.*`.

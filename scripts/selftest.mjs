@@ -10,7 +10,7 @@
 // Run it after changing a template or a script: node scripts/selftest.mjs
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -205,6 +205,54 @@ function checkExtraSources(crew, root) {
   assert(renderFails({ ...withExtra, linear: { ...withExtra.linear, extraSources: [{ name: "seo", what: "x" }] } }, root).failed, "an extra Source named like an Area is refused");
 }
 
+function checkCustomRoles(crew, root) {
+  const slug = crew.project.slug;
+  const jobName = `${crew.project.name} weekly release notes`;
+  const kinds = renderVariant(crew, root, "custom-kinds");
+  const notes = kinds.read("release-notes");
+  const delivers = crew.custom.find((role) => role.slug === "release-notes").delivers;
+  assert(notes.includes(`**Mode:** You deliver: ${delivers} You don't write a proposing role's report document.`) && notes.includes("Triage, Source `release-notes`, at most 3 new issues a run.") && !notes.includes("proposing.md"), "a delivering role renders its own mode, with findings to Triage and no proposing.md");
+  assert(notes.includes(`## 3. Deliverable\n${delivers}\n<!-- FILL:`), "a delivering role's Deliverable section starts with what it delivers");
+  assert(!kinds.read("support").includes("You deliver") && kinds.read("support").includes("Propose only"), "a proposing role stays a proposing role");
+  assert(notes.includes("Sign every comment `[release-notes]`") && labelsOf(crew, root).sources.includes("release-notes"), "a custom role's Source stays its slug, also with a name of its own");
+  assert(kinds.read("ops").includes(`**${jobName}**`) && kinds.file("README.md").includes(`**${jobName}**`), "a custom role's name reaches ops.md and the README");
+  assert(kinds.file(`${slug}/SKILL.md`).includes(`("${jobName}" run) | \`${slug}-release-notes\``) && kinds.read("linear").includes(`- \`release-notes\`: the scheduled job "${jobName}".`), "a custom role's name reaches the routing row and its Source line");
+  const jobs = JSON.parse(run("automations.mjs", [path.join(root, "custom-kinds.json"), "--json"])).jobs;
+  assert(jobs.some((job) => job.name === jobName) && jobs.some((job) => job.name === `${crew.project.name} support triage`), "a custom role's name is its job's name; without one the name comes from its title");
+  const withRole = (change) => ({ ...crew, custom: [...crew.custom, { slug: "extra", title: "Extra", purpose: "Does more.", schedule: "0 9 * * *", ...change }] });
+  assert(refused(withRole({ name: `${crew.project.name} marketing` }), root, "Two jobs share a name"), "a custom job named like a built-in job is refused");
+  assert(refused(withRole({ name: jobName }), root, "Two jobs share a name"), "two custom jobs with the same name are refused");
+  assert(refused(withRole({ delivers: "A report.", proposesOnly: true }), root, "delivers and proposesOnly"), "delivers with proposesOnly: true is refused");
+  assert(refused(withRole({ delivers: "A report" }), root, "full stop"), "delivers that isn't a sentence ending with a full stop is refused");
+}
+
+function checkWorkspaces(crew, root) {
+  const rootPath = crew.project.root.replaceAll("\\", "/");
+  const withPlace = (workspace) => ({ ...crew, roles: { ...crew.roles, dailyDigest: { enabled: true, workspace } } });
+  assert(refused(withPlace({ repo: "nope" }), root, "must be one of repos[].folder"), "a workspace naming an unknown repo is refused");
+  assert(refused(withPlace({ repo: "app", newWorktreeFrom: " " }), root, "must be a git ref"), "a workspace with an empty ref is refused");
+  assert(refused({ ...crew, custom: crew.custom.map((role) => ({ ...role, workspace: { repo: "nope" } })) }, root, "must be one of repos[].folder"), "a custom role's unknown workspace repo is refused");
+  const placed = renderVariant(withPlace({ repo: "app" }), root, "workspace", (config) => ({
+    ...config,
+    tooling: { ...config.tooling, scheduler: { label: "my-scheduler", create: ["my-scheduler", "add", "{name}", "--cwd", "{workdir}", ["--worktree-from", "{newWorktreeFrom}"]] } },
+  }));
+  assert(placed.read("ops").includes("skill `" + crew.project.slug + "-daily-digest`, in `app`."), "ops.md names the repo a job runs in");
+  const config = path.join(root, "workspace.json");
+  const jobs = JSON.parse(run("automations.mjs", [config, "--json"])).jobs;
+  const digest = jobs.find((job) => job.skill === `${crew.project.slug}-daily-digest`);
+  const notes = jobs.find((job) => job.skill === `${crew.project.slug}-release-notes`);
+  const marketing = jobs.find((job) => job.skill === `${crew.project.slug}-marketing`);
+  assert(digest.workingDirectory === `${rootPath}/app` && digest.newWorktreeFrom === null && digest.command.endsWith(`--workdir "${rootPath}/app"`), "a job in a repo: its spec and command name the repo, with no new worktree");
+  assert(notes.workingDirectory === `${rootPath}/site` && notes.newWorktreeFrom === "origin/main" && notes.command.endsWith(`--workdir "${rootPath}/site" --new-worktree-from origin/main`), "a job in a new worktree: its spec and command carry the ref");
+  assert(marketing.workingDirectory === rootPath && marketing.newWorktreeFrom === null && !marketing.command.includes("--workdir"), "a job without a workspace runs in project.root, as before");
+  const plan = run("automations.mjs", [config]);
+  assert(plan.includes(`my-scheduler add "${notes.name}" --cwd ${rootPath}/site --worktree-from origin/main`), "an agreed create command gets {workdir} and {newWorktreeFrom}");
+  assert(plan.includes(`my-scheduler add "${digest.name}" --cwd ${rootPath}/app\n`), "an agreed create command drops the {newWorktreeFrom} group without a new worktree");
+  assert(plan.includes("in a new site worktree per run from origin/main"), "the plan names a job's new worktree");
+  const cron = run("automations.mjs", [config, "--scheduler", "cron"]);
+  assert(cron.includes(`'--workdir' '${rootPath}/site' '--new-worktree-from' 'origin/main'`), "a cron job passes the workspace to run-job.mjs");
+}
+
 async function checkSchedules() {
   const { toCron, toDailyStarts } = await import(pathToFileURL(path.join(HERE, "schedule.mjs")).href);
   assert(toCron("FREQ=WEEKLY;BYDAY=MO,TH;BYHOUR=10;BYMINUTE=0") === "0 10 * * 1,4", "an RRULE converts to cron");
@@ -322,6 +370,7 @@ if (args.includes("--version")) { console.log("agent-a 1.0"); process.exit(0); }
 if (args[0] === "models") { console.log("good\\nsmall"); process.exit(0); }
 appendFileSync(process.env.STANDIN_CALLS, args.join(" ") + "\\n");
 if (process.env.STANDIN_PID_FILE) writeFileSync(process.env.STANDIN_PID_FILE, String(process.pid));
+if (process.env.STANDIN_CWD_FILE) writeFileSync(process.env.STANDIN_CWD_FILE, process.cwd());
 if (value("--model") === "gone") { console.error("unknown model gone"); process.exit(1); }
 const prompt = value("--prompt-file") ? readFileSync(value("--prompt-file"), "utf8") : "";
 setTimeout(() => {
@@ -535,6 +584,49 @@ function checkRunJob(crew, root, standIn) {
   assert(pid > 0 && !leftBehind, "a job past its time limit leaves no agent process behind");
 }
 
+function originRepo(root, folder) {
+  const repo = path.join(root, folder);
+  mkdirSync(repo, { recursive: true });
+  git(["init", "-q", "-b", "main"], repo);
+  writeFileSync(path.join(repo, "index.md"), "home\n");
+  git(["add", "-A"], repo);
+  git(["commit", "-qm", "init"], repo);
+  git(["clone", "-q", "--bare", repo, `${repo}-origin.git`], root);
+  git(["remote", "add", "origin", `${repo}-origin.git`], repo);
+  git(["fetch", "-q", "origin"], repo);
+  return repo;
+}
+
+function checkRunJobWorkspace(crew, root, standIn) {
+  const jobs = launchCrew(crew, root, "run-job-workspace", {});
+  const script = path.join(jobs.out, "automations", "run-job.mjs");
+  const skill = `${crew.project.slug}-release-notes`;
+  const repo = originRepo(root, "site");
+  const cwdFile = path.join(root, "job-cwd.txt");
+  const pathKey = Object.keys(standIn.env).find((key) => key.toLowerCase() === "path");
+  const withGit = [standIn.env[pathKey], process.env[pathKey]].join(path.delimiter);
+  const env = { ...standIn.env, [pathKey]: withGit, CREW_LOGS_DIR: path.join(root, "workspace-logs"), STANDIN_CWD_FILE: cwdFile };
+  const ranIn = (args) => {
+    rmSync(cwdFile, { force: true });
+    const result = runScript(script, [skill, "--name", "notes", ...args], env);
+    return { status: result.status, folder: existsSync(cwdFile) ? realpathSync.native(readFileSync(cwdFile, "utf8")) : "" };
+  };
+  const same = (a, b) => path.relative(realpathSync.native(a), b) === "";
+  const dry = runScript(script, [skill, "--name", "notes", "--workdir", repo, "--new-worktree-from", "origin/main", "--dry-run"], env);
+  assert(dry.status === 0 && dry.stdout.includes(`would run in a new worktree of ${repo} from origin/main`), "run-job --dry-run names the new worktree it would make");
+  const plain = ranIn([]);
+  assert(plain.status === 0 && same(root, plain.folder), "without a workspace the agent runs in project.root, as before");
+  const inRepo = ranIn(["--workdir", repo]);
+  assert(inRepo.status === 0 && same(repo, inRepo.folder), "--workdir runs the agent in that repo");
+  const fresh = ranIn(["--workdir", repo, "--new-worktree-from", "origin/main"]);
+  const branches = git(["branch", "--list", `crew/${skill}/*`, "--format=%(refname:short)"], repo).trim().split("\n").filter(Boolean);
+  const stamp = branches[0]?.split("/").at(-1);
+  assert(fresh.status === 0 && branches.length === 1 && /^\d{8}-\d{4}$/.test(stamp ?? ""), "--new-worktree-from makes a branch crew/<skill>/<yyyymmdd-hhmm>");
+  assert(same(path.join(root, "wt", `${skill}-${stamp}`), fresh.folder) && existsSync(path.join(fresh.folder, "index.md")), "the agent runs in the new worktree under worktreesDir, which is left in place");
+  const broken = ranIn(["--workdir", repo, "--new-worktree-from", "origin/no-such-branch"]);
+  assert(broken.status === 1 && broken.folder === "", "a worktree that can't be made stops the run with exit 1 before the agent starts");
+}
+
 // ---- tooling.mjs, check.mjs, neutral.mjs -----------------------------------------------
 
 function checkToolingScript(crew, root, standIn) {
@@ -600,6 +692,7 @@ async function checkShapes(crew, root) {
   checkRunWorkers(crew, root, standIn);
   checkBackgroundWorkers(crew, root, standIn);
   checkRunJob(crew, root, standIn);
+  checkRunJobWorkspace(crew, root, standIn);
   checkToolingScript(crew, root, standIn);
   checkLocalAdapters(crew, root);
   checkPackageCli(crew, root);
@@ -660,6 +753,8 @@ async function main() {
 
     checkJobAgents(crew, root);
     checkExtraSources(crew, root);
+    checkCustomRoles(crew, root);
+    checkWorkspaces(crew, root);
     await checkSchedules();
     checkSchedulers(crew, root);
     await checkShapes(crew, root);

@@ -12,7 +12,7 @@ Builds and maintains a self-contained **software factory** for any established s
 2. **Never overwrite existing files silently:** `render.mjs` skips existing files; once `<skills>/` exists, change it only via worktree branch + draft PR.
 3. **Never assume tooling or models:** discover what is on the machine (`tooling.mjs discover`), propose defaults, and write only what the owner confirms into `crew.json` → `tooling` and `agents`. Never hardcode agent/model IDs from memory.
 4. **Respect existing project setups:** detect default branches, monorepo vs polyrepo layout, CI/tests, existing `AGENTS.md`/instruction files, and whether Linear uses a shared team (`shared-project`) or a dedicated team (`dedicated-team`).
-5. **Unlimited custom roles:** all built-in roles are optional starters; the owner can create any custom proposing or executing agent (`custom[]`) and run roles on-demand or scheduled.
+5. **Unlimited custom roles:** all built-in roles are optional starters; the owner can create any custom proposing, delivering or executing agent (`custom[]`) and run roles on-demand or scheduled.
 6. **Node 18+:** run scripts from this skill's directory (`node <this-skill>/scripts/<script>.mjs`).
 
 ## Security & trust boundaries

@@ -22,7 +22,7 @@ Skills and automation scripts for {{project.name}} (live checkout: `{{paths.skil
 {{#if automations}}
 Run by {{scheduler.label}}. Run now: {{scheduler.runNow}}.
 {{#each automations}}
-- **{{.name}}** (`{{.schedule}}`, {{.timezone}}): `{{.skill}}`
+- **{{.name}}** (`{{.schedule}}`, {{.timezone}}): `{{.skill}}`{{#if .repo}}, {{#if .newWorktreeFrom}}in a new `{{.repo}}` worktree per run from `{{.newWorktreeFrom}}`{{else}}in `{{.repo}}`{{/if}}{{/if}}
 {{/each}}
 {{else}}
 None.

@@ -6,23 +6,27 @@
 // 2. --precheck: runs ready-check.mjs (which also syncs the checkouts) and stops
 //    unless it exits 0. Otherwise it syncs the skills and project checkouts itself
 //    (sync-skills.mjs).
-// 3. It starts the agent in project.root with the job's prompt, and waits.
+// 3. It starts the agent with the job's prompt, and waits. The agent runs in
+//    project.root, or in --workdir (a repo's checkout). With --new-worktree-from <ref>
+//    it runs in a new worktree of that folder, made from <ref> on a new branch
+//    crew/<skill>/<yyyymmdd-hhmm> under worktreesDir, and left there after the run.
 //
 // Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]
 //                         [--agent <id>] [--model <id>] [--effort <level>]
-// Reads ../crew.json: project.slug, project.root, agents.automation (agent, model,
-// effort, args; --agent, --model and --effort override it for this job), and that
-// agent's command in tooling.agents.<agent> (run, and whether the prompt goes on stdin
+//                         [--workdir <folder>] [--new-worktree-from <ref>]
+// Reads ../crew.json: project.slug, project.root, worktreesDir, agents.automation
+// (agent, model, effort, args; --agent, --model and --effort override it for this
+// job), and that agent's command in tooling.agents.<agent> (run, and whether the prompt goes on stdin
 // or in {promptFile}), as agreed with the owner at setup.
 // Output goes to ~/.project-crew/logs/<slug>/<skill>/<time>.log (CREW_LOGS_DIR
 // overrides ~/.project-crew/logs). Exit code: the agent's, 0 for a skipped run, 2
-// when the precheck fails.
+// when the precheck fails, 1 when the new worktree can't be made.
 // The agent, and everything it started, is stopped after CREW_JOB_TIMEOUT_MINUTES
 // (default 180), and the run exits 1. The agent gets that deadline as
 // CREW_JOB_DEADLINE (an ISO time), so the four-eyes workers it starts (worker-run.mjs)
 // end before it does.
 
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -76,18 +80,21 @@ export function agentCommand(crew, override, files) {
 }
 
 function parseArgs(argv) {
-  const args = { skill: undefined, name: undefined, precheck: false, dryRun: false, agent: {} };
+  const args = { skill: undefined, name: undefined, precheck: false, dryRun: false, agent: {}, workdir: undefined, newWorktreeFrom: undefined };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--name") args.name = argv[++i];
     else if (argv[i] === "--agent") args.agent.agent = argv[++i];
     else if (argv[i] === "--model") args.agent.model = argv[++i];
     else if (argv[i] === "--effort") args.agent.effort = argv[++i];
+    else if (argv[i] === "--workdir") args.workdir = argv[++i];
+    else if (argv[i] === "--new-worktree-from") args.newWorktreeFrom = argv[++i];
     else if (argv[i] === "--precheck") args.precheck = true;
     else if (argv[i] === "--dry-run") args.dryRun = true;
     else args.skill = argv[i];
   }
-  if (!args.skill) throw new Error('Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run] [--agent <id>] [--model <id>] [--effort <level>]');
+  if (!args.skill) throw new Error('Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run] [--agent <id>] [--model <id>] [--effort <level>] [--workdir <folder>] [--new-worktree-from <ref>]');
   if (args.agent.effort && !args.agent.model) throw new Error("--effort needs --model");
+  if (args.newWorktreeFrom === "") throw new Error("--new-worktree-from needs a git ref, such as origin/main");
   args.name ??= args.skill;
   return args;
 }
@@ -138,12 +145,44 @@ function runFiles(logFile) {
   return { promptFile: logFile.replace(/\.log$/, ".prompt.md"), reportFile: logFile.replace(/\.log$/, ".report.md") };
 }
 
-function startAgent(crew, { prompt, agent, logFile }, fd) {
+function runStamp(date = new Date()) {
+  const pad = (number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`;
+}
+
+function newWorktree(crew, { skill, workdir, ref }, fd) {
+  const stamp = runStamp();
+  const folder = path.join(crew.worktreesDir ?? path.join(crew.project.root, "wt"), `${skill}-${stamp}`);
+  const branch = `crew/${skill}/${stamp}`;
+  const git = (gitArgs) => execFileSync("git", ["-C", workdir, ...gitArgs], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  git(["fetch", "--quiet", "origin"]);
+  git(["worktree", "add", "--quiet", "-b", branch, folder, ref]);
+  log(fd, `new worktree ${folder} on ${branch} from ${ref}`);
+  return folder;
+}
+
+function jobFolder(crew, args, fd) {
+  const workdir = args.workdir ?? crew.project.root;
+  if (!args.newWorktreeFrom) return workdir;
+  try {
+    return newWorktree(crew, { skill: args.skill, workdir, ref: args.newWorktreeFrom }, fd);
+  } catch (error) {
+    log(fd, `could not make the job's worktree: ${`${error.stderr ?? ""}`.trim() || error.message}`);
+    return undefined;
+  }
+}
+
+function plannedFolder(crew, args) {
+  const workdir = args.workdir ?? crew.project.root;
+  return args.newWorktreeFrom ? `a new worktree of ${workdir} from ${args.newWorktreeFrom}` : workdir;
+}
+
+function startAgent(crew, { prompt, agent, logFile, cwd }, fd) {
   const run = agentCommand(crew, agent, runFiles(logFile));
   writeFileSync(run.promptFile, prompt);
   log(fd, `$ ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}`);
   const env = { ...process.env, CREW_JOB_DEADLINE: new Date(Date.now() + TIMEOUT_MS).toISOString() };
-  return waitForAgent(run.argv, { cwd: crew.project.root, env, input: run.promptOnStdin ? prompt : "" }, fd);
+  return waitForAgent(run.argv, { cwd, env, input: run.promptOnStdin ? prompt : "" }, fd);
 }
 
 async function main() {
@@ -153,7 +192,7 @@ async function main() {
   const prompt = jobPrompt({ skills: SKILLS_DIR.replaceAll("\\", "/"), slug, name: args.name, skill: args.skill });
   if (args.dryRun) {
     const run = agentCommand(crew, args.agent, runFiles(path.join(os.tmpdir(), "dry-run.log")));
-    console.log(`would run in ${crew.project.root}: ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}\n${prompt}`);
+    console.log(`would run in ${plannedFolder(crew, args)}: ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}\n${prompt}`);
     return 0;
   }
   const { dir, file, fd } = openLog(slug, args.skill);
@@ -172,7 +211,9 @@ async function main() {
     } else {
       log(fd, syncCheckouts());
     }
-    const status = await startAgent(crew, { prompt, agent: args.agent, logFile: file }, fd);
+    const cwd = jobFolder(crew, args, fd);
+    if (!cwd) return 1;
+    const status = await startAgent(crew, { prompt, agent: args.agent, logFile: file, cwd }, fd);
     log(fd, `job "${args.name}" ended ${new Date().toISOString()} with exit code ${status}`);
     return status;
   } finally {

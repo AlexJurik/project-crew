@@ -23,8 +23,9 @@ Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md`) a
 **Custom agents (`custom[]`):** The owner can add **any** specialist agent—not limited to the table above. For each custom agent ask only:
 - `slug` & `title` (e.g. `support-triage`, `docs-keeper`, `qa-scout`, `security-auditor`)
 - `purpose` (1 crisp sentence: its mission)
-- `proposesOnly` (`true` = Triage/Needs decision proposals only; `false` = builds draft PRs/artifacts directly)
-- `schedule` (cron/RRULE, or omit for on-demand) and optional dedicated `agent`/model override.
+- its kind: proposes (`proposesOnly: true`, Triage/Needs decision proposals only), delivers (`delivers`: one sentence on what a run leaves behind besides proposals and PRs, such as a report or a published draft) or builds (neither: draft PRs/artifacts directly)
+- `schedule` (cron/RRULE, or omit for on-demand), optional `name` (the job's full name when the default `<project.name> <title lower-cased>` doesn't fit) and optional dedicated `agent`/model override
+- where it runs: `project.root` (default), a repo's checkout (`workspace.repo`), or a new worktree of that repo each run (`workspace.newWorktreeFrom`, such as `origin/main`). Built-in roles take `workspace` too.
 
 *Guidance:* Fewer high-signal roles beat noisy ones. Recommend starting with `implementation` + `prHygiene` + 1–2 strategic/custom roles the owner will actually read.
 

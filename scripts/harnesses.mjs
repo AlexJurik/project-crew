@@ -18,7 +18,12 @@ function runJobScript(crew) {
 // run-job.mjs's arguments for a job, with the job's own agent when it has one.
 function runJobArgs(job) {
   const own = job.ownAgent ? ["--agent", job.agent.agent, ...(job.agent.model ? ["--model", job.agent.model] : []), ...(job.agent.effort ? ["--effort", job.agent.effort] : [])] : [];
-  return [job.skill, "--name", job.name, ...(job.precheck ? ["--precheck"] : []), ...own];
+  return [job.skill, "--name", job.name, ...(job.precheck ? ["--precheck"] : []), ...own, ...workspaceArgs(job)];
+}
+
+function workspaceArgs(job) {
+  if (!job.repo) return [];
+  return ["--workdir", job.workdir, ...(job.newWorktreeFrom ? ["--new-worktree-from", job.newWorktreeFrom] : [])];
 }
 
 // ---- cron (macOS, Linux) ---------------------------------------------------------
@@ -138,6 +143,8 @@ function scheduleValues(crew, job) {
     effort: job.agent.effort,
     precheck: job.precheck ?? "",
     root: crew.paths.root,
+    workdir: job.workdir,
+    newWorktreeFrom: job.newWorktreeFrom,
   };
 }
 
