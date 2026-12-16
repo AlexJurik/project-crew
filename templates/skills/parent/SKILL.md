@@ -10,7 +10,7 @@ description: Core {{project.name}} rules, Linear logging triggers, and child-ski
 - Setup & tooling (schedules, agent commands, workers): [ops.md](ops.md)
 - Owner decisions & rejected ideas: [decisions.md](decisions.md)
 
-Section 3 is the single source of truth for universal rules.
+Section 3 is the single source of truth for universal rules; Section 5 for how to write anything {{owner.name}} reads.
 
 ## 1. Child-skill routing
 
@@ -82,3 +82,12 @@ Board: project `{{linear.project}}` in {{#if linear.sharedTeam}}shared {{/if}}te
 - Nobody is watching: never wait for terminal input. File **Needs decision** with your recommendation for blockers; otherwise take the cautious choice and note it.
 - Sign comments `[<Source>]`. Max 3 new issues/run. Proposing roles never move issues out of **Triage** or **Needs decision** (`{{project.slug}}-linear/proposing.md`).
 - Final message: most important point first, issues created/commented, then anything {{owner.name}} must fix.
+
+## 5. Writing for {{owner.name}}
+
+{{owner.name}} skims. Every Linear comment, issue, report, PR body, and final message:
+- **Line 1 is the verdict, result, or ask.** Context comes after it.
+- **Caps:** comment ≤ 8 lines, final message ≤ 10 lines, report body ≤ one screen. Over the cap → move detail into `>>> Agent notes` (collapsed) or link it.
+- **Bullets, one fact each.** Plain words; numbers with their period. Link PRs, files, and docs instead of pasting them.
+- **Cut:** process narration ("I read…, then…"), restating the diff or the issue, and empty fields. Keep fields whose answer is "nothing"/"none" (`After merge`, `Overlaps`).
+- Agent-to-agent reports (briefs, worker reports) are exempt; they follow their own skill.

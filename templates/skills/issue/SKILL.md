@@ -24,7 +24,7 @@ This crew runs in one-agent mode (Section 3). If labelled `four-eyes`, note that
 {{/if}}
 
 ## 3. One agent
-1. Comment a 3–6 line plan (approach, files, tests).
+1. Comment a plan of at most 5 bullets (approach, files, tests).
 2. Build in your own worktree on the issue's `gitBranchName` (or rebased linked PR branch) per `{{project.slug}}` rules 3.3–3.4.
 3. Run tests & type checks. For visible UI, attach 375 px & 1280 px light/dark screenshots (with {{tooling.browser}}) and stop local servers by PID only (`{{project.slug}}/reference.md`).
 4. Review your own diff critically for correctness, edge cases, and `clean-code`.
@@ -72,24 +72,18 @@ Every call prints JSON `{ status, id, report, fallback?, note? }`:
 Move to **In Review** (or **Done** if no PR), remove `agent-working`, comment:
 
 ```markdown
-[parent] Ready for review.
-{{#if fourEyes.on}}
-- Size: one agent | four eyes
-{{else}}
-- Size: one agent
-{{/if}}
-- Design: <design note link, or "plan above">
+[parent] Ready for review: <what changes for the user, one line>.
 - PRs: <links>
 {{#if fourEyes.on}}
-- Review / test: <"self-review" or "APPROVE by <agent/model> after n round(s)">; <1-line test evidence>
+- Checked: <"self-review" or "APPROVE by <agent/model>, n round(s)">; <tests, one line: "142 passed, types clean">
 {{else}}
-- Review / test: self-review; <1-line test evidence>
+- Checked: self-review; <tests, one line: "142 passed, types clean">
 {{/if}}
-- Tests: <commands and results>
-- Your questions: <answers to {{owner.name}}'s comment questions, or omit>
-- Not checked: <…>
+- Not checked: <…, or omit>
 - After merge: <migrations, deploy order, or "nothing">
 - Overlaps: <other open PRs touching same files, or "none">
+- Your questions: <answers to {{owner.name}}'s comment questions, or omit>
 ```
+Test commands and long output go in the PR body, not the comment.
 
 File follow-ups as related **Triage** issues (Source `follow-up`).

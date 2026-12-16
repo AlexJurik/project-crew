@@ -15,16 +15,19 @@ Read-only: no file edits, branches, or PRs. Inspect code via `git -C <repo> fetc
 3. For visible UI: respect the product's design system and UX craft. <!-- FILL: design system in a line (fonts, tokens, components) and design skills for new layouts, or delete this comment. -->
 
 ## Design note
-Post one sharp comment sized to the task (omit sections that don't apply—never pad):
+Post one sharp comment sized to the task (omit sections that don't apply—never pad). {{owner.name}} approves from the part above Agent notes: keep it ≤ 8 lines; builder detail goes below.
 
 ```markdown
 [design] Design note v<n>: <one-line summary>
 
 **Approach**: what changes, why this architecture, and any real trade-off or simpler alternative considered.
-**Files & interfaces**: repos, key files, endpoints/types/migrations (with number).
 **UI**: key states & responsive/theme behavior (omit if none).
-**Verification**: meaningful tests to add/change + preview steps for reviewer.
 **Risks & deploy order**: edge cases, overlapping open PRs, deploy sequence.
+
+>>> Agent notes
+**Files & interfaces**: repos, key files, endpoints/types/migrations (with number).
+**Verification**: meaningful tests to add/change + preview steps for reviewer.
+>>>
 ```
 
 ## Report

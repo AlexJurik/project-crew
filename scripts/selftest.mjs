@@ -315,7 +315,7 @@ function checkRunShape(crew, root) {
   const issue = shaped.read("issue");
   assert(issue.includes('worker.mjs" run') && issue.includes('worker.mjs" wait') && issue.includes('worker.mjs" continue') && issue.includes("run `wait <id>` again, nothing in between"), "shape run: the issue worker starts, waits for and continues workers with worker.mjs");
   assert(issue.includes("(with my-browser-tool)") && shaped.read("review").includes("with my-browser-tool"), "shape run: screenshots use the agreed browser");
-  assert(issue.includes("- Size: one agent | four eyes") && issue.includes('"APPROVE by <agent/model> after n round(s)"'), "shape run: the hand-back offers four eyes and the reviewer's APPROVE");
+  assert(issue.includes('- Checked: <"self-review" or "APPROVE by <agent/model>, n round(s)">'), "shape run: the hand-back offers a self-review or the reviewer's APPROVE");
   assert(["design", "build", "review"].every((role) => shaped.read(role).includes("Report the way your start instructions say") && !shaped.read(role).includes(`${crew.project.slug}-linear`)), "the worker skills report the generic way without loading linear");
   const ops = shaped.read("ops");
   assert(ops.includes("## Tooling") && ops.includes("- Machine: my-os 1.0.") && ops.includes("`agent-a`: `agent-a run [--model {model}] [--effort {effort}] {args}`") && ops.includes("- Linear: my-linear-tool."), "ops.md has a Tooling section with the agreed values");
@@ -339,7 +339,7 @@ function checkNoneShape(crew, root) {
   const shaped = renderVariant(fixtureCrew(crew, { workers: { shape: "none" } }), root, "shape-none");
   const issue = shaped.read("issue");
   assert(issue.includes("one-agent mode") && !issue.includes("## 4. Four eyes"), "shape none: one-agent mode, no four-eyes section");
-  assert(issue.includes("- Size: one agent\n") && issue.includes("- Review / test: self-review;") && !issue.includes("APPROVE"), "shape none: the hand-back offers only a self-review, with no APPROVE");
+  assert(issue.includes("- Checked: self-review;") && !issue.includes("APPROVE"), "shape none: the hand-back offers only a self-review, with no APPROVE");
   assert(["design", "build", "review"].every((role) => !shaped.has(`${crew.project.slug}-${role}/SKILL.md`)) && !shaped.has("automations/worker-run.mjs"), "shape none: no design, build or review skill and no worker scripts");
   return shaped;
 }

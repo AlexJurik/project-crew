@@ -78,10 +78,10 @@ Agents may share {{owner.name}}'s account. A comment's prefix, missing prefix or
 Standard hand-off:
 
 ```markdown
-[<agent>] Ready for review.
+[<agent>] Ready for review: <what changes for the user, one line>.
 - PRs: <links>
-- Tests: <commands and results>
-- Not checked: <…>
+- Checked: <tests, one line: "142 passed, types clean">
+- Not checked: <…, or omit>
 - After merge: <migrations, deploy order, or "nothing">
 - Overlaps: <other open PRs touching same files, or "none">
 ```
