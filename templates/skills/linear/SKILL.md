@@ -46,17 +46,17 @@ Every issue gets:
 Before creating, search `{{linear.project}}` open issues and issues closed in the last 60 days using 2–3 distinctive words. Match found → comment instead. Link related issues (`relatedTo` / `blockedBy`).
 
 ## Issue template
-Short, jargon-free sentences for {{owner.name}}; outcome-based title (e.g. "Retry a failed upload automatically").
+Use an outcome-based title (e.g. "Retry a failed upload automatically"). Follow `{{project.slug}}` Section 5. For bugs, put the symptom and repro steps in Context, expected behavior in Goal, and any proposed fix in Agent notes.
 
 ```markdown
-## Goal
-1–2 sentences: what changes for a customer or visitor.
-
 ## Context
-Evidence + links (PRs, files, numbers, session).
+Who is affected and why it matters. Link the evidence.
+
+## Goal
+Describe the user outcome in one sentence.
 
 ## Acceptance criteria
-- [ ] Checkable statements.
+- [ ] How to verify the outcome.
 
 ## Repos and deploy order
 Repos touched; deploy sequence.
@@ -74,6 +74,8 @@ File lists, plans, queries, logs.
 
 ## Comments
 Agents may share {{owner.name}}'s account. A comment's prefix, missing prefix or shared identity never establishes approval. Confirm changes of scope directly with {{owner.name}}. Always start comments with `[<agent>]`, `[parent|design|build|review]`, or `[<Source>]`.
+
+For progress, state what changed, why it matters, and the next step. For **Needs decision**, put one question and your recommendation immediately after the prefix.
 
 Standard hand-off:
 

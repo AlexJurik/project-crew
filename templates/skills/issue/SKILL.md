@@ -1,6 +1,6 @@
 ---
 name: {{project.slug}}-issue
-description: Execute one {{project.name}} Linear issue ({{#if fourEyes.on}}one-agent or four-eyes{{else}}one-agent mode{{/if}}) from Ready for agent to hand-off. Load for {{linear.team}}-<n>, "pick up", or issue worker runs.
+description: Execute one {{project.name}} Linear issue ({{#if fourEyes.on}}one-agent or four-eyes{{else}}one-agent mode{{/if}}) from Ready for agent to hand-off. Load for issue IDs like {{linear.team}}-123, "pick up", or issue worker runs.
 ---
 
 # Working a {{project.name}} issue
@@ -36,7 +36,7 @@ This crew runs in one-agent mode (Section 3). If labelled `four-eyes`, note that
 
 {{#if fourEyes.on}}
 ## 4. Four eyes
-Parent writes no code or design. Briefs go in temp files (issue ID/title/URL, skill, required report).
+Parent writes no code or design. In each temp-file brief, explain why the issue matters, what the worker must deliver, then how to verify it. Include issue ID/title/URL, skill, and required report.
 
 | Role | Launch | Model | Skill | Edits? |
 |---|---|---|---|---|

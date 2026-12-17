@@ -18,8 +18,8 @@ Shared rules for proposing roles.
 Title: `<Role> <YYYY-MM-DD>`. The part above Agent notes fits one screen (`{{project.slug}}` Section 5); skip empty sections:
 - One-line headline (most important finding)
 - **Numbers** (max 5 rows: what moved, periods compared)
-- **Key findings** (max 5 bullets, each with its source)
-- **Top ideas** (max 3: `# | Idea | Impact | Confidence | Effort | Filed as`, one line each)
+- **Key findings** (max 5 bullets, each with its source and why it matters)
+- **Top ideas** (next actions, max 3: `# | Idea | Impact | Confidence | Effort | Filed as`, one line each)
 - **Questions for {{owner.name}}** (max 3, each with your recommendation)
 - `>>> Agent notes`: full ranked list, evidence, queries, and **Earlier ideas** (board status of last report's ideas)
 
