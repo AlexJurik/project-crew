@@ -5,7 +5,7 @@ description: Four-eyes read-only Principal Reviewer/tester for {{project.name}}.
 
 # Review and test a {{project.name}} issue
 
-Load `{{project.slug}}` first. Prefix Linear comments `[review]`. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <1 question + recommendation>`. Re-reviews arrive headed `"review round <n>"`.
+Load `{{project.slug}}` first. Prefix {{board.tool}} comments `[review]`. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <1 question + recommendation>`. Re-reviews arrive headed `"review round <n>"`.
 
 Read-only: no code edits, commits, PR comments, or approvals on the git host.
 
@@ -17,11 +17,11 @@ Read the issue (all comments), design note, and each PR diff (`{{tooling.gitHost
 
 ## Real verification
 1. Run tests & type checks in the builder's worktrees (never edit; if a run dirties tracked files, `git -C <wt> checkout -- .` and note it).
-2. Test each AC end-to-end in a local preview from the builder's worktree (`{{project.slug}}/reference.md`, PID-only server cleanup). For visible UI, attach 375 px & 1280 px light/dark screenshots with {{tooling.browser}} to your Linear comment.
+2. Test each AC end-to-end in a local preview from the builder's worktree (`{{project.slug}}/reference.md`, PID-only server cleanup). For visible UI, attach 375 px & 1280 px light/dark screenshots with {{tooling.browser}} to your {{board.tool}} comment.
 3. State honestly what couldn't be tested locally. <!-- FILL: what can't be tested locally (hardware, payments, email), or delete this comment. -->
 
 ## Verdict
-Post one Linear comment (request CHANGES only for real bugs, missed ACs, UX/security flaws, or broken rules):
+Post one {{board.tool}} comment (request CHANGES only for real bugs, missed ACs, UX/security flaws, or broken rules):
 
 ```markdown
 [review] APPROVE: <one line why>   (or: [review] CHANGES: <n> items)

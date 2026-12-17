@@ -5,7 +5,7 @@ description: Four-eyes builder worker for {{project.name}}. Crafts clean code an
 
 # Build a {{project.name}} issue
 
-Load `{{project.slug}}` first. Prefix Linear comments `[build]`. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <1 question + recommendation>`. Review fixes arrive headed `"review round <n>"`—answer each with a new report.
+Load `{{project.slug}}` first. Prefix {{board.tool}} comments `[build]`. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <1 question + recommendation>`. Review fixes arrive headed `"review round <n>"`—answer each with a new report.
 
 ## Workspace
 - One worktree per repo under `{{paths.worktrees}}/<issue-id>-<repo>` on the given branch (`{{project.slug}}` rule 3.3).

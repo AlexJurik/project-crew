@@ -1,21 +1,21 @@
 ---
-name: {{project.slug}}-linear
-description: How to read, create, comment on, and update {{project.name}} Linear issues (project {{linear.project}}, team {{linear.team}}). Load whenever logging or updating Linear.
+name: {{board.skill}}
+description: How to read, create, comment on, and update {{project.name}} {{board.tool}} issues (project {{board.project}}{{#if board.team}}, team {{board.team}}{{/if}}). Load whenever logging or updating {{board.tool}}.
 ---
 
-# {{project.name}} Linear board
+# {{project.name}} {{board.tool}} board
 
-Parent: `{{project.slug}}` (*when* to log). This skill says *how*. Board: project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}} in {{#if linear.sharedTeam}}shared {{/if}}team `{{linear.team}}`.
+Parent: `{{project.slug}}` (*when* to log). This skill says *how*. Board: project `{{board.project}}`{{#if board.url}} ({{board.url}}){{/if}}{{#if board.team}} in {{#if board.shared}}shared {{/if}}team `{{board.team}}`{{/if}}.
 
-{{#if linear.sharedTeam}}
-## Shared team rule
-Team `{{linear.team}}` holds multiple products.
-- **Always filter and create with project `{{linear.project}}`.**
-- **Never read, comment on, move, or label another project's issue** (verify project before acting). Never rename or delete team states/labels.
+{{#if board.shared}}
+## Shared {{#if board.team}}team{{else}}board{{/if}} rule
+{{#if board.team}}Team `{{board.team}}`{{else}}This board{{/if}} holds multiple products.
+- **Always filter and create with project `{{board.project}}`.**
+- **Never read, comment on, move, or label another project's issue** (verify project before acting). Never rename or delete {{#if board.team}}team{{else}}shared{{/if}} states/labels.
 
 {{/if}}
 ## Tools
-Reach Linear with: {{tooling.linear}} (`{{project.slug}}/ops.md`). Operations in project `{{linear.project}}`: find (filtered by project/state), read (issue + all comments), create (with state/labels), comment, move, link PR, and add/remove labels (setting the full label list replaces existing labels). Write long bodies to a temp file outside repos when the tool accepts a file.
+Reach {{board.tool}} with: {{tooling.board}} (`{{project.slug}}/ops.md`). Operations in project `{{board.project}}`: find (filtered by project/state), read (issue + all comments), create (with state/labels), comment, move, link PR, and add/remove labels (where setting labels replaces the whole list, send the full list). Write long bodies to a temp file outside repos when the tool accepts a file.
 
 ## States
 
@@ -27,8 +27,12 @@ Reach Linear with: {{tooling.linear}} (`{{project.slug}}/ops.md`). Operations in
 | Ready for agent | **{{owner.name}} only** | Issue-worker queue{{#if roles.implementation}} (max {{roles.implementation.maxIssues}} active){{/if}}; also approves a design |
 | In Progress | Working agent | Work started |
 | In Review | Working agent | Draft PRs linked or result ready for {{owner.name}} |
-| Done | GitHub on merge, or agent (no-PR work) | Finished |
+| Done | The PR's merge (where the board follows PRs) or {{owner.name}}, or agent (no-PR work) | Finished |
 | Canceled / Duplicate | {{owner.name}}, or agent for own duplicate | Not doing |
+{{#if board.renamedStates}}
+
+Skills use the names above. {{board.tool}} calls some differently: {{#each board.renamedStates}}**{{.state}}** is `{{.name}}`; {{/each}}use the board's name when you filter or move.
+{{/if}}
 
 ## Labels
 Every issue gets:
@@ -40,10 +44,10 @@ Every issue gets:
 {{#each sourceLabels}}
   - `{{.name}}`: {{.what}}.
 {{/each}}
-- **Optional:** `human-only` ({{owner.name}}-only ops: deploys, migrations, billing, merges, sign-ins){{#if roles.implementation}}, `agent-working` (issue-worker lock, max {{roles.implementation.maxIssues}} open in `{{linear.project}}`), `four-eyes` (force design/build/review){{/if}}.
+- **Optional:** `human-only` ({{owner.name}}-only ops: deploys, migrations, billing, merges, sign-ins){{#if roles.implementation}}, `agent-working` (issue-worker lock, max {{roles.implementation.maxIssues}} open in `{{board.project}}`), `four-eyes` (force design/build/review){{/if}}.
 
 ## Duplicate check
-Before creating, search `{{linear.project}}` open issues and issues closed in the last 60 days using 2–3 distinctive words. Match found → comment instead. Link related issues (`relatedTo` / `blockedBy`).
+Before creating, search `{{board.project}}` open issues and issues closed in the last 60 days using 2–3 distinctive words. Match found → comment instead. Link related and blocking issues.
 
 ## Issue template
 Use an outcome-based title (e.g. "Retry a failed upload automatically"). Follow `{{project.slug}}` Section 5. For bugs, put the symptom and repro steps in Context, expected behavior in Goal, and any proposed fix in Agent notes.
@@ -67,9 +71,11 @@ Repos touched; deploy sequence.
 ## Out of scope
 What not to touch.
 
->>> Agent notes
+{{board.notes.open}}
 File lists, plans, queries, logs.
->>>
+{{#if board.notes.close}}
+{{board.notes.close}}
+{{/if}}
 ```
 
 ## Comments
@@ -88,5 +94,12 @@ Standard hand-off:
 - Overlaps: <other open PRs touching same files, or "none">
 ```
 
+{{#if board.conventions}}
+## On {{board.tool}}
+{{#each board.conventions}}
+- {{.}}
+{{/each}}
+
+{{/if}}
 ## Proposing roles
 Proposing roles also load [proposing.md](proposing.md).

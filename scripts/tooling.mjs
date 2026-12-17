@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { crewFromConfig, readCrewConfig, templateText } from "./crew.mjs";
+import { boardOf } from "../templates/repo/automations/board.mjs";
 import { commandLine, expand, findOnPath, PLACEHOLDERS, runAgentOnce, runCommand } from "../templates/repo/automations/command-template.mjs";
 
 const VERSION_TIMEOUT_MS = 20_000;
@@ -95,10 +96,11 @@ function discoverSiblingCrews(workspaceRoot) {
       if (!existsSync(file)) continue;
       try {
         const cfg = JSON.parse(readFileSync(file, "utf8"));
+        const board = boardOf(cfg);
         crews.push({
           name: cfg.project?.name ?? entry.name,
           path: file.replaceAll("\\", "/"),
-          linearTeam: cfg.linear?.team ?? "",
+          board: board ? { tool: board.tool ?? "", team: board.team, project: board.project ?? "", shared: board.shared } : null,
           hasTooling: Boolean(cfg.tooling),
         });
       } catch {}
@@ -143,7 +145,7 @@ function printDiscover(workspaceRoot, asJson) {
   for (const repo of found.repos) console.log(`  ${repo.folder.padEnd(24)} ${repo.defaultBranch.padEnd(10)} ${repo.remote}`);
   if (found.siblingCrews.length) {
     console.log("siblingCrews");
-    for (const crew of found.siblingCrews) console.log(`  ${crew.name.padEnd(16)} team=${crew.linearTeam || "?"} tooling=${crew.hasTooling}  ${crew.path}`);
+    for (const crew of found.siblingCrews) console.log(`  ${crew.name.padEnd(16)} board=${crew.board ? [crew.board.tool, crew.board.team, crew.board.project].filter(Boolean).join("/") : "?"} tooling=${crew.hasTooling}  ${crew.path}`);
   }
 }
 
@@ -166,6 +168,7 @@ function printWhich(names) {
 
 const SAMPLE = {
   agent: "<agent>", model: "<model>", effort: "<effort>", briefFile: "<brief file>", title: "<issue> <role>", issue: "<issue>", role: "<role>", root: "<root>",
+  project: "<project>", team: "<team>", state: "<ready state>", workingLabel: "<working label>", humanLabel: "<human label>",
   runnerId: "<runner id>", name: "<job name>", schedule: "<schedule>", cron: "<cron>", rrule: "<rrule>", timezone: "<time zone>", command: "<run-job command>",
   prompt: "<prompt>", precheck: "<precheck>",
 };
@@ -232,7 +235,12 @@ async function check(file, probe) {
   line("info", "tooling.scheduler", `${crew.scheduler.label} (${crew.scheduler.adapter})`);
   failures += checkTemplate("tooling.scheduler.create", scheduler.create, "create");
   failures += checkTemplate("tooling.scheduler.list", scheduler.list, "list");
-  for (const key of ["os", "browser", "linear", "gitHost"]) line(config.tooling[key] ? "info" : "FILL", `tooling.${key}`, config.tooling[key] ?? "not agreed yet");
+  line("info", "board", `${crew.board.tool}, project ${crew.board.project}${crew.board.team ? `, team ${crew.board.team}` : ""} (skill ${crew.board.skill})`);
+  const precheck = config.tooling.precheck ?? {};
+  for (const kind of ["working", "ready"]) failures += checkTemplate(`tooling.precheck.${kind}`, precheck[kind], "precheck");
+  if (crew.precheck.way !== "commands") line("info", "tooling.precheck", crew.precheck.way === "none" ? "none agreed (the issue worker runs on demand)" : `built-in ${crew.precheck.way}`);
+  const agreed = { ...config.tooling, board: config.tooling.board ?? config.tooling.linear };
+  for (const key of ["os", "browser", "board", "gitHost"]) line(agreed[key] ? "info" : "FILL", `tooling.${key}`, agreed[key] ?? "not agreed yet");
   line("info", "tooling.skillDirs", (config.tooling.skillDirs ?? []).join(", ") || "none");
   line("info", "tooling.instructionFiles", (config.tooling.instructionFiles ?? []).map((entry) => entry.path).join(", ") || "none");
   if (failures) process.exitCode = 1;

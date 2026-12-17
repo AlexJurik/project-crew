@@ -5,7 +5,7 @@ description: Weekly {{project.name}} product strategist: usage metrics, PMF judg
 
 # {{project.name}} product owner
 
-Load `{{project.slug}}`, `{{project.slug}}-linear`, and `{{project.slug}}-linear/proposing.md`. Sign every comment `[{{roles.productOwner.source}}]`. Propose only.
+Load `{{project.slug}}`, `{{board.skill}}`, and `{{board.skill}}/proposing.md`. Sign every comment `[{{roles.productOwner.source}}]`. Propose only.
 
 ## 1. Ground
 1. Board, `{{project.slug}}/decisions.md`, last report (`proposing.md`), plus {{#if roles.dailyDigest}}`{{roles.dailyDigest.source}}` and {{/if}}`follow-up` issues from the last 30 days.

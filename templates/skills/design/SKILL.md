@@ -5,7 +5,7 @@ description: Four-eyes read-only Staff Engineer design worker for {{project.name
 
 # Design a {{project.name}} issue
 
-Load `{{project.slug}}` first. Prefix Linear comments `[design]`. Report the way your start instructions say, otherwise your final message is your report; if blocked on a product call, start with `BLOCKED: <1 question + recommendation>`.
+Load `{{project.slug}}` first. Prefix {{board.tool}} comments `[design]`. Report the way your start instructions say, otherwise your final message is your report; if blocked on a product call, start with `BLOCKED: <1 question + recommendation>`.
 
 Read-only: no file edits, branches, or PRs. Inspect code via `git -C <repo> fetch origin` + `git show`/`git grep` on `origin/<defaultBranch>`.
 
@@ -24,10 +24,12 @@ Post one sharp comment sized to the task (omit sections that don't apply—never
 **UI**: key states & responsive/theme behavior (omit if none).
 **Risks & deploy order**: edge cases, overlapping open PRs, deploy sequence.
 
->>> Agent notes
+{{board.notes.open}}
 **Files & interfaces**: repos, key files, endpoints/types/migrations (with number).
 **Verification**: meaningful tests to add/change + preview steps for reviewer.
->>>
+{{#if board.notes.close}}
+{{board.notes.close}}
+{{/if}}
 ```
 
 ## Report

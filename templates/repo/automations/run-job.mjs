@@ -14,7 +14,8 @@
 // Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]
 //                         [--agent <id>] [--model <id>] [--effort <level>]
 //                         [--workdir <folder>] [--new-worktree-from <ref>]
-// Reads ../crew.json: project.slug, project.root, worktreesDir, agents.automation
+// Reads ../crew.json: project.slug, project.root, worktreesDir, the board (its skill's
+// name, for the prompt), agents.automation
 // (agent, model, effort, args; --agent, --model and --effort override it for this
 // job), and that agent's command in tooling.agents.<agent> (run, and whether the prompt goes on stdin
 // or in {promptFile}), as agreed with the owner at setup.
@@ -31,6 +32,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { boardOf } from "./board.mjs";
 import { agentRun, awaitExit, commandLine, isAlive, spawnCommand } from "./command-template.mjs";
 import { syncCheckouts } from "./sync-skills.mjs";
 
@@ -39,17 +41,23 @@ const SKILLS_DIR = path.resolve(HERE, "..");
 const TIMEOUT_MS = Number(process.env.CREW_JOB_TIMEOUT_MINUTES ?? 180) * 60_000;
 
 // The prompt of every scheduled job, whatever runs it. project-crew's automations.mjs
-// imports this for schedulers that start an agent themselves.
-export function jobPrompt({ skills, slug, name, skill }) {
+// imports this for schedulers that start an agent themselves. boardSkill is the
+// crew's board skill (boardSkillName).
+export function jobPrompt({ skills, slug, name, skill, boardSkill }) {
   return [
     `You run the scheduled job "${name}".`,
     "",
     `First run \`node "${skills}/automations/sync-skills.mjs"\` (it fast-forwards the skills and the project checkouts to origin/main).`,
-    `Then read ${skills}/${slug}/SKILL.md, ${skills}/${slug}-linear/SKILL.md and ${skills}/${skill}/SKILL.md, and follow them.`,
+    `Then read ${skills}/${slug}/SKILL.md, ${skills}/${boardSkill}/SKILL.md and ${skills}/${skill}/SKILL.md, and follow them.`,
     `If the last one doesn't exist, end with "${skill} is not merged yet." and stop.`,
     "",
     `Nobody is watching this run: follow "Scheduled runs" in the ${slug} skill.`,
   ].join("\n");
+}
+
+// The board skill's name: <slug>-<board.skill> ("board" unless crew.json says otherwise).
+export function boardSkillName(crew) {
+  return `${crew.project.slug}-${boardOf(crew)?.skill ?? "board"}`;
 }
 
 // The agent, model and effort chosen for scheduled jobs: agents.automation (an object
@@ -189,7 +197,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const crew = JSON.parse(readFileSync(path.join(SKILLS_DIR, "crew.json"), "utf8"));
   const slug = crew.project.slug;
-  const prompt = jobPrompt({ skills: SKILLS_DIR.replaceAll("\\", "/"), slug, name: args.name, skill: args.skill });
+  const prompt = jobPrompt({ skills: SKILLS_DIR.replaceAll("\\", "/"), slug, name: args.name, skill: args.skill, boardSkill: boardSkillName(crew) });
   if (args.dryRun) {
     const run = agentCommand(crew, args.agent, runFiles(path.join(os.tmpdir(), "dry-run.log")));
     console.log(`would run in ${plannedFolder(crew, args)}: ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}\n${prompt}`);

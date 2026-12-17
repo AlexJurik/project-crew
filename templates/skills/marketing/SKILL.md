@@ -5,7 +5,7 @@ description: Weekly {{project.name}} marketing & growth strategist: SEO, high-in
 
 # {{project.name}} marketing
 
-Load `{{project.slug}}`, `{{project.slug}}-linear`, and `{{project.slug}}-linear/proposing.md`. Sign every comment `[{{roles.marketing.source}}]`. Propose only.
+Load `{{project.slug}}`, `{{board.skill}}`, and `{{board.skill}}/proposing.md`. Sign every comment `[{{roles.marketing.source}}]`. Propose only.
 
 Goal: turn {{project.customers}} into sign-ups. Markets: {{project.markets}}. Languages: {{project.languages}}.
 

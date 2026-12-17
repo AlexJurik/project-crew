@@ -4,6 +4,10 @@ Changes are grouped by commit date, newest first. Follow the commit links for im
 
 ## 2026-12-17
 
+- **The board tool is a choice.** `crew.json` takes a `board` block that names the tool (Linear, Jira, Notion, another) and this project's place on it; setup asks which one and follows one guide, `references/board-setup.md`. Generated skills name the agreed tool, the board skill is `<slug>-board`, and a board can rename states (`board.states`) and add its own conventions. The scheduled issue worker's precheck asks the board through two agreed commands (`tooling.precheck`), with Linear's API as a built-in.
+  - *Existing crews need no change.* A `linear` block is still read: the crew keeps `<slug>-linear` and the built-in precheck. An upgrade adds `automations/board.mjs` and `automations/board-linear-api.mjs`, replaces `ready-check.mjs` and `run-job.mjs`, and rewords a few lines.
+  - A crew that changed its `ready-check.mjs` by hand to ask the board another way moves that into `tooling.precheck` commands (an adapter in `automations/local/`) and takes the new file.
+  - To switch a crew to the `board` block without renaming its skill, set `board.skill` to `"linear"`, copy the values in `references/board-setup.md` section 6, and set `tooling.precheck` to `{ "builtIn": "linear-api" }`.
 - The issue worker's precheck asks Linear first and syncs only the skills checkout, only when an issue is ready, so it stays inside a 60s precheck timeout on slow machines. `sync-skills.mjs` syncs checkouts in parallel.
 
 ## 2026-12-16
