@@ -7,6 +7,9 @@ description: Sets up, extends, upgrades, and audits an agent-agnostic software f
 
 Builds and maintains a self-contained **software factory** for any established software product using the coding agents, schedulers, and tools available on the user's device. Project facts live in `crew.json`; project prose lives in `FILL` sections and `<slug>/decisions.md`.
 
+## Communication
+Use the [writing guide in Section 5](templates/skills/parent/SKILL.md#5-communication) for your own messages too. Lead with the ask when you need approval. For audits, say what you found, why it matters, and what to do next.
+
 ## Core invariants
 1. **Confirm before mutating external state:** show one clear plan before creating Linear projects/labels/docs, git remotes, skill links, or workspace files.
 2. **Never overwrite existing files silently:** `render.mjs` skips existing files; once `<skills>/` exists, change it only via worktree branch + draft PR.

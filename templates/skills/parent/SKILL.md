@@ -10,7 +10,7 @@ description: Core {{project.name}} rules, Linear logging triggers, and child-ski
 - Setup & tooling (schedules, agent commands, workers): [ops.md](ops.md)
 - Owner decisions & rejected ideas: [decisions.md](decisions.md)
 
-Section 3 is the single source of truth for universal rules; Section 5 for how to write anything {{owner.name}} reads.
+See Section 3 for universal rules and Section 5 for how to write for {{owner.name}}.
 
 ## 1. Child-skill routing
 
@@ -83,11 +83,23 @@ Board: project `{{linear.project}}` in {{#if linear.sharedTeam}}shared {{/if}}te
 - Sign comments `[<Source>]`. Max 3 new issues/run. Proposing roles never move issues out of **Triage** or **Needs decision** (`{{project.slug}}-linear/proposing.md`).
 - Final message: most important point first, issues created/commented, then anything {{owner.name}} must fix.
 
-## 5. Writing for {{owner.name}}
+## 5. Communication
 
-{{owner.name}} skims. Every Linear comment, issue, report, PR body, and final message:
-- **Line 1 is the verdict, result, or ask.** Context comes after it.
+Choose by what the reader needs to do. Use the order below without naming the framework or adding a heading for each step. A single sentence can be enough.
+
+| Situation | Order |
+|---|---|
+| Task brief, Jira or Linear task, delegation | **Intent & scope** — Why it matters → What outcome counts as done → How to proceed or verify it. |
+| PR, RFC, bug report, release note | **Change & delivery** — Problem → Proposed or actual solution → Expected or verified impact. If the fix is unknown, give steps to reproduce and expected behavior. |
+| Busy stakeholder, Slack or email decision, active outage, short final reply | **Bottom line up front (BLUF)** — Lead with the conclusion or ask. Add only the context needed to act. |
+| Standup, digest, incident recap, weekly update | **Progress & triage** — What changed → So what (impact) → Now what (next action or blocker). |
+| Proposal, strategy memo, scope change | **Executive framing** — Situation → Complication → Question → Answer (SCQA). If the question is obvious, go straight to the resolution (SCR). |
+| Postmortem, demo, evidence-based handoff | **Proof & handoff** — Situation → Task → Action → Result (STAR). |
+| Quick spoken pushback | **PREP** — Point → Reason → Example → Restate the point. |
+
+When purposes overlap, lead with an urgent alert or decision request. For example, ask for approval in the comment and explain the scope change in the linked proposal. Keep required prefixes, fields, and worker report formats.
+
 - **Caps:** comment ≤ 8 lines, final message ≤ 10 lines, report body ≤ one screen. Over the cap → move detail into `>>> Agent notes` (collapsed) or link it.
 - **Bullets, one fact each.** Plain words; numbers with their period. Link PRs, files, and docs instead of pasting them.
 - **Cut:** process narration ("I read…, then…"), restating the diff or the issue, and empty fields. Keep fields whose answer is "nothing"/"none" (`After merge`, `Overlaps`).
-- Agent-to-agent reports (briefs, worker reports) are exempt; they follow their own skill.
+- Length caps apply to messages for {{owner.name}}. Give workers the detail their skill requires.
