@@ -112,7 +112,7 @@ function printDetectJson() {
 function printDetect() {
   const found = detect();
   for (const key of ["os", "osType", "arch", "shell", "timezone", "node"]) console.log(`${key.padEnd(10)} ${found[key]}`);
-  console.log("\nAgents, runners and the scheduler: say which tool you run in, list the agent commands and schedulers you can see, and ask the owner which ones this crew uses. Then: tooling.mjs which <name> … --platform <platform.mjs>");
+  console.log("\nAgents, runners and the scheduler: say which tool you run in, list the agent commands and schedulers you can see, and ask the owner which ones this crew uses. Once the crew has its machine layer (mode A step 3, references/platform.md), tooling.mjs which <name> … --platform <platform.mjs> shows where it finds each.");
 }
 
 function printDiscover(workspaceRoot, asJson) {

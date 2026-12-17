@@ -31,9 +31,10 @@ Exactly these four named exports. Nothing else is exported or needed.
 - these arguments arrive unchanged, through a launcher started by bare name and by full path: `a b`, the empty string, `%PATH%`, `JA-1 %PATH% build`, `50%`, `$HOME`, `a&b`, `x|y`, `<`, `>`, `^`;
 - stdin reaches the program and its exit code comes back;
 - a program that isn't there fails (an `error` event or a non-zero exit), instead of hanging;
-- `stop` ends the program and a process it started within 5 s, and the child reports its end.
+- `stop` ends the program and a process it started within 5 s, and the child reports its end;
+- `stop` doesn't throw on a program that already ended.
 
 An argument holding a double quote isn't required: through some launcher shells there is no reliable way to pass one, and the crew's commands don't use one.
 
 ## Who loads it
-Only entry points, inside their `main()`: `run-job.mjs`, `worker.mjs`, `worker-launch.mjs` and `worker-run.mjs` call `loadPlatform(<skills>)` from `command-template.mjs`, which reads `<skills>/crew.json`, refuses a module written for another `osType`, and imports the module. project-crew's `tooling.mjs check`, `models.mjs` and `selftest.mjs --platform <file>` load the one next to the `crew.json` they are given. No template imports `./platform.mjs` at its top: project-crew's own scripts import the templates, and must work before a crew has a machine layer.
+Only entry points, inside their `main()` (`run-job.mjs` after it syncs the checkouts, so a fixed module merged to the skills repo arrives first, and with the reason in the job's log when it can't be used): `run-job.mjs`, `worker.mjs`, `worker-launch.mjs` and `worker-run.mjs` call `loadPlatform(<skills>)` from `command-template.mjs`, which reads `<skills>/crew.json`, refuses a module written for another `osType`, and imports the module. project-crew's `tooling.mjs check`, `models.mjs` and `selftest.mjs --platform <file>` load the one next to the `crew.json` they are given. No template imports `./platform.mjs` at its top: project-crew's own scripts import the templates, and must work before a crew has a machine layer.

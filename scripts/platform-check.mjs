@@ -170,14 +170,24 @@ async function checkStop(platform, dir) {
   child.on("error", () => (closed = true));
   if (!(await waitFor(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").includes(" "), START_TIMEOUT_MS))) {
     platform.stop(child);
-    return result(name, false, "the program didn't start");
+    return [result(name, false, "the program didn't start")];
   }
   const pids = readFileSync(pidFile, "utf8").split(" ").map(Number);
   platform.stop(child);
   const gone = await waitFor(() => closed && pids.every((pid) => !isAlive(pid)), STOP_TIMEOUT_MS);
   const left = pids.filter((pid) => isAlive(pid));
   for (const pid of left) kill(pid);
-  return result(name, gone, `still running: ${left.join(", ") || "none"}; child closed: ${closed}`);
+  return [result(name, gone, `still running: ${left.join(", ") || "none"}; child closed: ${closed}`), checkStopAgain(platform, child)];
+}
+
+// The contract: stop never throws, also on a program that already ended.
+function checkStopAgain(platform, child) {
+  try {
+    platform.stop(child);
+    return result("stop doesn't throw on a program that already ended", true);
+  } catch (error) {
+    return result("stop doesn't throw on a program that already ended", false, error.message);
+  }
 }
 
 export async function checkPlatform(platform, tmpDir) {
@@ -194,7 +204,7 @@ export async function checkPlatform(platform, tmpDir) {
     await checkArguments(machine, launchers["crew-args"], "by full path"),
     await checkStdinAndExitCode(machine),
     await checkMissingProgram(machine),
-    await checkStop(platform, dir),
+    ...(await checkStop(platform, dir)),
   ]);
 }
 

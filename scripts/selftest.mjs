@@ -738,6 +738,23 @@ async function checkPlatformLoading(root) {
   assert(check.failed && check.output.includes("doesn't export"), "platform-check.mjs refuses a machine layer without the four exports");
 }
 
+// A job whose machine layer can't be used still syncs first (the sync needs only git),
+// then stops with the reason in its log. No layer is needed to check it: the osType
+// is refused before anything is imported.
+function checkRunJobWithoutMachine(crew, root) {
+  const jobs = renderVariant(fixtureCrew(crew), root, "run-job-other-machine");
+  const config = { ...jobs.config, tooling: { ...jobs.config.tooling, platform: { osType: "OtherOS", about: "made up" } } };
+  writeFileSync(path.join(jobs.out, "crew.json"), JSON.stringify(config));
+  const logs = path.join(root, "other-machine-logs");
+  const skill = `${crew.project.slug}-sales`;
+  const result = spawnSync(process.execPath, [path.join(jobs.out, "automations", "run-job.mjs"), skill, "--name", "sales"], { encoding: "utf8", env: { ...process.env, CREW_LOGS_DIR: logs }, timeout: 60_000 });
+  const logDir = path.join(logs, crew.project.slug, skill);
+  const logText = existsSync(logDir) ? readdirSync(logDir).filter((file) => file.endsWith(".log")).map((file) => readFileSync(path.join(logDir, file), "utf8")).join("") : "";
+  assert(result.status === 2 && logText.includes("could not use the machine layer") && logText.includes("written for OtherOS"), "run-job with a machine layer for another osType exits 2 and says why in the job's log");
+  const synced = logText.indexOf("skills: ");
+  assert(synced >= 0 && synced < logText.indexOf("could not use the machine layer"), "run-job syncs the checkouts before it loads the machine layer");
+}
+
 async function checkCommands(crew, root) {
   const platform = await importPlatform(PLATFORM_FILE);
   for (const { name, ok, detail } of await checkPlatform(platform, mkdtempSync(path.join(root, "platform-check-")))) {
@@ -762,6 +779,7 @@ async function checkShapes(crew, root) {
   checkRenderedNeutral(trees);
   checkDetect(root);
   checkLocalAdapters(crew, root);
+  checkRunJobWithoutMachine(crew, root);
   checkPackageCli(crew, root);
   checkNeutral(root);
   if (PLATFORM_FILE) await checkCommands(crew, root);

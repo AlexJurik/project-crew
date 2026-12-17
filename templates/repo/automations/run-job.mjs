@@ -22,7 +22,9 @@
 // or in {promptFile}), as agreed with the owner at setup.
 // Output goes to ~/.project-crew/logs/<slug>/<skill>/<time>.log (CREW_LOGS_DIR
 // overrides ~/.project-crew/logs). Exit code: the agent's, 0 for a skipped run, 2
-// when the precheck fails, 1 when the new worktree can't be made.
+// when the precheck fails or the machine layer can't be used (it is loaded after the
+// sync, which needs only git, so a fixed one merged to the skills repo arrives first),
+// 1 when the new worktree can't be made.
 // The agent, and everything it started, is stopped after CREW_JOB_TIMEOUT_MINUTES
 // (default 180), and the run exits 1. The agent gets that deadline as
 // CREW_JOB_DEADLINE (an ISO time), so the four-eyes workers it starts (worker-run.mjs)
@@ -180,6 +182,17 @@ function plannedFolder(crew, args) {
   return args.newWorktreeFrom ? `a new worktree of ${workdir} from ${args.newWorktreeFrom}` : workdir;
 }
 
+// The machine layer, or undefined with the reason in the job's log (and on stderr).
+async function loadMachine(fd) {
+  try {
+    return commandRunner(await loadPlatform(SKILLS_DIR));
+  } catch (error) {
+    log(fd, `could not use the machine layer: ${error.message}`);
+    console.error(error.message);
+    return undefined;
+  }
+}
+
 function startAgent(crew, { prompt, agent, logFile, cwd, machine }, fd) {
   const run = agentCommand(crew, agent, runFiles(logFile));
   writeFileSync(run.promptFile, prompt);
@@ -198,7 +211,6 @@ async function main() {
     console.log(`would run in ${plannedFolder(crew, args)}: ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}\n${prompt}`);
     return 0;
   }
-  const machine = commandRunner(await loadPlatform(SKILLS_DIR));
   const { dir, file, fd } = openLog(slug, args.skill);
   console.log(`log: ${file}`);
   const lock = takeLock(dir);
@@ -215,6 +227,8 @@ async function main() {
     } else {
       log(fd, await syncCheckouts());
     }
+    const machine = await loadMachine(fd);
+    if (!machine) return 2;
     const cwd = jobFolder(crew, args, fd);
     if (!cwd) return 1;
     const status = await startAgent(crew, { prompt, agent: args.agent, logFile: file, cwd, machine }, fd);
