@@ -551,7 +551,7 @@ function checkBackgroundWorkers(crew, root, standIn) {
 // Past the time limit the runner is still asked once: a report that came in before the
 // parent looked is kept; a worker still running then is a timeout.
 function checkLateBackgroundLook(script, brief, env, setState) {
-  const late = { ...env, CREW_WORKER_TIMEOUT_MINUTES: "0.001" };
+  const late = { ...env, CREW_WORKER_TIMEOUT_MINUTES: "0.00001" }; // 0.6 ms: past it before wait looks, however fast the machine
   setState("running");
   const first = runScript(script, ["start", "--issue", "SAM-4", "--role", "build", "--agent", "agent-a", "--brief", brief], late).stdout.trim();
   const second = runScript(script, ["start", "--issue", "SAM-4", "--role", "review", "--agent", "agent-a", "--brief", brief], late).stdout.trim();
