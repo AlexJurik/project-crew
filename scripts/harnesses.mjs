@@ -8,7 +8,7 @@ const TASK_FOLDER = "\\project-crew\\";
 const CRON_MARK = "# project-crew: ";
 
 export function promptFor(crew, job) {
-  return jobPrompt({ skills: crew.paths.skills, slug: crew.project.slug, name: job.name, skill: job.skill });
+  return jobPrompt({ skills: crew.paths.skills, slug: crew.project.slug, name: job.name, skill: job.skill, boardSkill: crew.board.skill });
 }
 
 function runJobScript(crew) {
