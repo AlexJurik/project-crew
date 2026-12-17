@@ -13,6 +13,7 @@
   "files": [
     "SKILL.md",
     "README.md",
+    "CHANGELOG.md",
     "bin/",
     "references/",
     "scripts/",

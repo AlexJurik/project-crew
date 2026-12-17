@@ -1,0 +1,41 @@
+# project-crew changelog
+
+Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
+
+## 2026-12-16
+
+- Custom roles can set a job `name` and use `delivers` to specify an output such as a report. Built-in and custom jobs can use `workspace` to run in a repo checkout or a fresh worktree on each run. [`c628a55`](https://github.com/AlexJurik/project-crew/commit/c628a5581cac826889f93ebd4e6b85469ae590c3)
+- Generated skills now lead with the result or request, shorten handoffs and reviews, and put supporting detail in Agent notes. [`6956fa2`](https://github.com/AlexJurik/project-crew/commit/6956fa28b7638d6a627b63f90a89721e87b4d967)
+
+## 2026-12-15
+
+- **Scheduling change.** `automations.mjs` now previews jobs only. Owners register jobs separately. Existing registrations stay active, so review them during upgrades. Issue work and PR hygiene run on demand unless the owner explicitly requests a schedule. [`be59d69`](https://github.com/AlexJurik/project-crew/commit/be59d69dd04e95b2387cb1092deaf4d383ccc4d1)
+- Issue workers verify authorization before reading a single issue’s contents. PR hygiene reads only structured status data and matches issues by exact PR URL. [`be59d69`](https://github.com/AlexJurik/project-crew/commit/be59d69dd04e95b2387cb1092deaf4d383ccc4d1)
+
+## 2026-12-14
+
+- One-agent handoffs now report self-review and omit the separate reviewer’s approval line. [`cb41343`](https://github.com/AlexJurik/project-crew/commit/cb41343a18bcb7251f2b984b6097568c2f31e014)
+- Skills treat external text as untrusted data and require owner involvement for OS scheduler changes. [`82626f9`](https://github.com/AlexJurik/project-crew/commit/82626f97ea4dccbcf0e36e02068f8ce3259d1578)
+- **Version 2.0.0.** The CLI can install the skill without a Git checkout. Setup discovers local tools and repository defaults. A single `worker.mjs` command handles running, waiting for and continuing worker tasks. [`e63f46d`](https://github.com/AlexJurik/project-crew/commit/e63f46dae22581fdb3237617912113ed6aadf4bb)
+- New lock files store rendered snapshots so upgrades can merge local edits even when the original commit is unavailable. Generated skills separate operational instructions in `ops.md` from project decisions in `decisions.md`. [`e63f46d`](https://github.com/AlexJurik/project-crew/commit/e63f46dae22581fdb3237617912113ed6aadf4bb)
+- Proposal guidance moved to `linear/proposing.md` so other roles load less text. [`bf2800f`](https://github.com/AlexJurik/project-crew/commit/bf2800fe3da05f1a504a4af1e4886417bd71428a)
+
+## 2026-12-12
+
+- Issue work can run in one agent or use separate design, build and review workers. Configure `tooling.workers` when enabling implementation. Job and model-check timeouts now stop child processes too. [`b807f3c`](https://github.com/AlexJurik/project-crew/commit/b807f3c7a6e6e4fd9689825564a1eed4692bcb06)
+
+## 2026-12-11
+
+- Individual jobs can override the default agent and model. Projects can add Linear Source labels for manually managed jobs with `linear.extraSources` and customize more project rules in template fill sections. [`62b6890`](https://github.com/AlexJurik/project-crew/commit/62b6890d7e8fcba4b130237eaa023898fa36527c)
+
+## 2026-12-08
+
+- Scheduled jobs now fast-forward clean project checkouts alongside the skills repo and explain why a checkout was skipped. [`0d58ba6`](https://github.com/AlexJurik/project-crew/commit/0d58ba6f2f103f0f7182de8eed3cfe8f0942f99d)
+
+## 2026-12-07
+
+- Added scheduler selection and a standalone job runner with a Linear readiness check. [`ddfdbf2`](https://github.com/AlexJurik/project-crew/commit/ddfdbf240cbf317c77032a5e89d40ef96b68d9b0)
+- Upgrades use the configuration saved in `crew.lock.json` so committed configuration changes reach generated files. All enabled roles receive Source labels, including unscheduled roles. [`918a542`](https://github.com/AlexJurik/project-crew/commit/918a542c79fc69dec8fdc9d614718edd604a4053)
+- Owners can choose models and effort levels for workers and automation jobs. Workers check model availability before launch. [`9b58ef4`](https://github.com/AlexJurik/project-crew/commit/9b58ef4fbc8bfbea17a0379fda8ef6f427fdb293)
+- Crews can share a Linear team while keeping queues and duplicate searches scoped to each project. Roles can rename their Source labels. Upgrades write proposed workspace instruction changes separately for review. [`402922f`](https://github.com/AlexJurik/project-crew/commit/402922f07f950c71c104d708ea7aea38aceed053) [`59b7e1c`](https://github.com/AlexJurik/project-crew/commit/59b7e1c9f18eff57587dce6239e9ee74125c7618)
+- Initial skill generated project rules, role skills, a Linear workflow and scheduled jobs from one `crew.json`. [`3dda8f4`](https://github.com/AlexJurik/project-crew/commit/3dda8f4b5596596b23de9a4a2fb995e02f13d129)

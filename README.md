@@ -77,6 +77,8 @@ Start with only the roles you will actually read, or **define any custom agent y
 
 ## CLI & Contributing
 
+See the [changelog](CHANGELOG.md) for changes to the skill, templates and CLI. Add a dated entry for user-facing changes and include any upgrade steps.
+
 ```text
 package.json             Zero-dependency npm/npx package manifest & bin entry
 bin/project-crew.mjs     Zero-clone installer (install/uninstall) & CLI wrapper

@@ -667,6 +667,7 @@ function checkPackageCli(crew, root) {
   const installed = path.join(targetDir, "project-crew");
   const ins = spawnSync(process.execPath, [cli, "install", "--dir", targetDir], { encoding: "utf8" });
   assert(ins.status === 0 && existsSync(path.join(installed, "SKILL.md")) && !existsSync(path.join(installed, ".git")), "project-crew install copies a standalone non-git skill package");
+  assert(existsSync(path.join(installed, "CHANGELOG.md")), "installed skill includes the changelog");
   const disc = spawnSync(process.execPath, [path.join(installed, "bin", "project-crew.mjs"), "discover", root, "--json"], { encoding: "utf8" });
   assert(disc.status === 0 && JSON.parse(disc.stdout).workspace, "installed non-git package runs discover via bin/project-crew.mjs");
   const cfgPath = path.join(root, "pkg-crew.json");

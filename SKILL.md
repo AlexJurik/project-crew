@@ -49,7 +49,7 @@ Use the [writing guide in Section 5](templates/skills/parent/SKILL.md#5-communic
 5. Open a draft PR. After merge: print updated job specs (`automations.mjs <live crew.json>`) for the owner to apply, and sync confirmed Linear labels and list any new links for the owner.
 
 ## Mode C: Upgrade templates
-1. Worktree + branch of `<skills>/`. Check `git -C <this-skill> log --oneline <lock.crewCommit>..HEAD -- templates scripts`.
+1. Worktree + branch of `<skills>/`. Review the [changelog](CHANGELOG.md) for upgrade steps. If this skill has Git history and the locked commit is available, check `git -C <this-skill> log --oneline <lock.crewCommit>..HEAD -- templates scripts`.
 2. Ensure `crew.json` has agreed `tooling`.
 3. Run `node scripts/update.mjs <worktree>`, then `--write`. Resolve any conflicts (keep project facts, take template structure), run `check.mjs`, and open a draft PR summarizing the changes.
 

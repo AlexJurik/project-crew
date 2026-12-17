@@ -9,7 +9,7 @@ import { discoverSkillDirs } from "../scripts/tooling.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(HERE, "..");
 const SKILL_NAME = "project-crew";
-const PACKAGE_ENTRIES = ["SKILL.md", "README.md", "package.json", "bin", "references", "scripts", "templates"];
+const PACKAGE_ENTRIES = ["SKILL.md", "README.md", "CHANGELOG.md", "package.json", "bin", "references", "scripts", "templates"];
 
 const SCRIPT_MAP = {
   discover: ["tooling.mjs", ["discover"]],
