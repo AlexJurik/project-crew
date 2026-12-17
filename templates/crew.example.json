@@ -118,7 +118,11 @@
     }
   ],
   "tooling": {
-    "os": "Windows 11, PowerShell 7",
+    "os": "Sam's work laptop, the login shell",
+    "platform": {
+      "osType": "ExampleOS",
+      "about": "Finds programs on PATH, starts each through the shell its agent CLIs need with every argument quoted for it, and stops it with its whole process tree."
+    },
     "agents": {
       "agent-a": {
         "run": [
@@ -168,8 +172,9 @@
       "shape": "run"
     },
     "scheduler": {
-      "label": "Windows Task Scheduler",
-      "builtIn": "windows-task"
+      "label": "the laptop's scheduler",
+      "runNow": "`node \"C:/Projects/brightdesk/skills/automations/run-job.mjs\" <skill> --name \"<job>\"` (add `--precheck` for the issue worker)",
+      "history": "the scheduler's own list of the project-crew jobs, and the logs in `~/.project-crew/logs/brightdesk/<skill>/`"
     },
     "browser": "the headless browser tool Sam agreed (`browser-tool`), with its screenshot command",
     "linear": "the Linear MCP server (`list_issues`, `get_issue`, `save_issue`, `save_comment`, `save_document`)",

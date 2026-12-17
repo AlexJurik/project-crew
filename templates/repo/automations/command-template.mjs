@@ -11,21 +11,26 @@
 //
 // expand(template, values, known) -> argv. A placeholder not in `known` throws.
 // placeholders(template) -> the placeholder names it uses.
-// findOnPath(program) -> the full path of a program, or undefined.
-// spawnCommand(argv, options) starts it like child_process.spawn. On Windows a
-//   program may be a .cmd shim, which only starts through the shell, so the arguments
-//   are quoted into one command line there.
+// commandLine(argv) -> the command as one line, for logs and previews.
 // isAlive(pid) -> whether a process is still running.
-// awaitExit(child, timeoutMs) waits for it, and stops it with everything it started at
-//   the time limit. runCommand(argv, options) does both and captures its output.
+//
+// Finding, starting and stopping a program depends on the machine, so this file
+// doesn't do it: the crew's machine layer does, <skills>/automations/platform.mjs,
+// written for this machine when project-crew set the crew up (project-crew's
+// references/platform.md). Only an entry point loads it, inside its main():
+// loadPlatform(skillsDir) -> the machine layer, refused when it was written for
+//   another kind of machine (tooling.platform.osType in crew.json).
+// commandRunner(platform) -> { findProgram, start, stop, awaitExit, runCommand,
+//   runAgentOnce }. awaitExit(child, timeoutMs) waits for a command, and stops it with
+//   everything it started at the time limit; runCommand(argv, options) does both and
+//   captures its output.
 
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const PLACEHOLDER = /\{([A-Za-z]+)\}/g;
-const WINDOWS = process.platform === "win32";
 
 export function placeholders(template) {
   const names = new Set();
@@ -70,67 +75,64 @@ export function withArgs(template, args) {
   return placeholders(template).includes("args") || !args?.length ? template : [...template, "{args}"];
 }
 
-function isFile(file) {
-  try {
-    return statSync(file).isFile();
-  } catch {
-    return false;
-  }
+// The command as one line, for the logs and the previews only: nothing runs it. An
+// empty argument, or one with a space, a quote or a shell operator, is shown quoted.
+export function commandLine(argv) {
+  return argv.map(quoteForDisplay).join(" ");
 }
 
-export function findOnPath(program) {
-  if (/[\\/]/.test(program)) return existsSync(program) ? program : undefined;
-  const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
-  const dirs = (process.env[pathKey] ?? "").split(path.delimiter).filter(Boolean);
-  const extensions = WINDOWS ? ["", ...(process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";")] : [""];
-  for (const dir of dirs) {
-    for (const extension of extensions) {
-      const candidate = path.join(dir, `${program}${extension}`);
-      if (isFile(candidate)) return candidate;
-    }
-  }
-  return undefined;
-}
-
-function quote(arg) {
+function quoteForDisplay(arg) {
   if (arg === "") return '""';
   return /[\s"&|<>^]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg;
 }
 
-// The command as one line: what the logs show, what the Windows shell runs and what
-// Task Scheduler passes. The program is quoted too, for paths like C:\Program Files.
-export function commandLine(argv) {
-  return argv.map(quote).join(" ");
+// ---- The machine layer: <skills>/automations/platform.mjs -------------------------
+
+export const PLATFORM_EXPORTS = ["findProgram", "start", "stop", "writeLauncher"];
+const REGENERATE = "generate it with project-crew (references/platform.md) and check it with scripts/platform-check.mjs";
+
+// Imports a machine layer and checks it has the four functions the contract names.
+export async function importPlatform(file) {
+  if (!existsSync(file)) throw new Error(`${file} doesn't exist: ${REGENERATE}`);
+  const platform = await import(pathToFileURL(path.resolve(file)).href);
+  const missing = PLATFORM_EXPORTS.filter((name) => typeof platform[name] !== "function");
+  if (missing.length) throw new Error(`${file} doesn't export ${missing.join(", ")}: ${REGENERATE}`);
+  return platform;
 }
 
-export function spawnCommand(argv, options) {
-  const [program, ...args] = argv;
-  return WINDOWS ? spawn(commandLine(argv), { ...options, shell: true, windowsHide: true }) : spawn(program, args, { ...options, detached: true });
+// The crew's machine layer: <skillsDir>/automations/platform.mjs, written for the
+// machine tooling.platform.osType in <skillsDir>/crew.json names. It refuses one
+// written for another kind of machine.
+export async function loadPlatform(skillsDir) {
+  const crewFile = path.join(skillsDir, "crew.json");
+  const recorded = JSON.parse(readFileSync(crewFile, "utf8")).tooling?.platform;
+  if (!recorded?.osType) throw new Error(`${crewFile} has no tooling.platform: ${REGENERATE}, then record it`);
+  if (recorded.osType !== os.type()) throw new Error(`automations/platform.mjs was written for ${recorded.osType}, this machine is ${os.type()}: regenerate it (project-crew, references/platform.md)`);
+  return importPlatform(path.join(skillsDir, "automations", "platform.mjs"));
 }
 
-// Stops a command started with spawnCommand and everything it started (the Windows
-// shell runs it as a child of cmd.exe; on POSIX it leads its own process group).
-export function stopTree(child) {
-  if (WINDOWS) spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-  else {
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch {
-      child.kill("SIGKILL");
-    }
-  }
+// What the scripts that start commands use, on a machine layer:
+// { findProgram, start, stop, awaitExit, runCommand, runAgentOnce }.
+export function commandRunner(platform) {
+  return {
+    findProgram: platform.findProgram,
+    start: platform.start,
+    stop: platform.stop,
+    awaitExit: (child, timeoutMs) => awaitExit(platform, child, timeoutMs),
+    runCommand: (argv, options) => runCommand(platform, argv, options),
+    runAgentOnce: (tool, choice, prompt, timeoutMs) => runAgentOnce(platform, { tool, choice, prompt, timeoutMs }),
+  };
 }
 
 // Resolves to { code, timedOut, error } when the command ends; at timeoutMs it stops
-// the command and everything it started first (a plain timeout would stop only the
-// Windows shell it runs under). error is set when it couldn't start.
-export function awaitExit(child, timeoutMs) {
+// the command and everything it started first. error is set when it couldn't start.
+function awaitExit(platform, child, timeoutMs) {
   return new Promise((resolve) => {
     let timedOut = false;
     let settled = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      stopTree(child);
+      platform.stop(child);
     }, timeoutMs);
     const finish = (code, error) => {
       if (settled) return;
@@ -145,13 +147,13 @@ export function awaitExit(child, timeoutMs) {
 
 // Runs a command to its end or its time limit with `input` on stdin:
 // { code, timedOut, error, stdout, stderr }.
-export async function runCommand(argv, { input = "", timeoutMs, ...options }) {
-  const child = spawnCommand(argv, { ...options, stdio: ["pipe", "pipe", "pipe"] });
+async function runCommand(platform, argv, { input = "", timeoutMs, ...options }) {
+  const child = platform.start(argv, { ...options, stdio: ["pipe", "pipe", "pipe"] });
   const output = { stdout: "", stderr: "" };
   for (const stream of ["stdout", "stderr"]) child[stream].setEncoding("utf8").on("data", (chunk) => (output[stream] += chunk));
   child.stdin.on("error", () => {}); // A command that exits early closes its stdin.
   child.stdin.end(input);
-  return { ...(await awaitExit(child, timeoutMs)), ...output };
+  return { ...(await awaitExit(platform, child, timeoutMs)), ...output };
 }
 
 // Whether a process is still running (EPERM: it runs, as another user).
@@ -164,7 +166,7 @@ export function isAlive(pid) {
   }
 }
 
-// Removes a temp folder. On Windows a folder can stay locked for a moment after the
+// Removes a temp folder. On some machines a folder stays locked for a moment after the
 // command in it ends; a folder left behind must never change a result.
 export function removeTempDir(dir) {
   try {
@@ -196,12 +198,12 @@ export function agentRun(tool, { model = "", effort = "", args = [] }, { promptF
 }
 
 // One short run of an agent on a prompt in an empty folder: { ok, output, report }.
-export async function runAgentOnce(tool, choice, prompt, timeoutMs) {
+async function runAgentOnce(platform, { tool, choice, prompt, timeoutMs }) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "crew-run-"));
   try {
     const run = agentRun(tool, choice, { promptFile: path.join(dir, "prompt.md"), reportFile: path.join(dir, "report.md") });
     writeFileSync(run.promptFile, prompt);
-    const result = await runCommand(run.argv, { cwd: dir, input: run.promptOnStdin ? prompt : "", timeoutMs });
+    const result = await runCommand(platform, run.argv, { cwd: dir, input: run.promptOnStdin ? prompt : "", timeoutMs });
     const stopped = result.timedOut ? `stopped: past the limit of ${timeoutMs / 1000} s` : "";
     const output = [result.stdout, result.stderr, result.error?.message, stopped].filter(Boolean).join("\n").trim();
     const report = run.reportOnStdout ? result.stdout : existsSync(run.reportFile) ? readFileSync(run.reportFile, "utf8") : "";

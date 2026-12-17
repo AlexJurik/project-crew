@@ -1,9 +1,8 @@
-// Reads a job's schedule (a 5-field cron or a simple RRULE) and converts it for
-// schedulers that understand only one of them.
+// Reads a job's schedule (a 5-field cron or a simple RRULE) and converts it to cron,
+// the neutral form the job specs carry next to the schedule as written.
 //
 // Supported: cron with `*`, `*/n`, `a`, `a-b`, `a-b/n` and lists in the minute, hour
-// and weekday fields (day of month and month must be `*` for anything but cron
-// itself); RRULE with FREQ=DAILY or WEEKLY, BYDAY (plain day codes), BYHOUR and
+// and weekday fields (day of month and month are kept as written); RRULE with FREQ=DAILY or WEEKLY, BYDAY (plain day codes), BYHOUR and
 // BYMINUTE. Anything else is refused with a message, so the job is made by hand.
 
 const DAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
@@ -19,13 +18,12 @@ export function parseSchedule(text) {
 function parseCron(schedule) {
   const fields = schedule.split(/\s+/);
   if (fields.length !== 5) throw new Error(`"${schedule}" is neither a 5-field cron nor an RRULE`);
-  const [minute, hour, dayOfMonth, month, weekday] = fields;
+  const [minute, hour, , , weekday] = fields;
   return {
     cron: schedule,
     minutes: expand(minute, 0, 59),
     hours: expand(hour, 0, 23),
     weekdays: [...new Set(expand(weekday.toUpperCase(), 0, 7, DAY_NAMES).map((day) => day % 7))].sort((a, b) => a - b),
-    everyDayOfMonth: dayOfMonth === "*" && month === "*",
   };
 }
 
@@ -62,7 +60,7 @@ function parseRrule(schedule) {
   const hours = numbers(parts.BYHOUR, 0, 23, schedule);
   const sortedDays = [...new Set(weekdays)].sort((a, b) => a - b);
   const dayField = sortedDays.length === 7 ? "*" : sortedDays.join(",");
-  return { cron: `${minutes.join(",")} ${hours.join(",")} * * ${dayField}`, minutes, hours, weekdays: sortedDays, everyDayOfMonth: true };
+  return { cron: `${minutes.join(",")} ${hours.join(",")} * * ${dayField}`, minutes, hours, weekdays: sortedDays };
 }
 
 function numbers(list, min, max, schedule) {
@@ -75,33 +73,3 @@ function numbers(list, min, max, schedule) {
 export function toCron(text) {
   return parseSchedule(text).cron;
 }
-
-// Start times for a scheduler that takes fixed times of day plus an optional
-// repetition (Windows Task Scheduler). Evenly spaced minutes over consecutive hours
-// become one start with a repetition; anything else one start per time of day.
-// -> [{ hour, minute, repeatMinutes?, durationMinutes? }], weekdays
-export function toDailyStarts(text) {
-  const parsed = parseSchedule(text);
-  if (!parsed.everyDayOfMonth) throw new Error(`"${text}": day-of-month and month fields aren't supported here; make this job by hand`);
-  const { minutes, hours } = parsed;
-  const step = evenStep(minutes);
-  if (hours.length > 1 && step && 60 % step === 0 && minutes.length === 60 / step && isConsecutive(hours)) {
-    const first = hours[0] * 60 + minutes[0];
-    const last = hours.at(-1) * 60 + minutes.at(-1);
-    return { weekdays: parsed.weekdays, starts: [{ hour: hours[0], minute: minutes[0], repeatMinutes: step, durationMinutes: last - first + 1 }] };
-  }
-  const starts = hours.flatMap((hour) => minutes.map((minute) => ({ hour, minute })));
-  return { weekdays: parsed.weekdays, starts };
-}
-
-function evenStep(values) {
-  if (values.length < 2) return values.length === 1 ? 60 : 0;
-  const step = values[1] - values[0];
-  return values.every((value, index) => index === 0 || value - values[index - 1] === step) ? step : 0;
-}
-
-function isConsecutive(values) {
-  return values.every((value, index) => index === 0 || value === values[index - 1] + 1);
-}
-
-export const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

@@ -1,13 +1,16 @@
 // Lists what a rendered skill set still needs: FILL markers the agent hasn't
-// written yet and template tags that didn't render. Exits 1 while any are left.
+// written yet, template tags that didn't render, and a skills repo (a folder with a
+// crew.json) without its machine layer, automations/platform.mjs. Exits 1 while any
+// are left.
 //
 // Usage: node check.mjs <dir or file> [<dir or file> …]
 // Pass the skills repo and the workspace AGENTS.md, not the whole workspace.
 // automations/local/ is skipped: it holds the crew's own adapters, written with the
 // owner, which project-crew never renders.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { hasPlatform, PLATFORM_NEXT } from "./platform-check.mjs";
 
 const PATTERNS = [
   { name: "FILL", regex: /<!--\s*FILL\b/ },
@@ -40,7 +43,12 @@ if (!targets.length) {
   console.error("Usage: node check.mjs <dir or file> [<dir or file> …]");
   process.exit(1);
 }
+function missingPlatform(target) {
+  const isSkillsRepo = statSync(target).isDirectory() && existsSync(path.join(target, "crew.json"));
+  return isSkillsRepo && !hasPlatform(target) ? [`${path.join(target, "automations", "platform.mjs")}  platform  missing: ${PLATFORM_NEXT}`] : [];
+}
+
 const files = targets.flatMap((target) => (statSync(target).isDirectory() ? [...walk(target)] : [target]));
-const all = files.flatMap(findings);
+const all = [...targets.flatMap(missingPlatform), ...files.flatMap(findings)];
 console.log(all.length ? all.join("\n") : "Nothing left to fill.");
 process.exitCode = all.length ? 1 : 0;

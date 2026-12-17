@@ -4,6 +4,7 @@ Lead with what discovery found—never ask what you can read. Use multiple-choic
 
 ## 1. Recon first
 Run `node <this-skill>/scripts/tooling.mjs discover <workspace> --json` and inspect each repo (stack, test/lint/build/deploy scripts, CI, default branch, existing `AGENTS.md`/rules, analytics/SEO/DB access).
+`discover` reports only neutral facts about the machine. Find the scheduler, the git host CLI and the agent CLIs with your own shell, and note how the agent CLIs are installed (you need that for the machine layer, section 4).
 For any coding agent CLI you see on `PATH`, read its `--help` yourself to draft its `tooling.agents.<id>` template (`run`, `prompt`, `report`, `models`)—never make the owner write JSON templates from scratch.
 
 ## 2. Built-in roles & unlimited custom agents
@@ -35,7 +36,7 @@ Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md`) a
 Present ONE pre-filled table covering:
 - Product summary, customers, goal, markets/languages, timezone, owner name, `slug`, `skillsRepo.path`
 - Discovered repos, default branches, git host CLI (`gh`/`glab`), Linear team (`shared-project` vs `dedicated-team`) & project name
-- Discovered device tooling: OS, scheduler (`cron`/`windows-task`/other/by-hand), agent CLI command templates, worker shape (`run` / `background` / `none`), browser tool, Linear tool, `skillDirs`, `instructionFiles`, unattended permissions strategy (allow-list in agent settings recommended over skip-permissions flags)
+- Discovered device tooling: OS, scheduler (whichever the owner uses, or by hand), agent CLI command templates, worker shape (`run` / `background` / `none`), browser tool, Linear tool, `skillDirs`, `instructionFiles`, unattended permissions strategy (allow-list in agent settings recommended over skip-permissions flags)
 
 Ask the owner to: (a) correct any row, (b) pick built-in roles + describe any custom agents they want, and (c) confirm private GitHub/remote repo for `skills/`.
 
@@ -44,4 +45,7 @@ Ask the owner to: (a) correct any row, (b) pick built-in roles + describe any cu
 2. **Role inputs** (only for chosen roles & only what discovery missed): read-only prod DB/analytics/billing/SEO queries, outreach legal rules, critical daily-use flows (for four-eyes sizing), working hours.
 3. **Product guardrails:** "never get wrong" facts (rule 3.7), owner-only prod commands (rule 3.5), durable taste/rejection principles (`decisions.md`), non-English writing rules, known quirks.
 
-Run `node <this-skill>/scripts/tooling.mjs check <crew.json>` before showing the final execution plan.
+## 4. Generate the machine layer
+After the interview, write `<skills>/automations/platform.mjs` for this machine, following [platform.md](platform.md): run `node <this-skill>/scripts/platform-check.mjs <skills>/automations/platform.mjs` until every line is `ok`, and record `tooling.platform` (`osType`, `about`) in `crew.json`. project-crew ships no code for an operating system: this module is the only place it lives.
+
+Then run `node <this-skill>/scripts/tooling.mjs check <crew.json>` before showing the final execution plan.

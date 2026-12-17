@@ -10,7 +10,7 @@ Skills and automation scripts for {{project.name}} (live checkout: `{{paths.skil
 {{#each custom}}
 - {{.title}}: `{{.skill}}`
 {{/each}}
-- `automations/`: `run-job.mjs`, `command-template.mjs`, `sync-skills.mjs`{{#if roles.implementation}}, `ready-check.mjs`{{/if}}{{#if fourEyes.on}}, `worker.mjs`, `worker-launch.mjs`, `worker-run.mjs`{{/if}}. `automations/local/` holds custom adapters untouched by `project-crew`.
+- `automations/`: `run-job.mjs`, `command-template.mjs`, `sync-skills.mjs`{{#if roles.implementation}}, `ready-check.mjs`{{/if}}{{#if fourEyes.on}}, `worker.mjs`, `worker-launch.mjs`, `worker-run.mjs`{{/if}}, and `platform.mjs`: this machine's layer (finding, starting and stopping programs), generated for it by `project-crew` and recorded in `crew.json` → `tooling.platform`. `automations/local/` holds custom adapters untouched by `project-crew`.
 
 <!-- FILL: skills and files this project keeps by hand, outside project-crew (workflows, prompts, data files), or delete this comment. -->
 

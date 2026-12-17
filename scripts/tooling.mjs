@@ -1,37 +1,24 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { crewFromConfig, readCrewConfig, templateText } from "./crew.mjs";
-import { commandLine, expand, findOnPath, PLACEHOLDERS, runAgentOnce, runCommand } from "../templates/repo/automations/command-template.mjs";
+import { commandLine, commandRunner, expand, importPlatform, loadPlatform, PLACEHOLDERS } from "../templates/repo/automations/command-template.mjs";
 
 const VERSION_TIMEOUT_MS = 20_000;
 const PROBE_TIMEOUT_MS = Number(process.env.CREW_PROBE_TIMEOUT_SECONDS) * 1000 || 2 * 60_000;
 
-function shellName() {
-  if (process.env.SHELL) return process.env.SHELL;
-  if (process.platform === "win32") return process.env.PSModulePath && !process.env.PROMPT ? "PowerShell" : process.env.ComSpec ?? "cmd.exe";
-  return "unknown";
-}
-
-function schedulers() {
-  const windows = process.platform === "win32";
-  return {
-    cron: !windows && findOnPath("crontab") ? "available (crontab)" : windows ? "not on Windows" : "not found",
-    "windows-task": windows && findOnPath("schtasks") ? "available (schtasks)" : windows ? "not found" : "Windows only",
-  };
-}
-
+// Neutral facts about this machine. The scheduler, the git host CLI and the agent
+// CLIs are found by the agent running project-crew, with its own shell (recon).
 export function detect() {
   return {
     os: `${os.type()} ${os.release()}`,
-    platform: process.platform,
-    arch: process.arch,
-    shell: shellName(),
+    osType: os.type(),
+    arch: os.arch(),
+    shell: process.env.SHELL ?? "not set",
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     node: process.version,
-    schedulers: schedulers(),
   };
 }
 
@@ -113,7 +100,6 @@ export function discover(workspaceRoot = process.cwd()) {
     ...detect(),
     workspace: resolved.replaceAll("\\", "/"),
     skillDirs: discoverSkillDirs(),
-    gitHosts: ["gh", "glab"].filter((cli) => Boolean(findOnPath(cli))),
     repos: discoverRepos(resolved),
     siblingCrews: discoverSiblingCrews(resolved),
   };
@@ -125,20 +111,15 @@ function printDetectJson() {
 
 function printDetect() {
   const found = detect();
-  for (const key of ["os", "arch", "shell", "timezone", "node"]) console.log(`${key.padEnd(10)} ${found[key]}`);
-  console.log("schedulers");
-  for (const [name, state] of Object.entries(found.schedulers)) console.log(`  ${name.padEnd(13)} ${state}`);
-  console.log("\nAgents and runners: say which tool you run in, list the agent commands you can see, and ask the owner which ones this crew uses. Then: tooling.mjs which <name> …");
+  for (const key of ["os", "osType", "arch", "shell", "timezone", "node"]) console.log(`${key.padEnd(10)} ${found[key]}`);
+  console.log("\nAgents, runners and the scheduler: say which tool you run in, list the agent commands and schedulers you can see, and ask the owner which ones this crew uses. Then: tooling.mjs which <name> … --platform <platform.mjs>");
 }
 
 function printDiscover(workspaceRoot, asJson) {
   const found = discover(workspaceRoot);
   if (asJson) return console.log(JSON.stringify(found, null, 2));
-  for (const key of ["os", "arch", "shell", "timezone", "node", "workspace"]) console.log(`${key.padEnd(12)} ${found[key]}`);
-  console.log(`gitHosts     ${found.gitHosts.join(", ") || "none"}`);
+  for (const key of ["os", "osType", "arch", "shell", "timezone", "node", "workspace"]) console.log(`${key.padEnd(12)} ${found[key]}`);
   console.log(`skillDirs    ${found.skillDirs.join(", ") || "none"}`);
-  console.log("schedulers");
-  for (const [name, state] of Object.entries(found.schedulers)) console.log(`  ${name.padEnd(13)} ${state}`);
   console.log("repos");
   for (const repo of found.repos) console.log(`  ${repo.folder.padEnd(24)} ${repo.defaultBranch.padEnd(10)} ${repo.remote}`);
   if (found.siblingCrews.length) {
@@ -147,19 +128,23 @@ function printDiscover(workspaceRoot, asJson) {
   }
 }
 
-function version(file) {
-  const options = { encoding: "utf8", timeout: VERSION_TIMEOUT_MS };
-  const result = process.platform === "win32" ? spawnSync(commandLine([file, "--version"]), { ...options, shell: true }) : spawnSync(file, ["--version"], options);
-  return `${result.stdout ?? ""}${result.stderr ?? ""}`.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "";
+async function version(machine, file) {
+  const result = await machine.runCommand([file, "--version"], { timeoutMs: VERSION_TIMEOUT_MS });
+  return `${result.stdout}${result.stderr}`.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "";
 }
 
-function printWhich(names) {
-  if (!names.length) throw new Error("Usage: node tooling.mjs which <name> [<name> …]");
+// which <name> … --platform <platform.mjs>: where each program is, found the way the
+// machine layer finds it, and what its --version says.
+async function printWhich(args) {
+  const at = args.indexOf("--platform");
+  const names = args.filter((arg, index) => index !== at && index !== at + 1);
+  if (!names.length || at < 0 || !args[at + 1]) throw new Error("Usage: node tooling.mjs which <name> [<name> …] --platform <platform.mjs> (generate it first: references/platform.md)");
+  const machine = commandRunner(await importPlatform(args[at + 1]));
   let missing = 0;
   for (const name of names) {
-    const file = findOnPath(name);
+    const file = machine.findProgram(name);
     if (!file) missing++;
-    console.log(file ? `${name.padEnd(16)} ${file}  ${version(file) || "(no --version output)"}` : `${name.padEnd(16)} not found`);
+    console.log(file ? `${name.padEnd(16)} ${file}  ${(await version(machine, file)) || "(no --version output)"}` : `${name.padEnd(16)} not found`);
   }
   if (missing) process.exitCode = 1;
 }
@@ -175,18 +160,29 @@ function line(status, where, text) {
   return status === "FAIL" ? 1 : 0;
 }
 
-function programFound(argv) {
-  return Boolean(findOnPath(argv[0]));
+// How each agreed command is checked: whether its program is found (the machine
+// layer's findProgram), and, live, one short run of each agent and models command;
+// --dry-run prints them instead.
+function liveProbe(machine) {
+  return {
+    found: (argv) => Boolean(machine.findProgram(argv[0])),
+    agent: (where, tool) => runAgent(machine, where, tool),
+    models: (where, tool, argv) => runModels(machine, where, argv),
+  };
 }
 
-async function runAgent(where, tool) {
-  const result = await runAgentOnce(tool, {}, "Reply with OK.", PROBE_TIMEOUT_MS);
+function dryProbe(machine) {
+  return { found: (argv) => Boolean(machine.findProgram(argv[0])), agent: printCommand, models: printCommand };
+}
+
+async function runAgent(machine, where, tool) {
+  const result = await machine.runAgentOnce(tool, {}, "Reply with OK.", PROBE_TIMEOUT_MS);
   if (!result.ok) return line("FAIL", where, `the run failed: ${result.output.split(/\r?\n/).slice(-3).join(" ")}`);
   return line("ok", where, `replied: ${result.report.split(/\r?\n/)[0].slice(0, 60)}`);
 }
 
-async function runModels(where, tool, argv) {
-  const result = await runCommand(argv, { timeoutMs: PROBE_TIMEOUT_MS });
+async function runModels(machine, where, argv) {
+  const result = await machine.runCommand(argv, { timeoutMs: PROBE_TIMEOUT_MS });
   return result.code === 0 ? line("ok", where, `lists ${result.stdout.split(/\r?\n/).filter(Boolean).length} line(s)`) : line("FAIL", where, `exited ${result.code}`);
 }
 
@@ -194,13 +190,10 @@ function printCommand(where, tool, argv) {
   return line("dry", where, commandLine(argv));
 }
 
-const LIVE = { agent: runAgent, models: runModels };
-const DRY = { agent: printCommand, models: printCommand };
-
 function checkAgent(id, tool, probe) {
   const where = `tooling.agents.${id}`;
   const argv = expand(tool.run, { promptFile: "<prompt file>", reportFile: "<report file>" }, PLACEHOLDERS.run);
-  if (!programFound(argv)) return line("FAIL", where, `\`${argv[0]}\` isn't found (${templateText(tool.run)})`);
+  if (!probe.found(argv)) return line("FAIL", where, `\`${argv[0]}\` isn't found (${templateText(tool.run)})`);
   return probe.agent(where, tool, argv);
 }
 
@@ -208,19 +201,25 @@ function checkModels(id, tool, probe) {
   if (!tool.models) return 0;
   const where = `tooling.agents.${id}.models`;
   const argv = expand(tool.models, {}, PLACEHOLDERS.models);
-  if (!programFound(argv)) return line("FAIL", where, `\`${argv[0]}\` isn't found`);
+  if (!probe.found(argv)) return line("FAIL", where, `\`${argv[0]}\` isn't found`);
   return probe.models(where, tool, argv);
 }
 
-function checkTemplate(where, template, kind) {
+function checkTemplate(probe, where, { template, kind }) {
   if (!template) return 0;
   const argv = expand(template, SAMPLE, PLACEHOLDERS[kind]);
-  return line(programFound(argv) ? "dry" : "FAIL", where, `${commandLine(argv)}${programFound(argv) ? "" : `  (\`${argv[0]}\` isn't found)`}`);
+  const found = probe.found(argv);
+  return line(found ? "dry" : "FAIL", where, `${commandLine(argv)}${found ? "" : `  (\`${argv[0]}\` isn't found)`}`);
 }
 
-async function check(file, probe) {
+// The machine layer is the one next to the crew.json checked (a worktree in modes B
+// and C), not the live skills checkout's.
+async function check(file, { dryRun }) {
   const config = readCrewConfig(file);
   const crew = crewFromConfig(config, file);
+  const machine = commandRunner(await loadPlatform(path.dirname(path.resolve(file))));
+  const probe = dryRun ? dryProbe(machine) : liveProbe(machine);
+  line("info", "tooling.platform", `${config.tooling.platform.osType}: ${config.tooling.platform.about}`);
   let failures = 0;
   for (const [id, tool] of Object.entries(config.tooling.agents)) {
     failures += await checkAgent(id, tool, probe);
@@ -228,10 +227,10 @@ async function check(file, probe) {
   }
   const { workers = {}, scheduler = {} } = config.tooling;
   line("info", "tooling.workers.shape", `${crew.fourEyes.on ? workers.shape : "none (one-agent mode)"}${workers.wakesParent ? ", wakes the parent" : ""}`);
-  for (const kind of ["start", "status", "send"]) failures += checkTemplate(`tooling.workers.${kind}`, workers[kind], kind);
+  for (const kind of ["start", "status", "send"]) failures += checkTemplate(probe, `tooling.workers.${kind}`, { template: workers[kind], kind });
   line("info", "tooling.scheduler", `${crew.scheduler.label} (${crew.scheduler.adapter})`);
-  failures += checkTemplate("tooling.scheduler.create", scheduler.create, "create");
-  failures += checkTemplate("tooling.scheduler.list", scheduler.list, "list");
+  failures += checkTemplate(probe, "tooling.scheduler.create", { template: scheduler.create, kind: "create" });
+  failures += checkTemplate(probe, "tooling.scheduler.list", { template: scheduler.list, kind: "list" });
   for (const key of ["os", "browser", "linear", "gitHost"]) line(config.tooling[key] ? "info" : "FILL", `tooling.${key}`, config.tooling[key] ?? "not agreed yet");
   line("info", "tooling.skillDirs", (config.tooling.skillDirs ?? []).join(", ") || "none");
   line("info", "tooling.instructionFiles", (config.tooling.instructionFiles ?? []).map((entry) => entry.path).join(", ") || "none");
@@ -247,8 +246,8 @@ async function main() {
     return printDiscover(target, asJson);
   }
   if (command === "which") return printWhich(rest);
-  if (command === "check" && rest[0]) return check(rest[0], rest.includes("--dry-run") ? DRY : LIVE);
-  throw new Error("Usage: node tooling.mjs detect|discover [dir] [--json] | which <name> [<name> …] | check <crew.json> [--dry-run]");
+  if (command === "check" && rest[0]) return check(rest[0], { dryRun: rest.includes("--dry-run") });
+  throw new Error("Usage: node tooling.mjs detect|discover [dir] [--json] | which <name> [<name> …] --platform <platform.mjs> | check <crew.json> [--dry-run]");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

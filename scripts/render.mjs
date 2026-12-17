@@ -17,6 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadCrew, plannedFiles, readCrewConfig, unreadFields } from "./crew.mjs";
 import { CREW_ROOT, lockFileKey, writeLock } from "./lock.mjs";
+import { hasPlatform, PLATFORM_NEXT } from "./platform-check.mjs";
 import { render } from "./template.mjs";
 
 const TEMPLATES = path.join(CREW_ROOT, "templates");
@@ -65,6 +66,7 @@ function main() {
     console.log(`${writeFile(target, content, args.force).padEnd(8)} ${target}`);
   }
   if (!args.out) writeLock(crew.skillsRepo.path, readCrewConfig(args.config), files, baseFiles);
+  if (!args.out && !hasPlatform(crew.skillsRepo.path)) console.log(`Next: ${PLATFORM_NEXT}`);
   console.log("Next: write the FILL sections, then node check.mjs on the skills repo.");
 }
 

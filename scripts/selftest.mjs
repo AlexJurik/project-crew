@@ -3,24 +3,39 @@
 // 1. renders the example crew and expects only FILL markers to be left,
 // 2. fills one section by hand, commits, enables another role,
 // 3. runs update.mjs and expects the role merged in and the hand-written text kept,
-// 4. converts schedules, and plans the jobs for every scheduler without creating any,
-// 5. renders crews whose workers have each shape (run, background, none), and runs
-//    worker-launch.mjs, worker-run.mjs and run-job.mjs against stand-ins,
-// 6. checks that no file names an agent, runner or model (neutral.mjs).
-// Run it after changing a template or a script: node scripts/selftest.mjs
+// 4. converts schedules, and plans the jobs without creating any,
+// 5. renders crews whose workers have each shape (run, background, none),
+// 6. checks the machine-layer guards (loadPlatform, update.mjs, check.mjs), the
+//    install link and that no file names an agent, runner, model or operating
+//    system's own command (neutral.mjs).
+// With a machine layer (--platform <platform.mjs>, or CREW_PLATFORM) it also runs
+// platform-check.mjs on it and every check that starts a command: worker-launch.mjs,
+// worker-run.mjs, run-job.mjs and tooling.mjs which/check against stand-ins the
+// layer's writeLauncher writes. Without one it says those were skipped.
+// Run it after changing a template or a script:
+//   node scripts/selftest.mjs [--platform <platform.mjs>]
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { commandLine, expand, isAlive, PLACEHOLDERS, runCommand, withArgs } from "../templates/repo/automations/command-template.mjs";
-import { loadCrew } from "./crew.mjs";
-import { taskXml } from "./harnesses.mjs";
+import { commandLine, commandRunner, expand, importPlatform, isAlive, loadPlatform, PLACEHOLDERS, withArgs } from "../templates/repo/automations/command-template.mjs";
+import { checkPlatform } from "./platform-check.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE = path.join(HERE, "..", "templates", "crew.example.json");
 const HAND_WRITTEN = "   - Brightdesk has no phone support.";
+// The machine layer the command checks run on, or undefined: they are skipped.
+const PLATFORM_FILE = platformArgument(process.argv.slice(2)) ?? process.env.CREW_PLATFORM;
+const SKIPPED = "skipped: the checks that start a command (platform-check.mjs, worker-launch.mjs, worker-run.mjs, run-job.mjs, tooling.mjs which/check) need a machine layer: node scripts/selftest.mjs --platform <platform.mjs>";
+
+function platformArgument(args) {
+  const at = args.indexOf("--platform");
+  if (at < 0) return undefined;
+  if (!args[at + 1]) throw new Error("Usage: node scripts/selftest.mjs [--platform <platform.mjs>]");
+  return path.resolve(args[at + 1]);
+}
 
 function run(script, args, cwd) {
   return execFileSync(process.execPath, [path.join(HERE, script), ...args], { encoding: "utf8", cwd, stdio: ["ignore", "pipe", "pipe"] });
@@ -126,17 +141,17 @@ function checkCommandTemplates() {
   let threw = false;
   try { expand(["tool", "{nope}"], {}, PLACEHOLDERS.run); } catch { threw = true; }
   assert(threw, "an unknown placeholder throws");
+  assert(commandLine(["/made up/say", "a b", "", "c"]) === '"/made up/say" "a b" "" c', "commandLine shows a program path with a space, and empty arguments, quoted");
 }
 
-// A program in a folder with a space (C:\Program Files) is quoted, and starts.
-async function checkProgramPath(root) {
+// A program in a folder with a space (a folder like "Program Files") starts, with its
+// arguments intact.
+async function checkProgramPath(root, platform) {
   const bin = path.join(root, "program files");
   mkdirSync(bin, { recursive: true });
   writeFileSync(path.join(bin, "say.mjs"), 'console.log(process.argv.slice(2).join("|"));\n');
-  standInCommand(bin, "say", path.join(bin, "say.mjs"));
-  const program = path.join(bin, process.platform === "win32" ? "say.cmd" : "say");
-  assert(commandLine([program, "a b", "c"]) === `"${program}" "a b" c`, "commandLine quotes a program path with a space");
-  const result = await runCommand([program, "a b", "c"], { timeoutMs: 30_000 });
+  const program = platform.writeLauncher(bin, "say", path.join(bin, "say.mjs"));
+  const result = await commandRunner(platform).runCommand([program, "a b", "c"], { timeoutMs: 30_000 });
   assert(result.code === 0 && result.stdout.trim() === "a b|c", "a program in a folder with a space starts, with its arguments intact");
 }
 
@@ -153,7 +168,10 @@ function checkValidation(crew, root) {
   assert(refused({ ...crew, tooling: badRun }, root, "unknown placeholder"), "a template with an unknown placeholder is refused");
   assert(refused(withAgents({ build: { agent: "agent-a", effort: "high" } }), root, "an effort needs a model"), "an effort without a model is refused");
   assert(refused(withAgents({ build: { ...crew.agents.build, args: "--allow-edits" } }), root, "args"), "agents.<role>.args that isn't a string array is refused");
-  assert(refused({ ...crew, tooling: { ...crew.tooling, scheduler: { builtIn: "cron" } } }, root, "label"), "a scheduler without a label is refused");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, scheduler: { runNow: "by hand" } } }, root, "label"), "a scheduler without a label is refused");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, scheduler: { label: "my-scheduler", builtIn: "my-scheduler" } } }, root, "builtIn is gone"), "tooling.scheduler.builtIn is refused: project-crew ships no scheduler");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, platform: undefined } }, root, "tooling.platform is missing"), "a crew without tooling.platform is refused: every crew needs a machine layer");
+  assert(refused({ ...crew, tooling: { ...crew.tooling, platform: { osType: os.type() } } }, root, "tooling.platform.about"), "tooling.platform without about is refused");
   assert(refused({ ...crew, tooling: { ...crew.tooling, workers: { shape: "run", wakesParent: true } } }, root, "wakesParent is only for shape \"background\""), "wakesParent with shape run is refused: nothing would wake the parent");
   assert(refused({ ...crew, tooling: { ...crew.tooling, workers: undefined } }, root, "tooling.workers is missing"), "the issue worker without an agreed worker shape is refused: no silent one-agent mode");
 }
@@ -190,8 +208,6 @@ function checkJobAgents(crew, root) {
   assert(jobs.some((job) => job.skill === crew.project.slug + "-issue" && job.precheck), "explicit issue schedules retain the precheck");
   assert(jobs.find((job) => job.name === digest).command.endsWith("--agent agent-a --model model-small"), "the run-job command passes a job's own agent and model");
   assert(!jobs.find((job) => job.name === `${crew.project.name} PR hygiene`).command.includes("--agent"), "a job without its own agent runs on agents.automation");
-  const cron = run("automations.mjs", [config, "--scheduler", "cron"]);
-  assert(cron.includes("'--agent' 'agent-a' '--model' 'model-small'"), "a cron job passes a job's own agent and model");
   const effortOnly = { ...crew, roles: { ...crew.roles, prHygiene: { enabled: true, agent: { agent: "agent-a", effort: "high" } } } };
   assert(renderFails(effortOnly, root).failed, "a job's effort without a model is refused");
 }
@@ -249,33 +265,27 @@ function checkWorkspaces(crew, root) {
   assert(plan.includes(`my-scheduler add "${notes.name}" --cwd ${rootPath}/site --worktree-from origin/main`), "an agreed create command gets {workdir} and {newWorktreeFrom}");
   assert(plan.includes(`my-scheduler add "${digest.name}" --cwd ${rootPath}/app\n`), "an agreed create command drops the {newWorktreeFrom} group without a new worktree");
   assert(plan.includes("in a new site worktree per run from origin/main"), "the plan names a job's new worktree");
-  const cron = run("automations.mjs", [config, "--scheduler", "cron"]);
-  assert(cron.includes(`'--workdir' '${rootPath}/site' '--new-worktree-from' 'origin/main'`), "a cron job passes the workspace to run-job.mjs");
 }
 
 async function checkSchedules() {
-  const { toCron, toDailyStarts } = await import(pathToFileURL(path.join(HERE, "schedule.mjs")).href);
+  const { toCron } = await import(pathToFileURL(path.join(HERE, "schedule.mjs")).href);
   assert(toCron("FREQ=WEEKLY;BYDAY=MO,TH;BYHOUR=10;BYMINUTE=0") === "0 10 * * 1,4", "an RRULE converts to cron");
-  const starts = toDailyStarts("*/30 8-19 * * *").starts;
-  assert(starts.length === 1 && starts[0].repeatMinutes === 30 && starts[0].durationMinutes === 691, "every 30 minutes over a day becomes one repeating start");
+  assert(toCron("*/30 8-19 * * *") === "*/30 8-19 * * *", "a cron stays as written");
   let refusedSchedule = false;
   try { toCron("FREQ=MONTHLY;BYHOUR=1"); } catch { refusedSchedule = true; }
   assert(refusedSchedule, "a schedule it can't convert is refused");
 }
 
 function checkSchedulers(crew, root) {
-  const windows = renderVariant(crew, root, "scheduler-windows", (config) => ({ ...config, roles: { ...config.roles, implementation: { enabled: false } } }));
-  assert(windows.read("ops").includes("- Scheduler: Windows Task Scheduler. Run a job now: ") && windows.read("ops").includes("schtasks /Run"), "ops.md names the agreed scheduler and how to run a job now");
-  const file = path.join(root, "scheduler-windows.json");
-  for (const way of ["cron", "windows-task", "by hand"]) {
-    const plan = run("automations.mjs", [file, "--scheduler", way]);
-    assert(plan.includes(`would create  ${crew.project.name} PR hygiene`), `jobs are planned for ${way}`);
-  }
-  const acme = renderVariant(crew, root, "scheduler-acme", (config) => ({ ...config, project: { ...config.project, name: "Acme" }, roles: { ...config.roles, implementation: { enabled: false } } }));
-  const loaded = loadCrew(path.join(root, "scheduler-acme.json"));
-  const hygiene = loaded.automations.find((job) => job.name === "Acme PR hygiene");
-  const xml = taskXml(loaded, hygiene, false).replaceAll("&quot;", '"');
-  assert(acme.out && xml.includes('--name "Acme PR hygiene"'), "Task Scheduler gets a job name with spaces (and no s) quoted");
+  const agreed = renderVariant(crew, root, "scheduler-agreed", (config) => ({ ...config, roles: { ...config.roles, implementation: { enabled: false } } }));
+  const ops = agreed.read("ops");
+  assert(ops.includes(`- Scheduler: ${crew.tooling.scheduler.label}. Run a job now: ${crew.tooling.scheduler.runNow}. Past runs: ${crew.tooling.scheduler.history}.`), "ops.md names the agreed scheduler, how to run a job now and where its past runs are");
+  assert(ops.includes(`written for ${crew.tooling.platform.osType}): ${crew.tooling.platform.about}`), "ops.md names the machine layer and what it does (tooling.platform)");
+  const file = path.join(root, "scheduler-agreed.json");
+  const plan = run("automations.mjs", [file, "--scheduler", "by hand"]);
+  assert(plan.includes(`would create  ${crew.project.name} PR hygiene`), "jobs are planned by hand");
+  const unknown = runFails("automations.mjs", [file, "--scheduler", "my-os-scheduler"]);
+  assert(unknown.failed && unknown.output.includes("--scheduler must be one of: agreed, by hand"), "the planner knows no scheduler of its own: only agreed and by hand");
   const byHand = renderVariant(crew, root, "scheduler-hand", (config) => ({ ...config, tooling: { ...config.tooling, scheduler: { label: "my-scheduler" } } }));
   assert(byHand.read("ops").includes("Run by my-scheduler") && byHand.read("ops").includes("- Scheduler: my-scheduler."), "another scheduler is named in ops.md");
   const none = renderVariant(crew, root, "scheduler-none", (config) => ({ ...config, tooling: { ...config.tooling, scheduler: undefined } }));
@@ -286,6 +296,7 @@ function checkSchedulers(crew, root) {
 
 const FIXTURE_TOOLING = {
   os: "my-os 1.0",
+  platform: { osType: os.type(), about: "the machine layer the selftest was given." },
   agents: {
     "agent-a": { run: ["agent-a", "run", ["--model", "{model}"], ["--effort", "{effort}"], "{args}"], prompt: "stdin", report: "stdout" },
   },
@@ -351,15 +362,6 @@ function checkRenderedNeutral(trees) {
 
 // ---- Stand-ins -----------------------------------------------------------------------
 
-// A command on a PATH of its own that runs a Node script.
-function standInCommand(bin, name, script) {
-  if (process.platform === "win32") writeFileSync(path.join(bin, `${name}.cmd`), `@"${process.execPath}" "${script}" %*\r\n`);
-  else {
-    writeFileSync(path.join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
-    chmodSync(path.join(bin, name), 0o755);
-  }
-}
-
 // agent-a: answers --version, lists models ("models"), rejects --model gone, sleeps
 // STANDIN_SLEEP_MS, prints STANDIN_REPLY (or writes it to --report-file), logs each
 // run, and writes its pid to STANDIN_PID_FILE when that is set.
@@ -393,19 +395,20 @@ if (state === "broken") process.exit(3);
 console.log("REPORT from the runner");
 `;
 
-function standIns(root) {
+// The stand-ins are launchers the machine layer writes, on the inherited PATH with
+// their own folder first.
+function standIns(root, platform) {
   const bin = path.join(root, "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(path.join(bin, "agent.mjs"), AGENT_SCRIPT);
   writeFileSync(path.join(bin, "runner.mjs"), RUNNER_SCRIPT);
-  standInCommand(bin, "agent-a", path.join(bin, "agent.mjs"));
-  standInCommand(bin, "runner", path.join(bin, "runner.mjs"));
-  const system = process.platform === "win32" ? [path.join(process.env.SystemRoot ?? "C:/Windows", "System32")] : ["/usr/bin", "/bin"];
+  platform.writeLauncher(bin, "agent-a", path.join(bin, "agent.mjs"));
+  platform.writeLauncher(bin, "runner", path.join(bin, "runner.mjs"));
   const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
   const home = path.join(root, "home");
   const env = {
     ...process.env,
-    [pathKey]: [bin, path.dirname(process.execPath), ...system].join(path.delimiter),
+    [pathKey]: [bin, process.env[pathKey]].filter(Boolean).join(path.delimiter),
     HOME: home,
     USERPROFILE: home,
     STANDIN_CALLS: path.join(root, "calls.txt"),
@@ -425,8 +428,11 @@ function runScript(file, args, env) {
 
 // ---- worker-launch.mjs ----------------------------------------------------------------
 
+// A rendered crew whose scripts run: with the machine layer under test copied in.
 function launchCrew(crew, root, name, agents, tooling = {}) {
-  return renderVariant(fixtureCrew(crew, tooling), root, name, (config) => ({ ...config, project: { ...config.project, root }, agents: { ...config.agents, ...agents } }));
+  const shaped = renderVariant(fixtureCrew(crew, tooling), root, name, (config) => ({ ...config, project: { ...config.project, root }, agents: { ...config.agents, ...agents } }));
+  copyFileSync(PLATFORM_FILE, path.join(shaped.out, "automations", "platform.mjs"));
+  return shaped;
 }
 
 function checkLaunch(crew, root, standIn) {
@@ -457,8 +463,8 @@ function checkLaunch(crew, root, standIn) {
   checkSlowProbe(launch, root);
 }
 
-// A check past CREW_PROBE_TIMEOUT_SECONDS stops the agent and everything under it (on
-// Windows the agent runs under cmd.exe, which alone isn't enough to stop). An empty
+// A check past CREW_PROBE_TIMEOUT_SECONDS stops the agent and everything under it (the
+// agent may run under a launcher's shell, which alone isn't enough to stop). An empty
 // home means no cached check, so the stand-in is run again.
 function checkSlowProbe(launch, root) {
   const pidFile = path.join(root, "probe-agent.pid");
@@ -603,9 +609,7 @@ function checkRunJobWorkspace(crew, root, standIn) {
   const skill = `${crew.project.slug}-release-notes`;
   const repo = originRepo(root, "site");
   const cwdFile = path.join(root, "job-cwd.txt");
-  const pathKey = Object.keys(standIn.env).find((key) => key.toLowerCase() === "path");
-  const withGit = [standIn.env[pathKey], process.env[pathKey]].join(path.delimiter);
-  const env = { ...standIn.env, [pathKey]: withGit, CREW_LOGS_DIR: path.join(root, "workspace-logs"), STANDIN_CWD_FILE: cwdFile };
+  const env = { ...standIn.env, CREW_LOGS_DIR: path.join(root, "workspace-logs"), STANDIN_CWD_FILE: cwdFile };
   const ranIn = (args) => {
     rmSync(cwdFile, { force: true });
     const result = runScript(script, [skill, "--name", "notes", ...args], env);
@@ -629,13 +633,18 @@ function checkRunJobWorkspace(crew, root, standIn) {
 
 // ---- tooling.mjs, check.mjs, neutral.mjs -----------------------------------------------
 
-function checkToolingScript(crew, root, standIn) {
+function checkDetect(root) {
   const detected = JSON.parse(run("tooling.mjs", ["detect", "--json"]));
-  assert(["os", "shell", "timezone", "node", "schedulers"].every((key) => key in detected), "tooling.mjs detect --json has os, shell, timezone, node and schedulers");
+  assert(["os", "osType", "shell", "timezone", "node"].every((key) => key in detected) && detected.osType === os.type(), "tooling.mjs detect --json has os, osType, shell, timezone and node");
   const discovered = JSON.parse(run("tooling.mjs", ["discover", root, "--json"]));
-  assert(["workspace", "skillDirs", "gitHosts", "repos", "siblingCrews"].every((key) => key in discovered), "tooling.mjs discover --json inspects workspace, skillDirs, gitHosts, repos and siblingCrews");
-  const which = runScript(path.join(HERE, "tooling.mjs"), ["which", "agent-a"], standIn.env);
-  assert(which.status === 0 && which.stdout.includes("agent-a 1.0"), "tooling.mjs which resolves the stand-in and its version");
+  assert(["workspace", "skillDirs", "repos", "siblingCrews"].every((key) => key in discovered), "tooling.mjs discover --json inspects workspace, skillDirs, repos and siblingCrews");
+}
+
+function checkToolingScript(crew, root, standIn) {
+  const which = runScript(path.join(HERE, "tooling.mjs"), ["which", "agent-a", "--platform", PLATFORM_FILE], standIn.env);
+  assert(which.status === 0 && which.stdout.includes("agent-a 1.0"), "tooling.mjs which resolves the stand-in and its version through the machine layer");
+  const noPlatform = runScript(path.join(HERE, "tooling.mjs"), ["which", "agent-a"], standIn.env);
+  assert(noPlatform.status !== 0 && noPlatform.stderr.includes("--platform"), "tooling.mjs which asks for the machine layer");
   const shaped = launchCrew(crew, root, "tooling-check", {});
   const checked = runScript(path.join(HERE, "tooling.mjs"), ["check", path.join(shaped.out, "crew.json")], standIn.env);
   assert(checked.status === 0 && /ok\s+tooling\.agents\.agent-a\s+replied: OK/.test(checked.stdout), "tooling.mjs check runs each agent once");
@@ -679,25 +688,84 @@ function checkPackageCli(crew, root) {
   assert(rend.status === 0 && lock.crewVersion && lock.baseFiles, "installed non-git package renders a crew with crewVersion and baseFiles");
   const unins = spawnSync(process.execPath, [cli, "uninstall", "--dir", targetDir], { encoding: "utf8" });
   assert(unins.status === 0 && !existsSync(installed), "project-crew uninstall removes the installed skill cleanly");
+  checkInstallLink(cli, root);
 }
 
-async function checkShapes(crew, root) {
-  checkCommandTemplates();
-  await checkProgramPath(root);
-  checkValidation(crew, root);
-  checkNoTooling(crew, root);
-  const trees = [checkRunShape(crew, root), checkBackgroundShape(crew, root), checkNoneShape(crew, root)];
-  checkRenderedNeutral(trees);
-  const standIn = standIns(root);
+// install --link links the source folder; uninstall removes the link and never what
+// it points at.
+function checkInstallLink(cli, root) {
+  const targetDir = path.join(root, "linked-skills");
+  const linked = path.join(targetDir, "project-crew");
+  const source = path.join(HERE, "..", "SKILL.md");
+  const twice = [1, 2].map(() => spawnSync(process.execPath, [cli, "install", "--dir", targetDir, "--link"], { encoding: "utf8" }));
+  assert(twice.every((result) => result.status === 0) && existsSync(path.join(linked, "SKILL.md")), "project-crew install --link links the skill, also over an earlier link");
+  const unins = spawnSync(process.execPath, [cli, "uninstall", "--dir", targetDir], { encoding: "utf8" });
+  assert(unins.status === 0 && !existsSync(linked) && existsSync(source), "project-crew uninstall removes the link and leaves the source folder in place");
+}
+
+// ---- The machine layer: loading it, and the scripts that need it --------------------
+
+const STUB_PLATFORM = "export function findProgram() {}\nexport function start() {}\nexport function stop() {}\nexport function writeLauncher() {}\n";
+
+function writeSkillsDir(root, name, { platform, module = STUB_PLATFORM }) {
+  const dir = path.join(root, name);
+  mkdirSync(path.join(dir, "automations"), { recursive: true });
+  writeFileSync(path.join(dir, "crew.json"), JSON.stringify({ tooling: { platform } }));
+  if (module) writeFileSync(path.join(dir, "automations", "platform.mjs"), module);
+  return dir;
+}
+
+async function rejection(promise) {
+  try {
+    await promise;
+    return "";
+  } catch (error) {
+    return error.message;
+  }
+}
+
+async function checkPlatformLoading(root) {
+  const here = { osType: os.type(), about: "made up" };
+  const loaded = await loadPlatform(writeSkillsDir(root, "platform-ok", { platform: here }));
+  assert(["findProgram", "start", "stop", "writeLauncher"].every((name) => typeof loaded[name] === "function"), "loadPlatform imports the crew's automations/platform.mjs");
+  const other = await rejection(loadPlatform(writeSkillsDir(root, "platform-other", { platform: { ...here, osType: "OtherOS" } })));
+  assert(other.includes("written for OtherOS") && other.includes(`this machine is ${os.type()}`), "loadPlatform refuses a machine layer written for another osType");
+  assert((await rejection(loadPlatform(writeSkillsDir(root, "platform-unrecorded", {})))).includes("has no tooling.platform"), "loadPlatform refuses a crew.json without tooling.platform");
+  assert((await rejection(loadPlatform(writeSkillsDir(root, "platform-missing", { platform: here, module: "" })))).includes("doesn't exist"), "loadPlatform refuses a missing automations/platform.mjs");
+  const partial = writeSkillsDir(root, "platform-partial", { platform: here, module: "export function findProgram() {}\n" });
+  assert((await rejection(loadPlatform(partial))).includes("doesn't export start, stop, writeLauncher"), "loadPlatform refuses a machine layer without the four exports");
+  const check = runFails("platform-check.mjs", [path.join(partial, "automations", "platform.mjs")]);
+  assert(check.failed && check.output.includes("doesn't export"), "platform-check.mjs refuses a machine layer without the four exports");
+}
+
+async function checkCommands(crew, root) {
+  const platform = await importPlatform(PLATFORM_FILE);
+  for (const { name, ok, detail } of await checkPlatform(platform, mkdtempSync(path.join(root, "platform-check-")))) {
+    assert(ok, `machine layer: ${name}${ok ? "" : ` (${detail})`}`);
+  }
+  await checkProgramPath(root, platform);
+  const standIn = standIns(root, platform);
   checkLaunch(crew, root, standIn);
   checkRunWorkers(crew, root, standIn);
   checkBackgroundWorkers(crew, root, standIn);
   checkRunJob(crew, root, standIn);
   checkRunJobWorkspace(crew, root, standIn);
   checkToolingScript(crew, root, standIn);
+}
+
+async function checkShapes(crew, root) {
+  checkCommandTemplates();
+  checkValidation(crew, root);
+  checkNoTooling(crew, root);
+  await checkPlatformLoading(root);
+  const trees = [checkRunShape(crew, root), checkBackgroundShape(crew, root), checkNoneShape(crew, root)];
+  checkRenderedNeutral(trees);
+  checkDetect(root);
   checkLocalAdapters(crew, root);
   checkPackageCli(crew, root);
   checkNeutral(root);
+  if (PLATFORM_FILE) await checkCommands(crew, root);
+  else console.log(`\n${SKIPPED}`);
 }
 
 async function main() {
@@ -705,9 +773,12 @@ async function main() {
   try {
     const { crew, file } = writeConfig(root);
     const skills = crew.skillsRepo.path;
-    run("render.mjs", [file]);
+    const rendered = run("render.mjs", [file]);
+    assert(rendered.includes("Next: generate automations/platform.mjs"), "render says the machine layer is next when the skills repo has none");
     const findings = checkFindings(skills);
-    assert(findings.length > 0 && findings.every((line) => line.includes("  FILL  ")), "render leaves only FILL markers");
+    const missing = findings.filter((line) => line.includes("  platform  missing"));
+    assert(findings.length > 1 && findings.filter((line) => !missing.includes(line)).every((line) => line.includes("  FILL  ")), "render leaves only FILL markers");
+    assert(missing.length === 1 && missing[0].startsWith(path.join(skills, "automations", "platform.mjs")), "check.mjs flags a skills repo without automations/platform.mjs");
     const issueSkill = readFileSync(path.join(skills, `${crew.project.slug}-issue`, "SKILL.md"), "utf8");
     assert(issueSkill.includes(`project \`${crew.project.name}\``), "the issue worker takes issues from its own project");
     assert(renderFails({ ...crew, linear: { ...crew.linear, extraAreas: ["marketing"] } }, root).failed, "an Area named like a Source is refused");
@@ -743,6 +814,10 @@ async function main() {
     crew.roles.sales.enabled = true;
     writeFileSync(file, JSON.stringify(crew, null, 2));
     git(["commit", "-qam", "enable sales"], skills);
+    const refusedUpdate = runFails("update.mjs", [skills, "--write"]);
+    assert(refusedUpdate.failed && refusedUpdate.output.includes("platform.mjs is missing") && !readFileSync(parent, "utf8").includes(`\`${crew.project.slug}-sales\``), "update --write refuses, and writes nothing, while the skills repo has no machine layer");
+    writeFileSync(path.join(skills, "automations", "platform.mjs"), STUB_PLATFORM);
+    assert(!checkFindings(skills).some((line) => line.includes("  platform  ")), "check.mjs is content once automations/platform.mjs is there");
     const report = run("update.mjs", [skills, "--write"]);
     const merged = readFileSync(parent, "utf8");
     assert(!report.includes("conflict") && !report.includes("compare by hand"), "update merges without conflicts even when crewCommit is gone (baseFiles snapshot)");

@@ -25,7 +25,8 @@
 //   node worker-run.mjs supervise <dir>     (internal: runs the agent, started by start)
 //
 // Reads ../crew.json: project.slug, project.root, tooling.workers, tooling.agents,
-// agents.<role>.args (extra arguments for the worker's command).
+// agents.<role>.args (extra arguments for the worker's command). Every command starts
+// through the crew's machine layer, platform.mjs here (see command-template.mjs).
 // Each worker has a folder, ~/.project-crew/workers/<slug>/<issue>/<role>-<n>/, holding
 // brief.md, report.md, log.txt and status.json. Its id is <issue>/<role>-<n>.
 // Variables:
@@ -40,7 +41,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentRun, awaitExit, commandLine, expand, isAlive, PLACEHOLDERS, runCommand, spawnCommand } from "./command-template.mjs";
+import { agentRun, commandLine, commandRunner, expand, isAlive, loadPlatform, PLACEHOLDERS } from "./command-template.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(HERE, "..");
@@ -57,8 +58,10 @@ const EXIT = { done: 0, failed: 1, usage: 2, running: 5, noTime: 6 };
 const STILL_RUNNING = "Still running: run wait again.";
 const WAKES_PARENT = "Not done: end your turn; you are woken when the worker reports, then run wait again.";
 
-function readCrew() {
-  return JSON.parse(readFileSync(path.join(SKILLS_DIR, "crew.json"), "utf8"));
+// crew.json, with `machine`: what every command this script starts goes through
+// (commandRunner on the crew's machine layer, automations/platform.mjs).
+function readCrew(machine) {
+  return { ...JSON.parse(readFileSync(path.join(SKILLS_DIR, "crew.json"), "utf8")), machine };
 }
 
 function workersDir(slug) {
@@ -138,16 +141,16 @@ function startRun(crew, worker, dir, run, minutes) {
   supervisor.unref();
 }
 
-function supervise(dir) {
+function supervise(dir, machine) {
   const status = readStatus(dir);
   const { run } = status;
   const log = openSync(path.join(dir, "log.txt"), "a");
   const stdout = run.reportOnStdout ? openSync(run.reportFile, "w") : log;
-  const child = spawnCommand(run.argv, { cwd: status.cwd, stdio: ["pipe", stdout, log] });
+  const child = machine.start(run.argv, { cwd: status.cwd, stdio: ["pipe", stdout, log] });
   child.stdin.on("error", () => {}); // An agent that exits early closes its stdin.
   child.stdin.end(run.promptOnStdin ? readFileSync(run.promptFile) : "");
   writeStatus(dir, { ...status, state: "running", supervisorPid: process.pid, agentPid: child.pid });
-  awaitExit(child, status.timeoutMinutes * 60_000).then(({ code, timedOut, error }) => {
+  machine.awaitExit(child, status.timeoutMinutes * 60_000).then(({ code, timedOut, error }) => {
     for (const fd of new Set([log, stdout])) closeSync(fd);
     const state = timedOut ? "timeout" : code === 0 ? "done" : "failed";
     const startError = error ? `could not start the agent: ${error.message}` : undefined;
@@ -161,8 +164,8 @@ function workersTooling(crew) {
   return crew.tooling?.workers ?? {};
 }
 
-async function runRunner(argv, cwd) {
-  const result = await runCommand(argv, { cwd, timeoutMs: RUNNER_TIMEOUT_MS });
+async function runRunner(crew, argv) {
+  const result = await crew.machine.runCommand(argv, { cwd: crew.project.root, timeoutMs: RUNNER_TIMEOUT_MS });
   if (result.error) return { ...result, code: 1, stderr: `could not start: ${result.error.message}` };
   return result;
 }
@@ -176,14 +179,14 @@ function startValues(crew, worker, dir) {
 }
 
 async function startBackground(crew, worker, dir, argv, minutes) {
-  const result = await runRunner(argv, crew.project.root);
+  const result = await runRunner(crew, argv);
   const runnerId = lastLine(result.stdout);
   if (result.code !== 0 || !runnerId) throw new Error(`The start command failed (exit ${result.code}):\n${`${result.stdout}\n${result.stderr}`.trim()}`);
   writeStatus(dir, { state: "background", shape: "background", ...worker, runnerId, timeoutMinutes: minutes, startedAt: new Date().toISOString() });
 }
 
 async function sendBackground(crew, previous, worker, dir, argv, minutes) {
-  const result = await runRunner(argv, crew.project.root);
+  const result = await runRunner(crew, argv);
   if (result.code !== 0) throw new Error(`The send command failed (exit ${result.code}):\n${`${result.stdout}\n${result.stderr}`.trim()}`);
   writeStatus(dir, { state: "background", shape: "background", ...worker, runnerId: previous.runnerId, timeoutMinutes: minutes, startedAt: new Date().toISOString() });
 }
@@ -193,7 +196,7 @@ async function sendBackground(crew, previous, worker, dir, argv, minutes) {
 // it isn't lost when the parent looks late.
 async function checkBackground(crew, dir, status) {
   const argv = expand(workersTooling(crew).status, { runnerId: status.runnerId }, PLACEHOLDERS.status);
-  const result = await runRunner(argv, crew.project.root);
+  const result = await runRunner(crew, argv);
   if (result.code === EXIT.running) return pastLimit(status) ? { ...status, state: "timeout" } : status;
   if (result.code === 0) {
     writeFileSync(path.join(dir, "report.md"), result.stdout);
@@ -256,7 +259,7 @@ async function beginWorker({ id }, plan, minutes) {
   return EXIT.done;
 }
 
-async function start(options) {
+async function start(options, machine) {
   const { issue, role, agent, brief } = options;
   if (!issue || !ROLES.includes(role) || !agent || !brief) {
     console.error("Usage: node worker-run.mjs start --issue <id> --role <design|build|review> --agent <agent> [--model <m>] [--effort <e>] --brief <file> [--dry-run]");
@@ -264,14 +267,14 @@ async function start(options) {
   }
   const minutes = timeLeft();
   if (minutes === undefined) return EXIT.noTime;
-  const crew = readCrew();
+  const crew = readCrew(machine);
   const worker = { issue, role, agent, model: options.model ?? "", effort: options.effort ?? "" };
   const created = newWorker(crew, worker, readFileSync(brief, "utf8"));
   const plan = startPlan(crew, worker, created.dir);
   return options["dry-run"] ? printPlan(created, plan) : beginWorker(created, plan, minutes);
 }
 
-async function continueWorker(options) {
+async function continueWorker(options, machine) {
   const previousId = options.positional[0];
   if (!previousId || !options.brief) {
     console.error("Usage: node worker-run.mjs continue <id> --brief <round file> [--dry-run]");
@@ -279,7 +282,7 @@ async function continueWorker(options) {
   }
   const minutes = timeLeft();
   if (minutes === undefined) return EXIT.noTime;
-  const crew = readCrew();
+  const crew = readCrew(machine);
   const previousDir = workerDir(crew, previousId);
   const previous = readStatus(previousDir);
   const worker = { issue: previous.issue, role: previous.role, agent: previous.agent, model: previous.model, effort: previous.effort };
@@ -320,13 +323,13 @@ function sleep(ms) {
 
 const NOT_DONE = ["starting", "running", "background"];
 
-async function wait(options) {
+async function wait(options, machine) {
   const id = options.positional[0];
   if (!id) {
     console.error("Usage: node worker-run.mjs wait <id> [--minutes 9]");
     return EXIT.usage;
   }
-  const crew = readCrew();
+  const crew = readCrew(machine);
   const dir = workerDir(crew, id);
   if (!existsSync(path.join(dir, "status.json"))) {
     console.error(`No worker ${id} in ${path.dirname(dir)}`);
@@ -365,10 +368,11 @@ function report(dir, id, status, wakesParent) {
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const options = parseOptions(rest);
-  if (command === "start") return start(options);
-  if (command === "wait") return wait(options);
-  if (command === "continue") return continueWorker(options);
-  if (command === "supervise") return supervise(options.positional[0]);
+  const machine = commandRunner(await loadPlatform(SKILLS_DIR));
+  if (command === "start") return start(options, machine);
+  if (command === "wait") return wait(options, machine);
+  if (command === "continue") return continueWorker(options, machine);
+  if (command === "supervise") return supervise(options.positional[0], machine);
   console.error("Usage: node worker-run.mjs start … | wait <id> [--minutes 9] | continue <id> --brief <file>");
   return EXIT.usage;
 }

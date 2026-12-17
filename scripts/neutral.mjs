@@ -1,6 +1,8 @@
-// Checks that project-crew names no agent harness, agent command or agent model: not
-// in any file git tracks, and not in any file path. Those values belong in a crew's
-// own crew.json (tooling), agreed with its owner.
+// Checks that project-crew names no agent harness, agent command or agent model, and
+// no operating system's own commands or switches: not in any file git tracks, and not
+// in any file path. Tool values belong in a crew's own crew.json (tooling), agreed with
+// its owner; machine-specific code belongs in the crew's generated machine layer
+// (automations/platform.mjs, references/platform.md).
 //
 // The names are stored as SHA-256 hashes (neutral-names.sha256), so this repo holds
 // none of them. A file's text and its path are split into words (on anything that

@@ -26,17 +26,18 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 
 | Field | Req | Meaning |
 |---|---|---|
-| `tooling.os` | no* | Machine label (e.g. `"Windows 11, PowerShell 7"`) |
+| `tooling.os` | no* | Machine label, as the owner says it (e.g. `"Sam's work laptop"`) |
+| `tooling.platform` | yes | `{ osType, about }`: the machine layer `automations/platform.mjs` was generated for (`os.type()` there) and one line on how it finds, starts and stops programs ([platform.md](platform.md)). Every script that starts a command refuses a layer written for another `osType` |
 | `tooling.agents.<id>` | ≥1 | `{ run: [...], prompt?: "stdin"|"file", report?: "stdout"|"file", models?: [...] }`. `run` placeholders: `{model}`, `{effort}`, `{args}`, `{promptFile}`, `{reportFile}` |
 | `tooling.workers` | with `implementation` | `{ shape: "run"|"background"|"none", start?, status?, send?, wakesParent? }`. `background` requires `start` & `status`; `wakesParent` only valid with `background` |
-| `tooling.scheduler` | with scheduled jobs | `{ label, builtIn?: "cron"|"windows-task", create?, list?, runNow?, history? }` (create is preview-only, legacy list is ignored) |
+| `tooling.scheduler` | with scheduled jobs | `{ label, create?, list?, runNow?, history? }` for whatever scheduler the owner uses (create is preview-only, legacy list is ignored). project-crew ships no scheduler: `builtIn` is refused |
 | `tooling.browser`, `.linear` | no* | Screenshot tool & Linear access description |
 | `tooling.gitHost` | no | Git host CLI (default `"gh"`, e.g. `"glab"`) |
 | `tooling.skillDirs[]` | no | Directories where skill folders are linked |
 | `tooling.instructionFiles[]` | no | Extra root instruction files besides `AGENTS.md`: `[{ path, text }]` |
 
 ## Command templates
-Array of strings `[program, arg1, ...]`. `{placeholders}` expand (`tooling.scheduler.create` also gets `{workdir}`, the folder the job runs in, and `{newWorktreeFrom}`, empty without a new worktree); inner arrays (`["--model", "{model}"]`) drop whole if any placeholder inside is empty; `"{args}"` spreads `agents.<role>.args`. Unknown placeholders fail validation. Custom runner wrappers live in `<skills>/automations/local/` (never touched by `project-crew`).
+Array of strings `[program, arg1, ...]`. `{placeholders}` expand (`tooling.scheduler.create` also gets `{workdir}`, the folder the job runs in, and `{newWorktreeFrom}`, empty without a new worktree); inner arrays (`["--model", "{model}"]`) drop whole if any placeholder inside is empty; `"{args}"` spreads `agents.<role>.args`. Unknown placeholders fail validation. Every command starts through the crew's machine layer (`<skills>/automations/platform.mjs`, [platform.md](platform.md)), which passes each argument to the program unchanged. Custom runner wrappers live in `<skills>/automations/local/` (never touched by `project-crew`).
 
 ## Template syntax & derived fields
 `{{a.b}}`, `{{#if}}…{{else}}…{{/if}}`, `{{#unless}}`, `{{#each}}`, `<!-- FILL: … -->`. `scripts/crew.mjs` derives `enabledRoles`, `agents.<role>.label`, `automations[]`, `scheduler.*`, `fourEyes.{on,shape,wakesParent}`, `linear.sharedTeam`, `toolingText.*`, `sourceLabels[]`, `labels.{areas,sources,types}`, and forward-slash `paths.*`.

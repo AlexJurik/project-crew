@@ -10,11 +10,12 @@ node <this-skill>/scripts/automations.mjs <skills>/crew.json         # read-only
 node <this-skill>/scripts/automations.mjs <skills>/crew.json --json  # machine-readable specs for any scheduler
 ```
 
-The planner can query existing built-in jobs by name. Custom scheduler commands are previewed only. The owner reviews the command, working directory and time zone and handles registration separately. The planner has no write mode.
+project-crew ships no scheduler of its own. The agreed `tooling.scheduler.create` command is previewed only; for any other scheduler, write its registration on the fly from the `--json` specs (`schedule`, `cron`, `timezone`, `command`, `workingDirectory`). The owner reviews the command, working directory and time zone and handles registration separately. The planner has no write mode and doesn't list registered jobs: in mode D, use the agreed `list` or `history`.
 
-*Note:* OS schedulers use machine local time (script warns if `project.timezone` differs). Precheck (`ready-check.mjs`) reads `LINEAR_API_KEY` or `~/.project-crew/linear-api-key` (never commit keys).
+*Note:* many schedulers use the machine's local time (the planner notes when `project.timezone` differs). Precheck (`ready-check.mjs`) reads `LINEAR_API_KEY` or `~/.project-crew/linear-api-key` (never commit keys).
 
 ## Runtime scripts (`<skills>/automations/`)
+- `platform.mjs`: the machine layer, generated for this machine ([platform.md](platform.md)). Every script below that starts a program loads it in its `main()` and refuses one written for another `osType`.
 - `run-job.mjs <skill> --name "<job>" [--precheck] [--dry-run] [--workdir <folder>] [--new-worktree-from <ref>]`: enforces single-instance lock, syncs checkouts (`sync-skills.mjs`, in parallel; with `--precheck`, `ready-check.mjs` asks Linear first and syncs only the skills checkout when work is ready), with `--new-worktree-from` fetches `origin` and adds a worktree `<worktreesDir>/<skill>-<yyyymmdd-hhmm>` on branch `crew/<skill>/<yyyymmdd-hhmm>` (left in place after the run), launches agent in that folder (else `--workdir`, else `project.root`) with `CREW_JOB_TIMEOUT_MINUTES` (default 180) and `CREW_JOB_DEADLINE`, logs to `~/.project-crew/logs/<slug>/<skill>/`.
 - `worker.mjs run|wait|continue`: unified four-eyes worker CLI wrapping `worker-launch.mjs` (model check + 1d cache) and `worker-run.mjs` (`run` or `background` shape, 60-min default timeout, stops 5m before `CREW_JOB_DEADLINE`, refuses with <15m left). Outputs structured JSON `{ status, id, report, fallback?, note? }`.
 - Unattended permissions must be configured up front by the owner (scoped allow-list in agent settings recommended over broad flags).

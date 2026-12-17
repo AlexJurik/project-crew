@@ -59,7 +59,8 @@ The agent discovers your repos, default branches, CI, stack, and local tools, pr
    ├─ <slug>-linear/                              Board workflow + proposing.md (loaded only by strategists)
    ├─ <slug>-<role>/                              Built-in roles you pick (issue worker, PR hygiene, PO, scaling, ...)
    ├─ <slug>-<custom>/                            Any custom agents you invent
-   └─ automations/                                Headless runners, git sync, precheck, unified worker.mjs
+   └─ automations/                                Headless runners, git sync, precheck, unified worker.mjs,
+                                                  platform.mjs (the machine layer, generated for your machine)
 ```
 
 **The factory loop:** Strategist/specialist agents inspect your real metrics, code, and market → file high-conviction ideas in **Triage** → you approve by moving an issue to **Ready for agent** → the **issue worker** designs, builds, tests, and opens a **draft PR** → you review and merge.
@@ -83,14 +84,14 @@ See the [changelog](CHANGELOG.md) for changes to the skill, templates and CLI. A
 package.json             Zero-dependency npm/npx package manifest & bin entry
 bin/project-crew.mjs     Zero-clone installer (install/uninstall) & CLI wrapper
 SKILL.md                 Meta-skill router (Modes A Set up, B Change, C Upgrade, D Audit)
-references/              setup.md, config.md, automations.md, linear-setup.md, install.md
+references/              setup.md, config.md, platform.md, automations.md, linear-setup.md, install.md
 templates/               Skill templates, crew.example.json, workspace AGENTS.md, automations/
 scripts/                 discover/check (tooling.mjs), render.mjs, update.mjs, automations.mjs,
-                         models.mjs, check.mjs, neutral.mjs, selftest.mjs
+                         models.mjs, check.mjs, platform-check.mjs, neutral.mjs, selftest.mjs
 ```
 
 After changing any template or script, run:
 ```bash
 npm test
 ```
-It runs `node scripts/selftest.mjs` end-to-end (package install/uninstall without `.git`, render, 3-way merge upgrade, schedule conversion, worker execution, and `neutral.mjs` to ensure zero vendor agent/runner/model names leak into `project-crew`).
+It runs `node scripts/selftest.mjs` end-to-end (package install/uninstall without `.git`, render, 3-way merge upgrade, schedule conversion, the machine-layer guards, and `neutral.mjs` to ensure no vendor agent/runner/model names and no operating system's own commands leak into `project-crew`). project-crew ships no machine layer, so the checks that start commands (worker execution, run-job, model checks) run only when you give it one: `node scripts/selftest.mjs --platform <platform.mjs>` (a module written to [references/platform.md](references/platform.md); `node scripts/platform-check.mjs <it>` checks it alone).

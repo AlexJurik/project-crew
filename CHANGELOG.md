@@ -4,6 +4,7 @@ Changes are grouped by commit date, newest first. Follow the commit links for im
 
 ## 2026-12-17
 
+- **Machine layer.** project-crew ships no code for a particular operating system. Each crew gets `automations/platform.mjs`, written for its machine by the agent running project-crew to the contract in `references/platform.md`, checked by `scripts/platform-check.mjs` and recorded as `tooling.platform` (`osType`, `about`) in `crew.json`. Jobs and workers start, find and stop programs only through it, and refuse one written for another `osType`. The built-in scheduler adapters are gone: `tooling.scheduler.builtIn` is refused, and the planner previews only an agreed `create` command or the job specs. `tooling.mjs detect` and `discover` report only neutral facts, and `which` takes `--platform <file>`. `selftest.mjs` runs the command checks only with `--platform <file>`. `install --link` makes a junction-type link (a plain link where links have no kind), and `uninstall` unlinks it without touching the source folder. **Upgrade (mode C):** in the skills worktree, generate `automations/platform.mjs`, run `platform-check.mjs` on it until every line is `ok`, and record `tooling.platform` before `update.mjs --write`, which refuses without it. Replace `tooling.scheduler.builtIn` with the scheduler's `label`, `runNow` and `history`.
 - The issue worker's precheck asks Linear first and syncs only the skills checkout, only when an issue is ready, so it stays inside a 60s precheck timeout on slow machines. `sync-skills.mjs` syncs checkouts in parallel.
 
 ## 2026-12-16

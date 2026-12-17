@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { commandRunner, loadPlatform } from "./command-template.mjs";
 import { launchFor } from "./worker-launch.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -53,14 +54,14 @@ function waitForWorker(id, minutes, wakesParent, fallback) {
   return emit({ status: "failed", id, note: waited.stdout || waited.stderr, ...extra }, 1);
 }
 
-async function runCommand(options) {
+async function runCommand(options, machine) {
   const { issue, role, brief } = options;
   if (!issue || !ROLES.includes(role) || !brief) {
     return emit({ status: "failed", note: "Usage: node worker.mjs run --issue <id> --role <design|build|review> --brief <file> [--minutes 9] [--strict-model] [--dry-run]" }, 2);
   }
   const crew = readCrew();
   const wakesParent = Boolean(crew.tooling?.workers?.wakesParent);
-  const launch = await launchFor(crew, role);
+  const launch = await launchFor({ config: crew, machine }, role);
   if (launch.exit === 2 || launch.exit === 4) {
     return emit({ status: "failed", role, note: launch.message }, 1);
   }
@@ -118,7 +119,7 @@ function waitCommand(options) {
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const options = parseOptions(rest);
-  if (command === "run") return runCommand(options);
+  if (command === "run") return runCommand(options, commandRunner(await loadPlatform(SKILLS_DIR)));
   if (command === "wait") return waitCommand(options);
   if (command === "continue") return continueCommand(options);
   return emit({ status: "failed", note: "Usage: node worker.mjs run|wait|continue ..." }, 2);

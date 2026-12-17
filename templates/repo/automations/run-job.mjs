@@ -1,6 +1,6 @@
 // Runs one of this crew's scheduled jobs headless (created by project-crew). A
-// scheduler that runs a command (cron, Windows Task Scheduler, any other the owner
-// agreed) calls it; you can too, to run a job now.
+// scheduler that runs a command (whichever one the owner agreed) calls it; you can
+// too, to run a job now.
 //
 // 1. It skips the run when the same job is still running.
 // 2. --precheck: runs ready-check.mjs (which also syncs the skills checkout) and
@@ -14,6 +14,8 @@
 // Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]
 //                         [--agent <id>] [--model <id>] [--effort <level>]
 //                         [--workdir <folder>] [--new-worktree-from <ref>]
+// It starts and stops the agent through the crew's machine layer, platform.mjs here
+// (see command-template.mjs).
 // Reads ../crew.json: project.slug, project.root, worktreesDir, agents.automation
 // (agent, model, effort, args; --agent, --model and --effort override it for this
 // job), and that agent's command in tooling.agents.<agent> (run, and whether the prompt goes on stdin
@@ -31,7 +33,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentRun, awaitExit, commandLine, isAlive, spawnCommand } from "./command-template.mjs";
+import { agentRun, commandLine, commandRunner, isAlive, loadPlatform } from "./command-template.mjs";
 import { syncCheckouts } from "./sync-skills.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -128,13 +130,14 @@ function precheck(fd) {
   return result.status ?? 2;
 }
 
-// Runs the agent to its end, or stops it and everything it started at the time limit.
-// Resolves to its exit code, 1 when it couldn't start or ran out of time.
-async function waitForAgent(argv, { input, ...options }, fd) {
-  const child = spawnCommand(argv, { ...options, stdio: ["pipe", fd, fd] });
+// Runs the agent ({ argv, cwd, env, input }) to its end, or stops it and everything it
+// started at the time limit. Resolves to its exit code, 1 when it couldn't start or ran
+// out of time.
+async function waitForAgent(machine, { argv, input, ...options }, fd) {
+  const child = machine.start(argv, { ...options, stdio: ["pipe", fd, fd] });
   child.stdin.on("error", () => {}); // An agent that exits early closes its stdin.
   child.stdin.end(input);
-  const { code, timedOut, error } = await awaitExit(child, TIMEOUT_MS);
+  const { code, timedOut, error } = await machine.awaitExit(child, TIMEOUT_MS);
   if (error) log(fd, `could not start the agent: ${error.message}`);
   if (timedOut) log(fd, `stopped the agent: past the time limit of ${TIMEOUT_MS / 60_000} minutes`);
   return timedOut ? 1 : (code ?? 1);
@@ -177,12 +180,12 @@ function plannedFolder(crew, args) {
   return args.newWorktreeFrom ? `a new worktree of ${workdir} from ${args.newWorktreeFrom}` : workdir;
 }
 
-function startAgent(crew, { prompt, agent, logFile, cwd }, fd) {
+function startAgent(crew, { prompt, agent, logFile, cwd, machine }, fd) {
   const run = agentCommand(crew, agent, runFiles(logFile));
   writeFileSync(run.promptFile, prompt);
   log(fd, `$ ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}`);
   const env = { ...process.env, CREW_JOB_DEADLINE: new Date(Date.now() + TIMEOUT_MS).toISOString() };
-  return waitForAgent(run.argv, { cwd, env, input: run.promptOnStdin ? prompt : "" }, fd);
+  return waitForAgent(machine, { argv: run.argv, cwd, env, input: run.promptOnStdin ? prompt : "" }, fd);
 }
 
 async function main() {
@@ -195,6 +198,7 @@ async function main() {
     console.log(`would run in ${plannedFolder(crew, args)}: ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}\n${prompt}`);
     return 0;
   }
+  const machine = commandRunner(await loadPlatform(SKILLS_DIR));
   const { dir, file, fd } = openLog(slug, args.skill);
   console.log(`log: ${file}`);
   const lock = takeLock(dir);
@@ -213,7 +217,7 @@ async function main() {
     }
     const cwd = jobFolder(crew, args, fd);
     if (!cwd) return 1;
-    const status = await startAgent(crew, { prompt, agent: args.agent, logFile: file, cwd }, fd);
+    const status = await startAgent(crew, { prompt, agent: args.agent, logFile: file, cwd, machine }, fd);
     log(fd, `job "${args.name}" ended ${new Date().toISOString()} with exit code ${status}`);
     return status;
   } finally {
