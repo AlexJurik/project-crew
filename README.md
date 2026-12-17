@@ -1,8 +1,8 @@
 # project-crew
 
-Turn any established software project into a human-in-the-loop **software factory** using whatever coding agents, schedulers, and tools are already on your machine.
+Turn any established software project into a human-in-the-loop **software factory** using whatever coding agents, schedulers, and tools are already on your machine, on the board you already use (Linear, Jira, Notion, or another).
 
-**Agent-agnostic & zero-clone install:** `project-crew` hardcodes no specific coding agent, model, or scheduler, and can be installed directly as an open agent skill package or CLI without cloning git.
+**Agent-agnostic & zero-clone install:** `project-crew` hardcodes no specific coding agent, model, or scheduler, works with the board tool you choose, and can be installed directly as an open agent skill package or CLI without cloning git.
 
 ---
 
@@ -43,7 +43,7 @@ Open **any** coding agent inside your project workspace and ask in plain English
 - **Upgrade templates:** `"Use project-crew to upgrade this project's skills to the latest templates."`
 - **Health audit:** `"Use project-crew to audit this project's crew."`
 
-The agent discovers your repos, default branches, CI, stack, and local tools, presents **one confirmation table** (never assuming your preferences), and renders a self-contained `skills/` repo once you approve.
+The agent discovers your repos, default branches, CI, stack, and local tools, asks which board tool you use, presents **one confirmation table** (never assuming your preferences), and renders a self-contained `skills/` repo once you approve.
 
 ---
 
@@ -56,7 +56,7 @@ The agent discovers your repos, default branches, CI, stack, and local tools, pr
    ├─ crew.json                                   Single config: repos, roles, tooling, models
    ├─ crew.lock.json                              Template snapshot for conflict-free upgrades
    ├─ <slug>/                                     Parent skill: rules, routing, reference.md, ops.md, decisions.md
-   ├─ <slug>-linear/                              Board workflow + proposing.md (loaded only by strategists)
+   ├─ <slug>-board/                               Board workflow for your board tool + proposing.md (loaded only by strategists)
    ├─ <slug>-<role>/                              Built-in roles you pick (issue worker, PR hygiene, PO, scaling, ...)
    ├─ <slug>-<custom>/                            Any custom agents you invent
    └─ automations/                                Headless runners, git sync, precheck, unified worker.mjs,
@@ -84,7 +84,7 @@ See the [changelog](CHANGELOG.md) for changes to the skill, templates and CLI. A
 package.json             Zero-dependency npm/npx package manifest & bin entry
 bin/project-crew.mjs     Zero-clone installer (install/uninstall) & CLI wrapper
 SKILL.md                 Meta-skill router (Modes A Set up, B Change, C Upgrade, D Audit)
-references/              setup.md, config.md, platform.md, automations.md, linear-setup.md, install.md
+references/              setup.md, config.md, platform.md, automations.md, board-setup.md, install.md
 templates/               Skill templates, crew.example.json, workspace AGENTS.md, automations/
 scripts/                 discover/check (tooling.mjs), render.mjs, update.mjs, automations.mjs,
                          models.mjs, check.mjs, platform-check.mjs, neutral.mjs, selftest.mjs
@@ -94,4 +94,4 @@ After changing any template or script, run:
 ```bash
 npm test
 ```
-It runs `node scripts/selftest.mjs` end-to-end (package install/uninstall without `.git`, render, 3-way merge upgrade, schedule conversion, the machine-layer guards, and `neutral.mjs` to ensure no vendor agent/runner/model names and no operating system's own commands leak into `project-crew`). project-crew ships no machine layer, so the checks that start commands (worker execution, run-job, model checks) run only when you give it one: `node scripts/selftest.mjs --platform <platform.mjs>` (a module written to [references/platform.md](references/platform.md); `node scripts/platform-check.mjs <it>` checks it alone).
+It runs `node scripts/selftest.mjs` end-to-end (package install/uninstall without `.git`, render, 3-way merge upgrade, schedule conversion, another board tool and the older `linear` block, the machine-layer guards, and `neutral.mjs` to ensure no vendor agent/runner/model names and no operating system's own commands leak into `project-crew`). project-crew ships no machine layer, so the checks that start commands (worker execution, run-job, ready-check.mjs with precheck commands, model checks) run only when you give it one: `node scripts/selftest.mjs --platform <platform.mjs>` (a module written to [references/platform.md](references/platform.md); `node scripts/platform-check.mjs <it>` checks it alone).

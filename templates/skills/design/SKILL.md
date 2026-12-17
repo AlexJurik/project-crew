@@ -5,7 +5,7 @@ description: Four-eyes read-only Staff Engineer design worker for {{project.name
 
 # Design a {{project.name}} issue
 
-Load `{{project.slug}}` first. Do not write to Linear. Return decisions, blockers, evidence and follow-ups privately to the parent. Report the way your start instructions say, otherwise your final message is your report; if blocked on a product call, start with `BLOCKED: <1 question + recommendation>`.
+Load `{{project.slug}}` first. Do not write to {{board.tool}}. Return decisions, blockers, evidence and follow-ups privately to the parent. Report the way your start instructions say, otherwise your final message is your report; if blocked on a product call, start with `BLOCKED: <1 question + recommendation>`.
 
 Read-only: no file edits, branches, or PRs. Inspect code via `git -C <repo> fetch origin` + `git show`/`git grep` on `origin/<defaultBranch>`.
 

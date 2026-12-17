@@ -11,7 +11,7 @@ Runtime facts kept in one place. Setup, schedules, and tooling templates live in
 
 ## Repos (`{{paths.root}}`)
 
-| Folder | Remote | Default branch | What | Linear Area |
+| Folder | Remote | Default branch | What | {{board.tool}} Area |
 |---|---|---|---|---|
 {{#each repos}}
 | `{{.folder}}` | {{.github}} | `{{.defaultBranch}}` | {{.what}} | `{{.area}}` |
@@ -27,8 +27,8 @@ Runtime facts kept in one place. Setup, schedules, and tooling templates live in
 ## Read-only data sources
 <!-- FILL: each source with how to reach it read-only: production database (command, read-only user), analytics (tool and project id, what it covers and since when), SEO tool, payments dashboard. Say what each does NOT cover. -->
 
-## Linear & tools
-- **Linear:** Workspace {{linear.workspace}}, {{#if linear.sharedTeam}}shared {{/if}}team `{{linear.team}}`, project `{{linear.project}}`{{#if linear.projectUrl}} ({{linear.projectUrl}}){{/if}}. Board guide: "How this board works". Branches with the issue ID auto-link PRs.
+## {{board.tool}} & tools
+- **{{board.tool}}:** {{#if board.workspace}}Workspace {{board.workspace}}, {{/if}}{{#if board.team}}{{#if board.shared}}shared {{/if}}team `{{board.team}}`, {{/if}}project `{{board.project}}`{{#if board.url}} ({{board.url}}){{/if}}. Board guide: "How this board works".{{#if board.prLinks}} {{board.prLinks}}{{/if}}
 - **Browser:** {{tooling.browser}}.
 - **Git host CLI:** `{{tooling.gitHost}}`.
 

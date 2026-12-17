@@ -11,7 +11,7 @@ Run by {{scheduler.label}} on {{agents.automation.label}}, in `{{paths.root}}`{{
 {{else}}
 None.
 {{/if}}
-<!-- FILL: anything about this crew's scheduler an agent must know (how the unattended runs get their permissions, where the Linear API key for the precheck lives, a job made by hand). Delete this line if there is nothing. -->
+<!-- FILL: anything about this crew's scheduler an agent must know (how the unattended runs get their permissions, where the {{board.tool}} API key for the precheck lives, a job made by hand). Delete this line if there is nothing. -->
 
 ## Tooling
 - Machine: {{tooling.os}}. Machine layer (`automations/platform.mjs`, written for {{tooling.platform.osType}}): {{tooling.platform.about}} Regenerate it with `project-crew` when the machine changes.
@@ -32,6 +32,6 @@ None.
 {{/if}}
 - Browser: {{tooling.browser}}.
 - Git host CLI: `{{tooling.gitHost}}`.
-- Linear: {{tooling.linear}}. Precheck uses `LINEAR_API_KEY` or `~/.project-crew/linear-api-key`.
+- {{board.tool}}: {{tooling.board}}.{{#if roles.implementation}} Precheck {{precheck.text}}.{{/if}}
 - Skill folders: {{#each tooling.skillDirs}}`{{.}}` {{/each}}{{#unless tooling.skillDirs}}none agreed{{/unless}}.
 - Workspace instructions: `AGENTS.md`{{#each tooling.instructionFiles}}, `{{.path}}`{{/each}}. Unattended permissions come from agent settings or `agents.<role>.args`.

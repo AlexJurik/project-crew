@@ -5,7 +5,7 @@ description: Weekly {{project.name}} sales & conversion strategist: funnel bottl
 
 # {{project.name}} sales
 
-Load `{{project.slug}}`, `{{project.slug}}-linear`, and `{{project.slug}}-linear/proposing.md`. Sign every comment `[{{roles.sales.source}}]`. Propose only.
+Load `{{project.slug}}`, `{{board.skill}}`, and `{{board.skill}}/proposing.md`. Sign every comment `[{{roles.sales.source}}]`. Propose only.
 
 Goal: {{project.goal}}
 
