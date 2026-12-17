@@ -2,6 +2,10 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-17
+
+- The issue worker's precheck asks Linear first and syncs only the skills checkout, only when an issue is ready, so it stays inside a 60s precheck timeout on slow machines. `sync-skills.mjs` syncs checkouts in parallel.
+
 ## 2026-12-16
 
 - Custom roles can set a job `name` and use `delivers` to specify an output such as a report. Built-in and custom jobs can use `workspace` to run in a repo checkout or a fresh worktree on each run. [`c628a55`](https://github.com/AlexJurik/project-crew/commit/c628a5581cac826889f93ebd4e6b85469ae590c3)
