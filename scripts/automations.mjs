@@ -41,21 +41,11 @@ function jobSpec(crew, job) {
   };
 }
 
-function localClockWarning(crew, way) {
-  if (!["cron", "windows-task"].includes(way)) return;
+// A scheduler may run jobs on this machine's clock rather than project.timezone.
+function clockNote(crew) {
   const system = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (system !== crew.project.timezone) {
-    console.log(`warning: ${way} uses this machine's clock (${system}), not project.timezone (${crew.project.timezone}). Times were not converted.`);
-  }
-}
-
-// The dry run works without the scheduler too (planning on another machine): then nothing exists.
-function existingOrNone(crew, adapter) {
-  try {
-    return adapter.existing(crew);
-  } catch {
-    console.log(`(${crew.scheduler.label} not reachable: listing every job as new)`);
-    return new Map();
+    console.log(`note: this machine's clock is ${system}, project.timezone is ${crew.project.timezone}. Times were not converted: check which one ${crew.scheduler.label} uses.`);
   }
 }
 
@@ -69,12 +59,7 @@ function placeText(job) {
 }
 
 function printPlan(crew, adapter) {
-  const existing = adapter?.existing ? existingOrNone(crew, adapter) : new Map();
   for (const job of crew.automations) {
-    if (existing.has(job.name)) {
-      console.log(`exists        ${jobLine(job)}`);
-      continue;
-    }
     console.log(`would create  ${jobLine(job)}  on ${job.agent.label}`);
     try {
       const lines = adapter ? adapter.describe(crew, job) : describeByHand(crew, job);
@@ -105,7 +90,7 @@ function main() {
   if (args.json) return console.log(JSON.stringify({ scheduler: crew.scheduler.label, way, jobs: crew.automations.map((job) => jobSpec(crew, job)) }, null, 2));
   if (way === "agreed" && !crew.tooling.scheduler?.create) throw new Error("No create command was agreed (tooling.scheduler.create)");
   const adapter = way === crew.scheduler.adapter ? adapterFor(crew) : ADAPTERS[way];
-  localClockWarning(crew, way);
+  clockNote(crew);
   printPlan(crew, adapter);
 }
 

@@ -18,6 +18,8 @@
 //   theirs = the current templates rendered with the new crew.json (the working copy),
 //   ours   = the file as it is in the skills repo.
 // Run it in a worktree of the skills repo on a new branch, never in the live checkout.
+// --write refuses while the worktree has no machine layer (automations/platform.mjs):
+// the updated scripts need it, so every job would break.
 // Without --write it only reports. With --write it writes merged files (conflicts are
 // marked <<<<<<< ours / >>>>>>> theirs for you to resolve), new files, and an updated
 // crew.lock.json. Files no longer rendered are listed, never deleted.
@@ -32,6 +34,7 @@ import os from "node:os";
 import path from "node:path";
 import { crewFromConfig, plannedFiles, readCrewConfig, toolingMissingMessage, unreadFields } from "./crew.mjs";
 import { CREW_ROOT, crewCommit, lockFileKey, readLock, writeLock } from "./lock.mjs";
+import { hasPlatform, PLATFORM_NEXT } from "./platform-check.mjs";
 import { renderFile } from "./render.mjs";
 
 const WORKSPACE = "_workspace";
@@ -155,8 +158,17 @@ function loadNewCrew(crewFile) {
   return { config, crew: crewFromConfig(config, crewFile) };
 }
 
+// Without the machine layer, the updated command-template.mjs breaks every job.
+function requirePlatform(args) {
+  if (hasPlatform(args.repo)) return;
+  const missing = `${path.join(args.repo, "automations", "platform.mjs")} is missing`;
+  if (args.write) throw new Error(`${missing}: the updated scripts need it, so every job would break. ${PLATFORM_NEXT}. Then run --write again.`);
+  console.log(`warning: ${missing}; --write refuses until it is there. ${PLATFORM_NEXT}.`);
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
+  requirePlatform(args);
   const tmp = mkdtempSync(path.join(os.tmpdir(), "crew-update-"));
   try {
     const crewFile = path.join(args.repo, "crew.json");

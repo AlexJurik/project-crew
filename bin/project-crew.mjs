@@ -19,6 +19,7 @@ const SCRIPT_MAP = {
   render: ["render.mjs", []],
   update: ["update.mjs", []],
   check: ["check.mjs", []],
+  "platform-check": ["platform-check.mjs", []],
   automations: ["automations.mjs", []],
   models: ["models.mjs", []],
   selftest: ["selftest.mjs", []],
@@ -59,10 +60,10 @@ function removeExisting(dest) {
       return;
     }
   }
-  const stat = lstatSync(dest);
-  if (stat.isSymbolicLink()) {
-    if (process.platform === "win32") rmSync(dest, { recursive: false, force: true });
-    else unlinkSync(dest);
+  // A link (also a junction) is unlinked, never removed recursively, so nothing below
+  // it (the source checkout of install --link) is ever deleted through it.
+  if (lstatSync(dest).isSymbolicLink()) {
+    unlinkSync(dest);
     return;
   }
   rmSync(dest, { recursive: true, force: true });
@@ -97,7 +98,9 @@ function install(argv) {
     mkdirSync(root, { recursive: true });
     removeExisting(dest);
     if (link) {
-      symlinkSync(PKG_ROOT, dest, process.platform === "win32" ? "junction" : "dir");
+      // "junction" needs no extra rights where folder links have kinds; elsewhere Node
+      // ignores the kind and makes a plain link.
+      symlinkSync(PKG_ROOT, dest, "junction");
     } else {
       copyPackage(dest);
     }
@@ -144,7 +147,7 @@ Usage:
   project-crew install [--dir <path> ...] [--link] [--dry-run]
   project-crew uninstall [--dir <path> ...] [--dry-run]
   project-crew discover [workspace] [--json]
-  project-crew render|update|check|automations|models|tooling [args...]`);
+  project-crew render|update|check|platform-check|automations|models|tooling [args...]`);
 }
 
 function runSubcommand(command, rest) {

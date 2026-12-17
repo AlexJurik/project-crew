@@ -14,7 +14,7 @@ None.
 <!-- FILL: anything about this crew's scheduler an agent must know (how the unattended runs get their permissions, where the Linear API key for the precheck lives, a job made by hand). Delete this line if there is nothing. -->
 
 ## Tooling
-- Machine: {{tooling.os}}.
+- Machine: {{tooling.os}}. Machine layer (`automations/platform.mjs`, written for {{tooling.platform.osType}}): {{tooling.platform.about}} Regenerate it with `project-crew` when the machine changes.
 - Scheduler: {{scheduler.label}}. Run a job now: {{scheduler.runNow}}. Past runs: {{scheduler.history}}.
 - Agents (`[brackets]` = optional when empty):
 {{#each toolingText.agents}}

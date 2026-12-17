@@ -6,7 +6,7 @@
 // or edited the live files directly) or has no remote. It never switches branches,
 // stashes, resets or creates a merge commit.
 //
-// The checkouts sync in parallel: one pull can take half a minute on Windows.
+// The checkouts sync in parallel: one pull can take half a minute on a slow machine.
 // syncSkills() syncs only the skills checkout, for the issue worker's precheck,
 // which must finish inside the scheduler's timeout.
 //

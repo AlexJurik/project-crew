@@ -82,8 +82,6 @@ const WORKER_FILES = [
 // The implementation role's skills that exist only with four-eyes workers.
 const WORKER_SKILLS = ["design", "build", "review"];
 export const WORKER_SHAPES = ["run", "background", "none"];
-// Built-in schedule preview formats.
-export const BUILT_IN_SCHEDULERS = ["cron", "windows-task"];
 export const TOOLING_MISSING = "Agree this crew's tooling with the owner first (SKILL.md, Tooling)";
 
 // crew.json as written, before anything is derived (what crew.lock.json stores).
@@ -219,16 +217,27 @@ function validateWorkers(config) {
 
 function validateScheduler(scheduler) {
   if (scheduler === undefined) return;
+  if (scheduler.builtIn !== undefined) throw new Error("tooling.scheduler.builtIn is gone: project-crew ships no scheduler of its own. Agree the scheduler with the owner as label, create?, runNow and history (references/config.md), then delete builtIn");
   if (!scheduler.label) throw new Error("tooling.scheduler.label is required: the scheduler's name as the owner says it");
-  if (scheduler.builtIn !== undefined && !BUILT_IN_SCHEDULERS.includes(scheduler.builtIn)) throw new Error(`tooling.scheduler.builtIn must be one of: ${BUILT_IN_SCHEDULERS.join(", ")}`);
   optionalTemplate(scheduler.create, "create", "tooling.scheduler.create");
   optionalTemplate(scheduler.list, "list", "tooling.scheduler.list");
+}
+
+// The machine layer every crew needs (automations/platform.mjs): what it was written
+// for and how it works, as recorded when it was generated.
+function validatePlatform(platform) {
+  const generate = "generate automations/platform.mjs for this machine (references/platform.md) and record it";
+  if (!platform || typeof platform !== "object") throw new Error(`tooling.platform is missing: ${generate}`);
+  for (const key of ["osType", "about"]) {
+    if (!(typeof platform[key] === "string" && platform[key].trim())) throw new Error(`tooling.platform.${key} must be a non-empty string: ${generate}`);
+  }
 }
 
 function validateTooling(tooling) {
   const agents = tooling.agents;
   if (!agents || typeof agents !== "object" || !Object.keys(agents).length) throw new Error("tooling.agents must name at least one agent and its command");
   for (const [id, tool] of Object.entries(agents)) validateAgentTool(id, tool);
+  validatePlatform(tooling.platform);
   validateScheduler(tooling.scheduler);
   for (const key of ["os", "browser", "linear", "gitHost"]) if (tooling[key] !== undefined && typeof tooling[key] !== "string") throw new Error(`tooling.${key} must be a string`);
   if (tooling.skillDirs !== undefined && !isStringArray(tooling.skillDirs)) throw new Error("tooling.skillDirs must be an array of folders");
@@ -493,18 +502,13 @@ function agentFlags(job) {
 }
 
 // The scheduler as the reference names it, how to run a job now and where its past
-// runs are: what the owner agreed (tooling.scheduler), with defaults for the
-// operating-system schedulers and for jobs run by hand.
+// runs are: what the owner agreed (tooling.scheduler), else run-job.mjs and its logs.
 function describeScheduler(crew) {
   const agreed = crew.tooling.scheduler ?? {};
   const runJob = `\`node "${crew.paths.skills}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`;
   const logs = `the logs in \`~/.project-crew/logs/${crew.project.slug}/<skill>/\``;
-  const builtIn = {
-    cron: { runNow: runJob, history: `${logs}; the jobs: \`crontab -l\`, each under a \`# project-crew:\` line` },
-    "windows-task": { runNow: `${runJob}, or \`schtasks /Run /TN "\\project-crew\\<job>"\``, history: `${logs}; the jobs: Task Scheduler, folder \`project-crew\`` },
-  }[agreed.builtIn] ?? { runNow: runJob, history: logs };
-  const adapter = agreed.builtIn ?? (agreed.create ? "agreed" : "by hand");
-  return { label: agreed.label ?? "nobody (jobs are run by hand)", adapter, runNow: agreed.runNow ?? builtIn.runNow, history: agreed.history ?? builtIn.history };
+  const adapter = agreed.create ? "agreed" : "by hand";
+  return { label: agreed.label ?? "nobody (jobs are run by hand)", adapter, runNow: agreed.runNow ?? runJob, history: agreed.history ?? logs };
 }
 
 // Every enabled role that signs its comments gets a Source label, scheduled or not:
