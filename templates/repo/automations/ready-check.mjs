@@ -7,7 +7,9 @@
 // other result skips the run, so an empty queue costs no agent time. A crashed run
 // leaves agent-working behind and blocks new runs until the owner removes the
 // label: that is on purpose.
-// Before checking, it fast-forwards the live skills and project checkouts (sync-skills.mjs).
+// It asks Linear first and fast-forwards the live skills checkout (sync-skills.mjs)
+// only when work is ready, so the run stays inside the scheduler's precheck timeout.
+// The agent syncs the project checkouts itself when it starts.
 //
 // It asks Linear's API, with a personal API key from LINEAR_API_KEY or the file
 // ~/.project-crew/linear-api-key.
@@ -21,7 +23,7 @@ import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { syncCheckouts } from "./sync-skills.mjs";
+import { syncSkills } from "./sync-skills.mjs";
 
 const SKILLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WORKING_LABEL = "agent-working";
@@ -75,13 +77,17 @@ async function assertBoardFound(settings) {
 
 async function main() {
   const settings = readCrew();
-  await assertBoardFound(settings);
-  const working = await listIssues(settings, { open: true, label: WORKING_LABEL });
+  const [, working, queue] = await Promise.all([
+    assertBoardFound(settings),
+    listIssues(settings, { open: true, label: WORKING_LABEL }),
+    listIssues(settings, { state: READY_STATE }),
+  ]);
   if (working.length >= settings.maxIssues) {
     return skip(`${working.map((issue) => issue.identifier).join(", ")} already being worked`);
   }
-  const ready = (await listIssues(settings, { state: READY_STATE })).filter((issue) => !issue.labels.includes(HUMAN_LABEL));
+  const ready = queue.filter((issue) => !issue.labels.includes(HUMAN_LABEL));
   if (!ready.length) return skip("nothing ready");
+  console.log(await syncSkills());
   console.log(`ready: ${ready.map((issue) => issue.identifier).join(", ")}`);
 }
 
@@ -91,7 +97,6 @@ function skip(reason) {
 }
 
 try {
-  console.log(syncCheckouts());
   await main();
 } catch (error) {
   console.error(error.message);

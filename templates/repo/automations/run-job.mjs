@@ -3,9 +3,9 @@
 // agreed) calls it; you can too, to run a job now.
 //
 // 1. It skips the run when the same job is still running.
-// 2. --precheck: runs ready-check.mjs (which also syncs the checkouts) and stops
-//    unless it exits 0. Otherwise it syncs the skills and project checkouts itself
-//    (sync-skills.mjs).
+// 2. --precheck: runs ready-check.mjs (which also syncs the skills checkout) and
+//    stops unless it exits 0. Otherwise it syncs the skills and project checkouts
+//    itself (sync-skills.mjs).
 // 3. It starts the agent with the job's prompt, and waits. The agent runs in
 //    project.root, or in --workdir (a repo's checkout). With --new-worktree-from <ref>
 //    it runs in a new worktree of that folder, made from <ref> on a new branch
@@ -209,7 +209,7 @@ async function main() {
       const status = precheck(fd);
       if (status !== 0) return status === 1 ? 0 : 2;
     } else {
-      log(fd, syncCheckouts());
+      log(fd, await syncCheckouts());
     }
     const cwd = jobFolder(crew, args, fd);
     if (!cwd) return 1;

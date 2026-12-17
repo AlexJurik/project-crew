@@ -6,18 +6,25 @@
 // or edited the live files directly) or has no remote. It never switches branches,
 // stashes, resets or creates a merge commit.
 //
+// The checkouts sync in parallel: one pull can take half a minute on Windows.
+// syncSkills() syncs only the skills checkout, for the issue worker's precheck,
+// which must finish inside the scheduler's timeout.
+//
 // Prints one line per checkout.
-// Usage: import { syncCheckouts } from "./sync-skills.mjs", or node sync-skills.mjs
+// Usage: import { syncCheckouts, syncSkills } from "./sync-skills.mjs", or node sync-skills.mjs
 
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 const SKILLS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const run = promisify(execFile);
 
-function git(dir, args) {
-  return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+async function git(dir, args) {
+  const { stdout } = await run("git", ["-C", dir, ...args], { encoding: "utf8" });
+  return stdout.trim();
 }
 
 // Why a command failed: git's last "fatal:" line, else the error's first line.
@@ -27,16 +34,20 @@ function reason(error) {
 }
 
 // checkout: { label, dir }
-function fastForward({ label, dir }) {
+async function fastForward({ label, dir }) {
   try {
-    if (!git(dir, ["remote"])) return `${label}: no remote, not synced`;
-    const branch = git(dir, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    const [remote, branch, changes, before] = await Promise.all([
+      git(dir, ["remote"]),
+      git(dir, ["rev-parse", "--abbrev-ref", "HEAD"]),
+      git(dir, ["status", "--porcelain"]),
+      git(dir, ["rev-parse", "HEAD"]),
+    ]);
+    if (!remote) return `${label}: no remote, not synced`;
     if (branch === "HEAD") return `${label}: detached HEAD, not main, not synced`;
     if (branch !== "main") return `${label}: on ${branch}, not main, not synced`;
-    if (git(dir, ["status", "--porcelain"])) return `${label}: local changes, not synced`;
-    const before = git(dir, ["rev-parse", "HEAD"]);
-    git(dir, ["pull", "--ff-only", "--quiet", "origin", "main"]);
-    const after = git(dir, ["rev-parse", "HEAD"]);
+    if (changes) return `${label}: local changes, not synced`;
+    await git(dir, ["pull", "--ff-only", "--quiet", "origin", "main"]);
+    const after = await git(dir, ["rev-parse", "HEAD"]);
     return before === after ? `${label}: up to date` : `${label}: updated to ${after.slice(0, 7)}`;
   } catch (error) {
     return `${label}: sync failed (${reason(error)})`;
@@ -60,10 +71,15 @@ function syncProjectCheckouts() {
   }
 }
 
-export function syncCheckouts() {
-  return [fastForward({ label: "skills", dir: SKILLS_DIR }), ...syncProjectCheckouts()].join("\n");
+export function syncSkills() {
+  return fastForward({ label: "skills", dir: SKILLS_DIR });
+}
+
+export async function syncCheckouts() {
+  const lines = await Promise.all([syncSkills(), ...syncProjectCheckouts()]);
+  return lines.join("\n");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  console.log(syncCheckouts());
+  console.log(await syncCheckouts());
 }
