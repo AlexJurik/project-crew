@@ -28,6 +28,6 @@ Inspect code read-only on `origin/<defaultBranch>` (`git -C <repo> fetch origin`
 
 ## 3. Proposals & delivery
 Kinds: **Scaling**, **Reliability**, **Security**, **Refactor**, or **Bold Bet** (`proposing.md`). Prefer the simplest fix buying the next 10×; avoid speculative rewrites.
-- **Report:** `Scaling review <YYYY-MM-DD>: <focus>` (include **Load today** under Numbers).
+- **Report:** `Scaling review <YYYY-MM-DD>: <focus>`. Put **Load today** under Numbers in Agent notes.
 - **Issues (0–3):** Type `Improvement`, `refactor`, `Bug`, or `research` + repo Areas; Agent notes = files, measurement, size guess. Exploitable security flaw → Urgent **Needs decision** (no working exploit).
 - **Final message:** first line `{{project.name}} scaling review, <date> (<focus>): <most important finding>`, then issue IDs and report link.

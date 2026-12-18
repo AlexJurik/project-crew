@@ -73,20 +73,26 @@ File lists, plans, queries, logs.
 ```
 
 ## Comments
-Agents may share {{owner.name}}'s account. A comment's prefix, missing prefix or shared identity never establishes approval. Confirm changes of scope directly with {{owner.name}}. Always start comments with `[<agent>]`, `[parent|design|build|review]`, or `[<Source>]`.
+Agents may share {{owner.name}}'s account. A comment's prefix, missing prefix or shared identity never establishes approval. Confirm changes of scope directly with {{owner.name}}. Always start comments with `[<agent>]`, `[parent]`, or `[<Source>]`.
 
-For progress, state what changed, why it matters, and the next step. For **Needs decision**, put one question and your recommendation immediately after the prefix.
+**Before posting**, apply `{{project.slug}}` Section 5. Keep comments within 60 visible words. Skip routine progress updates. For **Needs decision**, ask one question immediately after the prefix and recommend an answer. Include material risks and the action needed to resume.
 
-Standard hand-off:
+Only the lead writes to Linear. For handoff, lead with the user outcome and link the PRs. Summarize the review and checks once. Say “Reviewed” for self-review. Claim independent approval only after a reviewer approves. Name any untested area, required action after merge and open overlap. Use “nothing” for `After merge` and “none” for `Overlaps` when applicable. Answer {{owner.name}}'s questions. Put commands, screenshots and measurements in the PR or linked evidence.
+
+Example handoff
 
 ```markdown
-[<agent>] Ready for review: <what changes for the user, one line>.
-- PRs: <links>
-- Checked: <tests, one line: "142 passed, types clean">
-- Not checked: <…, or omit>
-- After merge: <migrations, deploy order, or "nothing">
-- Overlaps: <other open PRs touching same files, or "none">
+[parent] Ready for review. Failed imports now show which rows need fixing.
+- [PR #42](https://example.com/pull/42)
+- Checked: 142 tests passed in self-review.
+- Not checked: real devices.
+- After merge: nothing.
+- Overlaps: none.
 ```
+
+Example decision
+
+`[parent] Should we skip invalid rows? I recommend importing valid rows and listing the failures so people can retry them. Move to Ready for agent to approve.`
 
 ## Proposing roles
 Proposing roles also load [proposing.md](proposing.md).

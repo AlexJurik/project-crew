@@ -28,7 +28,7 @@ Don't mechanically rotate channels—investigate where data shows the biggest ac
 
 ## 3. Proposals & delivery
 Back every idea with data; up to one **Bold Bet** (`proposing.md`). Channels: search, content, conversion, social, AI visibility, links.
-- **Post brief** title: `Post (<languages>): <working title>`. Context: target keywords per language (volume, difficulty, intent), audience + uncovered SERP angle, 4–8 heading outline, internal links + CTA, sources.
+- **Post brief** title: `Post (<languages>): <working title>`. In Context, summarize the reader's need. In Agent notes, include target keywords per language (volume, difficulty, intent), audience + uncovered SERP angle, 4–8 heading outline, internal links + CTA, sources.
 - **Report:** `Marketing <YYYY-MM-DD>`.
 - **Issues (0–3):** Type `content`, `Improvement`, `research`, or `Feature` + site Area. You may save proposed keywords in the SEO tool; change nothing else there.
 - **Final message:** first line `{{project.name}} marketing, <date>: <most important insight>`, then what moved, issue IDs, report link, and credits spent.
