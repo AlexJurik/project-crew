@@ -321,12 +321,32 @@ function fixtureCrew(crew, change = {}) {
   return config;
 }
 
+function checkCommunication(shaped) {
+  const slug = shaped.config.project.slug;
+  const parent = shaped.file(`${slug}/SKILL.md`);
+  const issue = shaped.read("issue");
+  const linear = shaped.read("linear");
+  const report = shaped.file(`${slug}-linear/proposing.md`);
+  assert(parent.includes("60 words") && parent.includes("100 words") && parent.includes("150 words"), "visible messages have word limits");
+  assert(!linear.includes("[parent|design|build|review]") && parent.includes("link the PR silently"), "only the lead handles Linear updates");
+  assert(linear.includes("Before posting") && issue.includes("one handoff") && !/Claimed\.|Comment a plan|\[parent\] Size:/.test(issue), "claim and planning stay out of the conversation");
+  assert(report.includes("150 words") && />>> Agent notes[\s\S]*full ranked list[\s\S]*\n>>>/.test(report), "detailed evidence stays below the report summary");
+  const example = linear.match(/Example handoff\s+```markdown\n([\s\S]*?)\n```/)?.[1];
+  assert(example && example.trim().split(/\s+/).length <= 60 && example.includes("After merge") && example.includes("Overlaps"), "the handoff example fits the comment budget");
+}
+
 function checkRunShape(crew, root) {
   const shaped = renderVariant(fixtureCrew(crew), root, "shape-run");
   const issue = shaped.read("issue");
   assert(issue.includes('worker.mjs" run') && issue.includes('worker.mjs" wait') && issue.includes('worker.mjs" continue') && issue.includes("run `wait <id>` again, nothing in between"), "shape run: the issue worker starts, waits for and continues workers with worker.mjs");
   assert(issue.includes("(with my-browser-tool)") && shaped.read("review").includes("with my-browser-tool"), "shape run: screenshots use the agreed browser");
-  assert(issue.includes('- Checked: <"self-review" or "APPROVE by <agent/model>, n round(s)">'), "shape run: the hand-back offers a self-review or the reviewer's APPROVE");
+  checkCommunication(shaped);
+  assert(issue.includes("until the reviewer returns `APPROVE`") && !issue.includes("APPROVE by <agent/model>"), "approval is required without exposing worker metadata");
+  assert(issue.includes("[parent] Design note") && issue.includes("[design] Design note") && issue.includes(">>> Agent notes"), "the parent persists design details and recognizes older approvals");
+  for (const role of ["design", "build", "review"]) {
+    const worker = shaped.read(role);
+    assert(worker.includes("Do not write to Linear") && !/Prefix Linear comments|Post one Linear comment|your Linear comment/.test(worker), `${role} reports privately`);
+  }
   assert(["design", "build", "review"].every((role) => shaped.read(role).includes("Report the way your start instructions say") && !shaped.read(role).includes(`${crew.project.slug}-linear`)), "the worker skills report the generic way without loading linear");
   const ops = shaped.read("ops");
   assert(ops.includes("## Tooling") && ops.includes("- Machine: my-os 1.0.") && ops.includes("`agent-a`: `agent-a run [--model {model}] [--effort {effort}] {args}`") && ops.includes("- Linear: my-linear-tool."), "ops.md has a Tooling section with the agreed values");
@@ -341,6 +361,7 @@ function checkBackgroundShape(crew, root) {
   const workers = { shape: "background", start: ["runner", "start", "{briefFile}", "{title}"], status: ["runner", "status", "{runnerId}"], send: ["runner", "send", "{runnerId}", "{briefFile}"], wakesParent: true };
   const shaped = renderVariant(fixtureCrew(crew, { workers }), root, "shape-background");
   const issue = shaped.read("issue");
+  checkCommunication(shaped);
   assert(issue.includes("end your turn; you are woken when the worker reports") && !issue.includes("nothing in between"), "shape background with wakesParent: the parent ends its turn");
   assert(shaped.read("ops").includes("The runner's commands: start `runner start {briefFile} {title}`"), "ops.md lists the runner's agreed commands");
   return shaped;
@@ -349,8 +370,9 @@ function checkBackgroundShape(crew, root) {
 function checkNoneShape(crew, root) {
   const shaped = renderVariant(fixtureCrew(crew, { workers: { shape: "none" } }), root, "shape-none");
   const issue = shaped.read("issue");
+  checkCommunication(shaped);
   assert(issue.includes("one-agent mode") && !issue.includes("## 4. Four eyes"), "shape none: one-agent mode, no four-eyes section");
-  assert(issue.includes("- Checked: self-review;") && !issue.includes("APPROVE"), "shape none: the hand-back offers only a self-review, with no APPROVE");
+  assert(issue.includes("self-review") && !issue.includes("APPROVE"), "shape none: the hand-back offers only a self-review, with no APPROVE");
   assert(["design", "build", "review"].every((role) => !shaped.has(`${crew.project.slug}-${role}/SKILL.md`)) && !shaped.has("automations/worker-run.mjs"), "shape none: no design, build or review skill and no worker scripts");
   return shaped;
 }

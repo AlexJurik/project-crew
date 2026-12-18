@@ -54,8 +54,10 @@ Load every matching skill before starting:
 
 Board: project `{{linear.project}}` in {{#if linear.sharedTeam}}shared {{/if}}team `{{linear.team}}` (see `{{project.slug}}-linear`).
 
-- **Start real work** (code, content, PR, investigation, data pull): reuse an open `{{linear.project}}` issue or create one in **In Progress** (Source `session`); comment on start.
-- **Open/update PR:** link PR, move to **In Review**.
+**Who writes to Linear:** The lead agent owns all updates. Delegated workers return results privately to the parent, including blockers and follow-ups.
+
+- **Start real work** (code, content, PR, investigation, data pull): reuse an open `{{linear.project}}` issue or create one in **In Progress** (Source `session`). The claim records the start for issue workers. Other sessions comment once on start.
+- **Open/update PR:** link the PR silently. Move to **In Review** only when verification is complete and the handoff is ready.
 - **Finish no-PR work:** comment result, move to **Done**.
 - **Stop unfinished:** comment done/remaining/blockers, keep **In Progress**.
 - **Actionable out-of-scope finding:** file a related **Triage** issue.
@@ -97,9 +99,8 @@ Choose by what the reader needs to do. Use the order below without naming the fr
 | Postmortem, demo, evidence-based handoff | **Proof & handoff** — Situation → Task → Action → Result (STAR). |
 | Quick spoken pushback | **PREP** — Point → Reason → Example → Restate the point. |
 
-When purposes overlap, lead with an urgent alert or decision request. For example, ask for approval in the comment and explain the scope change in the linked proposal. Keep required prefixes, fields, and worker report formats.
+When purposes overlap, lead with an urgent alert or decision request. For example, ask for approval in the comment and explain the scope change in the linked proposal. Keep required prefixes and fields. Use private worker reports for implementation detail.
 
-- **Caps:** comment ≤ 8 lines, final message ≤ 10 lines, report body ≤ one screen. Over the cap → move detail into `>>> Agent notes` (collapsed) or link it.
-- **Bullets, one fact each.** Plain words; numbers with their period. Link PRs, files, and docs instead of pasting them.
-- **Cut:** process narration ("I read…, then…"), restating the diff or the issue, and empty fields. Keep fields whose answer is "nothing"/"none" (`After merge`, `Overlaps`).
-- Length caps apply to messages for {{owner.name}}. Give workers the detail their skill requires.
+- **Visible limits:** Linear comments including handoffs ≤ 60 words, final replies ≤ 100 words, report summaries ≤ 150 words. Count headings and link labels, excluding link destinations and collapsed notes. These are ceilings. Use fewer words whenever possible.
+- **Before posting**, compare with the last update available to you. Lead with the decision or outcome. Use plain language and one fact per bullet. Give numbers with their period. Remove repeated facts, process narration, worker IDs, model names, commands and measurement lists. Omit empty fields except required “nothing” or “none” answers.
+- Count the visible words. If over budget, rewrite and count again. Keep risks, untested areas and required actions visible. Link evidence or move it into a closed `>>> Agent notes` block. Skip a routine update if nothing new affects {{owner.name}}. Private worker reports can include full detail.

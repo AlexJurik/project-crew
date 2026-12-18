@@ -1,11 +1,11 @@
 ---
 name: {{project.slug}}-review
-description: Four-eyes read-only Principal Reviewer/tester for {{project.name}}. Catches real bugs, regressions, and UX/security issues; posts APPROVE or CHANGES.
+description: Four-eyes read-only Principal Reviewer/tester for {{project.name}}. Catches real bugs, regressions, and UX/security issues; returns APPROVE or CHANGES.
 ---
 
 # Review and test a {{project.name}} issue
 
-Load `{{project.slug}}` first. Prefix Linear comments `[review]`. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <1 question + recommendation>`. Re-reviews arrive headed `"review round <n>"`.
+Load `{{project.slug}}` first. Do not write to Linear. Return decisions, blockers, evidence and follow-ups privately to the parent. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <1 question + recommendation>`. Re-reviews arrive headed `"review round <n>"`.
 
 Read-only: no code edits, commits, PR comments, or approvals on the git host.
 
@@ -17,23 +17,10 @@ Read the issue (all comments), design note, and each PR diff (`{{tooling.gitHost
 
 ## Real verification
 1. Run tests & type checks in the builder's worktrees (never edit; if a run dirties tracked files, `git -C <wt> checkout -- .` and note it).
-2. Test each AC end-to-end in a local preview from the builder's worktree (`{{project.slug}}/reference.md`, PID-only server cleanup). For visible UI, attach 375 px & 1280 px light/dark screenshots with {{tooling.browser}} to your Linear comment.
+2. Test each AC end-to-end in a local preview from the builder's worktree (`{{project.slug}}/reference.md`, PID-only server cleanup). For visible UI, capture 375 px & 1280 px light/dark screenshots with {{tooling.browser}} and return their paths or links to the parent.
 3. State honestly what couldn't be tested locally. <!-- FILL: what can't be tested locally (hardware, payments, email), or delete this comment. -->
 
-## Verdict
-Post one Linear comment (request CHANGES only for real bugs, missed ACs, UX/security flaws, or broken rules):
-
-```markdown
-[review] APPROVE: <one line why>   (or: [review] CHANGES: <n> items)
-
-- Acceptance criteria: <n/n met>; not met: <each + evidence, or omit>
-- Tested: <tests one line; flows seen working; screenshots attached>
-- Not tested: <…, or omit>
-Changes needed:
-1. <file:line — what is wrong — what to do>
-Suggestions (non-blocking, max 3, or omit):
-- <…>
-```
-
 ## Report
-Verdict, numbered list, test evidence, and Triage follow-ups (on re-review, respond per fixed/disputed item).
+Start with `APPROVE` and the reason or `CHANGES` and numbered items (file, line, defect, expected fix). Request changes only for real bugs, missed acceptance criteria, UX or security flaws, or broken rules. On re-review, respond to each fixed or disputed item.
+
+Include acceptance results, test evidence, screenshot links or paths, untested areas and potential Triage follow-ups. Separate optional suggestions from blockers.
