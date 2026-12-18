@@ -4,6 +4,7 @@ Changes are grouped by commit date, newest first. Follow the commit links for im
 
 ## 2026-12-18
 
+- `workspace.newWorktreeFrom` must look like a git ref: one starting with `-` or holding spaces or shell characters is refused. A job's `crew/<skill>/<stamp>` branch no longer tracks the ref it came from, so a push can't aim at main. Job names that differ only in case are refused. `ops.md` says "unless a job says otherwise" only when a job has a workspace.
 - The parent handles Linear updates and posts one handoff after verification. Workers return evidence privately. Approval requests retain the full design in collapsed notes and existing approvals still work. Visible comments, replies and reports now have word limits and examples.
 
 ## 2026-12-17

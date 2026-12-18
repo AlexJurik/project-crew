@@ -17,9 +17,9 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `agents.{design,build,review,automation}` | as needed | `{ agent, model?, effort?, args? }` (`agent` must exist in `tooling.agents`; `effort` requires `model`; `args` = string array) |
 | `roles.<key>` | no | `true` or `{ enabled, schedule?, source?, agent?, maxIssues?, workspace? }` |
 | `custom[]` | no | Unlimited custom agents: `{ slug, title, name?, purpose, delivers?, schedule?, proposesOnly?, agent?, workspace? }` |
-| `custom[].name` | no | The job's full name, used as written. Default `<project.name> <title lower-cased>`. Two jobs (built-in or custom) with the same name are refused |
+| `custom[].name` | no | The job's full name, used as written. Default `<project.name> <title lower-cased>`. Two jobs (built-in or custom) whose names differ only in case are refused |
 | `custom[].delivers` | no | One sentence ending with a full stop: what a run leaves behind besides proposals and PRs. A role proposes (`proposesOnly: true`), delivers (`delivers`) or builds (neither); `delivers` with `proposesOnly: true` is refused |
-| `workspace` (on `roles.<key>` and `custom[]`) | no | `{ repo, newWorktreeFrom? }`: the job runs in that `repos[].folder` checkout, or with `newWorktreeFrom` (a git ref such as `origin/main`) in a new worktree of it made from that ref each run. Without it the job runs in `project.root`. An unknown repo or an empty ref is refused |
+| `workspace` (on `roles.<key>` and `custom[]`) | no | `{ repo, newWorktreeFrom? }`: the job runs in that `repos[].folder` checkout, or with `newWorktreeFrom` (a git ref such as `origin/main`) in a new worktree of it made from that ref each run. Without it the job runs in `project.root`. An unknown repo is refused, and so is a ref that starts with `-` or holds anything but letters, digits and `. _ / @ -`. The new branch `crew/<skill>/<stamp>` tracks nothing, so a push never aims at the ref |
 | `tooling` | yes | Confirmed device tooling (below) |
 
 ## Tooling (`crew.json` → `tooling`)

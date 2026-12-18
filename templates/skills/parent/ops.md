@@ -4,7 +4,7 @@ Setup, schedules, and agreed machine tooling (`crew.json` → `tooling`). Change
 
 ## Scheduled jobs
 {{#if automations}}
-Run by {{scheduler.label}} on {{agents.automation.label}}, in `{{paths.root}}` unless a job says otherwise, TZ {{project.timezone}}.
+Run by {{scheduler.label}} on {{agents.automation.label}}, in `{{paths.root}}`{{#if someJobHasWorkspace}} unless a job says otherwise{{/if}}, TZ {{project.timezone}}.
 {{#each automations}}
 - **{{.name}}** (`{{.schedule}}`): skill `{{.skill}}`{{#if .precheck}}, precheck `{{.precheck}}`{{/if}}{{#if .ownAgent}}, on {{.agent.label}}{{/if}}{{#if .repo}}, {{#if .newWorktreeFrom}}in a new `{{.repo}}` worktree per run from `{{.newWorktreeFrom}}`{{else}}in `{{.repo}}`{{/if}}{{/if}}.
 {{/each}}
