@@ -16,7 +16,7 @@
 //   node scripts/selftest.mjs [--platform <platform.mjs>]
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -390,8 +390,10 @@ function checkRenderedNeutral(trees) {
 
 // agent-a: answers --version, lists models ("models"), rejects --model gone, sleeps
 // STANDIN_SLEEP_MS, prints STANDIN_REPLY (or writes it to --report-file), logs each
-// run, and writes its pid to STANDIN_PID_FILE when that is set.
+// run, writes its pid to STANDIN_PID_FILE, its folder to STANDIN_CWD_FILE, and its
+// branch and that branch's upstream to STANDIN_UPSTREAM_FILE, when each is set.
 const AGENT_SCRIPT = `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 const args = process.argv.slice(2);
 const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
 if (args.includes("--version")) { console.log("agent-a 1.0"); process.exit(0); }
@@ -399,6 +401,10 @@ if (args[0] === "models") { console.log("good\\nsmall"); process.exit(0); }
 appendFileSync(process.env.STANDIN_CALLS, args.join(" ") + "\\n");
 if (process.env.STANDIN_PID_FILE) writeFileSync(process.env.STANDIN_PID_FILE, String(process.pid));
 if (process.env.STANDIN_CWD_FILE) writeFileSync(process.env.STANDIN_CWD_FILE, process.cwd());
+if (process.env.STANDIN_UPSTREAM_FILE) {
+  const head = execFileSync("git", ["symbolic-ref", "HEAD"], { encoding: "utf8" }).trim();
+  writeFileSync(process.env.STANDIN_UPSTREAM_FILE, head + "\\n" + execFileSync("git", ["for-each-ref", "--format=%(upstream)", head], { encoding: "utf8" }).trim());
+}
 if (value("--model") === "gone") { console.error("unknown model gone"); process.exit(1); }
 const prompt = value("--prompt-file") ? readFileSync(value("--prompt-file"), "utf8") : "";
 setTimeout(() => {
@@ -636,26 +642,77 @@ function checkRunJobWorkspace(crew, root, standIn) {
   const repo = originRepo(root, "site");
   const cwdFile = path.join(root, "job-cwd.txt");
   const env = { ...standIn.env, CREW_LOGS_DIR: path.join(root, "workspace-logs"), STANDIN_CWD_FILE: cwdFile };
-  const ranIn = (args) => {
+  const upstreamFile = path.join(root, "job-upstream.txt");
+  const ranIn = (args, extraEnv = {}) => {
     rmSync(cwdFile, { force: true });
-    const result = runScript(script, [skill, "--name", "notes", ...args], env);
-    return { status: result.status, folder: existsSync(cwdFile) ? realpathSync.native(readFileSync(cwdFile, "utf8")) : "" };
+    rmSync(upstreamFile, { force: true });
+    const result = runScript(script, [skill, "--name", "notes", ...args], { ...env, ...extraEnv });
+    const read = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+    return { status: result.status, folder: read(cwdFile), upstream: read(upstreamFile) };
   };
-  const same = (a, b) => path.relative(realpathSync.native(a), b) === "";
+  const real = (folder) => (existsSync(folder) ? realpathSync.native(folder) : folder);
+  const same = (a, b) => path.relative(real(a), real(b)) === "";
   const dry = runScript(script, [skill, "--name", "notes", "--workdir", repo, "--new-worktree-from", "origin/main", "--dry-run"], env);
   assert(dry.status === 0 && dry.stdout.includes(`would run in a new worktree of ${repo} from origin/main`), "run-job --dry-run names the new worktree it would make");
   const plain = ranIn([]);
   assert(plain.status === 0 && same(root, plain.folder), "without a workspace the agent runs in project.root, as before");
   const inRepo = ranIn(["--workdir", repo]);
   assert(inRepo.status === 0 && same(repo, inRepo.folder), "--workdir runs the agent in that repo");
-  const fresh = ranIn(["--workdir", repo, "--new-worktree-from", "origin/main"]);
-  const branches = git(["branch", "--list", `crew/${skill}/*`, "--format=%(refname:short)"], repo).trim().split("\n").filter(Boolean);
-  const stamp = branches[0]?.split("/").at(-1);
-  assert(fresh.status === 0 && branches.length === 1 && /^\d{8}-\d{4}$/.test(stamp ?? ""), "--new-worktree-from makes a branch crew/<skill>/<yyyymmdd-hhmm>");
-  assert(git(["for-each-ref", "--format=%(upstream)", `refs/heads/${branches[0]}`], repo).trim() === "", "the new worktree's branch doesn't track origin/main, so a push can't aim at main");
-  assert(same(path.join(root, "wt", `${skill}-${stamp}`), fresh.folder) && existsSync(path.join(fresh.folder, "index.md")), "the agent runs in the new worktree under worktreesDir, which is left in place");
+  const earlier = earlierRuns(repo, root, skill);
+  const fresh = ranIn(["--workdir", repo, "--new-worktree-from", "origin/main"], { STANDIN_UPSTREAM_FILE: upstreamFile });
+  const made = newestLog(path.join(env.CREW_LOGS_DIR, crew.project.slug, skill)).match(/new worktree (.+) on crew\/.+\/(\d{8}-\d{4}) from origin\/main/);
+  assert(fresh.status === 0 && made, "--new-worktree-from makes a branch crew/<skill>/<yyyymmdd-hhmm>");
+  assert(fresh.upstream === `refs/heads/crew/${skill}/${made[2]}\n`, "the new worktree's branch doesn't track origin/main, so a push can't aim at main");
+  assert(same(path.join(root, "wt", `${skill}-${made[2]}`), fresh.folder), "the agent runs in the new worktree under worktreesDir");
+  checkWorktreeCleanup(repo, skill, earlier, fresh.folder);
   const broken = ranIn(["--workdir", repo, "--new-worktree-from", "origin/no-such-branch"]);
   assert(broken.status === 1 && broken.folder === "", "a worktree that can't be made stops the run with exit 1 before the agent starts");
+}
+
+// Worktrees and branches as earlier runs of the job left them, one per state.
+function earlierRuns(repo, root, skill) {
+  const run = (stamp) => {
+    const folder = path.join(root, "wt", `${skill}-${stamp}`);
+    git(["worktree", "add", "-q", "-b", `crew/${skill}/${stamp}`, folder, "origin/main"], repo);
+    return folder;
+  };
+  const commit = (folder) => {
+    writeFileSync(path.join(folder, "post.md"), "draft\n");
+    git(["add", "-A"], folder);
+    git(["commit", "-qm", "draft"], folder);
+  };
+  const clean = run("20260101-0800");
+  const pushed = run("20260101-0900");
+  commit(pushed);
+  git(["push", "-q", "origin", "HEAD"], pushed);
+  const committed = run("20260101-1000");
+  commit(committed);
+  const untracked = run("20260101-1100");
+  writeFileSync(path.join(untracked, "notes.md"), "new\n");
+  const linked = run("20260101-1200");
+  const shared = path.join(root, "shared-modules");
+  mkdirSync(shared, { recursive: true });
+  writeFileSync(path.join(shared, "keep.txt"), "keep\n");
+  appendFileSync(path.join(repo, ".git", "info", "exclude"), "node_modules\n");
+  symlinkSync(shared, path.join(linked, "node_modules"), "junction");
+  git(["branch", "-q", `crew/${skill}/20260101-1300`, "origin/main"], repo);
+  git(["branch", "-q", `crew/${skill}/by-hand`, "origin/main"], repo);
+  return { clean, pushed, committed, untracked, linked, shared };
+}
+
+function newestLog(logsDir) {
+  const newest = readdirSync(logsDir).filter((file) => file.endsWith(".log")).sort().at(-1);
+  return readFileSync(path.join(logsDir, newest), "utf8");
+}
+
+function checkWorktreeCleanup(repo, skill, earlier, freshFolder) {
+  const branches = git(["branch", "--list", `crew/${skill}/*`, "--format=%(refname:short)"], repo).trim().split("\n").map((branch) => branch.split("/").at(-1));
+  assert(!existsSync(freshFolder), "a run's own worktree is removed after the run when nothing in it is only local");
+  assert(![earlier.clean, earlier.pushed, earlier.linked].some(existsSync), "a run removes the worktrees earlier runs left when all their work is on a remote");
+  assert(existsSync(earlier.committed) && existsSync(earlier.untracked), "a worktree with unpushed commits or new files is kept");
+  assert(branches.sort().join(" ") === "20260101-1000 20260101-1100 by-hand", "the branches of removed runs go too; kept runs' branches and branches no run made stay");
+  const kept = path.join(earlier.shared, "keep.txt");
+  assert(existsSync(kept) && readFileSync(kept, "utf8") === "keep\n","removing a worktree with a linked node_modules leaves the linked folder's files");
 }
 
 // ---- tooling.mjs, check.mjs, neutral.mjs -----------------------------------------------

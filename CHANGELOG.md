@@ -5,6 +5,7 @@ Changes are grouped by commit date, newest first. Follow the commit links for im
 ## 2026-12-18
 
 - `workspace.newWorktreeFrom` must look like a git ref: one starting with `-` or holding spaces or shell characters is refused. A job's `crew/<skill>/<stamp>` branch no longer tracks the ref it came from, so a push can't aim at main. Job names that differ only in case are refused. `ops.md` says "unless a job says otherwise" only when a job has a workspace.
+- A job that runs in a new worktree per run (`workspace.newWorktreeFrom`) no longer leaves one behind each run. After each run, `run-job.mjs` removes that job's `crew/<skill>/<stamp>` worktrees and branches, both this run's and earlier ones. It keeps any worktree with changed or new files, or with commits that are on no remote branch. An ignored link, such as a linked `node_modules`, is unlinked first, so the folder it points to is never emptied. **Upgrade (mode C):** nothing to do beyond the upgrade. The first run after it clears the worktrees that earlier runs left behind.
 - The parent handles Linear updates and posts one handoff after verification. Workers return evidence privately. Approval requests retain the full design in collapsed notes and existing approvals still work. Visible comments, replies and reports now have word limits and examples.
 
 ## 2026-12-17
