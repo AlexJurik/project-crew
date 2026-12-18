@@ -161,7 +161,7 @@ function newWorktree(crew, { skill, workdir, ref }, fd) {
   const branch = `crew/${skill}/${stamp}`;
   const git = (gitArgs) => execFileSync("git", ["-C", workdir, ...gitArgs], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   git(["fetch", "--quiet", "origin"]);
-  git(["worktree", "add", "--quiet", "-b", branch, folder, ref]);
+  git(["worktree", "add", "--quiet", "--no-track", "-b", branch, folder, ref]);
   log(fd, `new worktree ${folder} on ${branch} from ${ref}`);
   return folder;
 }

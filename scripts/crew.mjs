@@ -309,19 +309,22 @@ function roleWorkspaces(config) {
   return [...roles, ...custom];
 }
 
+const GIT_REF = /^(?!-)[\w./@-]+$/;
+
 function validateWorkspaces(config) {
   const folders = (config.repos ?? []).map((repo) => repo.folder);
   for (const [where, workspace] of roleWorkspaces(config)) {
     if (!workspace || typeof workspace !== "object" || Array.isArray(workspace)) throw new Error(`${where} must be { "repo": …, "newWorktreeFrom"?: … }`);
     if (!folders.includes(workspace.repo)) throw new Error(`${where}.repo must be one of repos[].folder (${folders.join(", ") || "none"})`);
     const ref = workspace.newWorktreeFrom;
-    if (ref !== undefined && !(typeof ref === "string" && ref.trim())) throw new Error(`${where}.newWorktreeFrom must be a git ref, such as origin/main`);
+    if (ref !== undefined && !(typeof ref === "string" && GIT_REF.test(ref))) throw new Error(`${where}.newWorktreeFrom must be a git ref, such as origin/main (letters, digits, . _ / @ -, not starting with -)`);
   }
 }
 
 function validateJobNames(crew) {
   const names = crew.automations.map((job) => job.name);
-  const twice = [...new Set(names.filter((name, index) => names.indexOf(name) !== index))];
+  const keys = names.map((name) => name.toLowerCase());
+  const twice = [...new Set(names.filter((name, index) => keys.indexOf(keys[index]) !== index))];
   if (twice.length) throw new Error(`Two jobs share a name: ${twice.join(", ")}. Give a custom role its own name in crew.json.`);
 }
 
@@ -423,6 +426,7 @@ function withDerived(config) {
   crew.paths = { skills: forward(base.skillsRepo.path), root: forward(base.project.root), worktrees: forward(base.worktreesDir) };
   crew.enabledRoles = ROLES.filter((role) => roles[role.key].enabled).map((role) => describeRole(crew, role));
   crew.automations = buildAutomations(crew);
+  crew.someJobHasWorkspace = crew.automations.some((job) => job.repo);
   crew.sourceLabels = buildSourceLabels(crew);
   crew.labels = buildLabels(crew);
   crew.scheduler = describeScheduler(crew);
@@ -482,7 +486,7 @@ function buildAutomations(crew) {
 
 function jobWorkspace(crew, workspace) {
   if (!workspace) return { repo: null, workdir: crew.paths.root, newWorktreeFrom: null };
-  return { repo: workspace.repo, workdir: `${crew.paths.root}/${forward(workspace.repo)}`, newWorktreeFrom: workspace.newWorktreeFrom ?? null };
+  return { repo: workspace.repo, workdir: forward(path.resolve(crew.paths.root, workspace.repo)), newWorktreeFrom: workspace.newWorktreeFrom ?? null };
 }
 
 // The way to run a job that any scheduler running a command can call.

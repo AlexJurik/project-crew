@@ -238,6 +238,7 @@ function checkCustomRoles(crew, root) {
   const withRole = (change) => ({ ...crew, custom: [...crew.custom, { slug: "extra", title: "Extra", purpose: "Does more.", schedule: "0 9 * * *", ...change }] });
   assert(refused(withRole({ name: `${crew.project.name} marketing` }), root, "Two jobs share a name"), "a custom job named like a built-in job is refused");
   assert(refused(withRole({ name: jobName }), root, "Two jobs share a name"), "two custom jobs with the same name are refused");
+  assert(refused(withRole({ name: jobName.toUpperCase() }), root, "Two jobs share a name"), "two job names that differ only in case are refused");
   assert(refused(withRole({ delivers: "A report.", proposesOnly: true }), root, "delivers and proposesOnly"), "delivers with proposesOnly: true is refused");
   assert(refused(withRole({ delivers: "A report" }), root, "full stop"), "delivers that isn't a sentence ending with a full stop is refused");
 }
@@ -247,12 +248,15 @@ function checkWorkspaces(crew, root) {
   const withPlace = (workspace) => ({ ...crew, roles: { ...crew.roles, dailyDigest: { enabled: true, workspace } } });
   assert(refused(withPlace({ repo: "nope" }), root, "must be one of repos[].folder"), "a workspace naming an unknown repo is refused");
   assert(refused(withPlace({ repo: "app", newWorktreeFrom: " " }), root, "must be a git ref"), "a workspace with an empty ref is refused");
+  assert(["--detach", "origin/main; echo", "origin main", "$(ref)"].every((ref) => refused(withPlace({ repo: "app", newWorktreeFrom: ref }), root, "must be a git ref")), "a workspace ref git would read as an option, or with spaces or shell characters, is refused");
   assert(refused({ ...crew, custom: crew.custom.map((role) => ({ ...role, workspace: { repo: "nope" } })) }, root, "must be one of repos[].folder"), "a custom role's unknown workspace repo is refused");
   const placed = renderVariant(withPlace({ repo: "app" }), root, "workspace", (config) => ({
     ...config,
     tooling: { ...config.tooling, scheduler: { label: "my-scheduler", create: ["my-scheduler", "add", "{name}", "--cwd", "{workdir}", ["--worktree-from", "{newWorktreeFrom}"]] } },
   }));
   assert(placed.read("ops").includes("skill `" + crew.project.slug + "-daily-digest`, in `app`."), "ops.md names the repo a job runs in");
+  const nowhere = renderVariant({ ...crew, custom: crew.custom.map(({ workspace, ...role }) => role) }, root, "no-workspace");
+  assert(placed.read("ops").includes("unless a job says otherwise") && !nowhere.read("ops").includes("unless a job says otherwise"), "ops.md says \"unless a job says otherwise\" only when a job has a workspace");
   const config = path.join(root, "workspace.json");
   const jobs = JSON.parse(run("automations.mjs", [config, "--json"])).jobs;
   const digest = jobs.find((job) => job.skill === `${crew.project.slug}-daily-digest`);
@@ -648,6 +652,7 @@ function checkRunJobWorkspace(crew, root, standIn) {
   const branches = git(["branch", "--list", `crew/${skill}/*`, "--format=%(refname:short)"], repo).trim().split("\n").filter(Boolean);
   const stamp = branches[0]?.split("/").at(-1);
   assert(fresh.status === 0 && branches.length === 1 && /^\d{8}-\d{4}$/.test(stamp ?? ""), "--new-worktree-from makes a branch crew/<skill>/<yyyymmdd-hhmm>");
+  assert(git(["for-each-ref", "--format=%(upstream)", `refs/heads/${branches[0]}`], repo).trim() === "", "the new worktree's branch doesn't track origin/main, so a push can't aim at main");
   assert(same(path.join(root, "wt", `${skill}-${stamp}`), fresh.folder) && existsSync(path.join(fresh.folder, "index.md")), "the agent runs in the new worktree under worktreesDir, which is left in place");
   const broken = ranIn(["--workdir", repo, "--new-worktree-from", "origin/no-such-branch"]);
   assert(broken.status === 1 && broken.folder === "", "a worktree that can't be made stops the run with exit 1 before the agent starts");
