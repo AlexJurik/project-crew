@@ -9,7 +9,12 @@
 // 3. It starts the agent with the job's prompt, and waits. The agent runs in
 //    project.root, or in --workdir (a repo's checkout). With --new-worktree-from <ref>
 //    it runs in a new worktree of that folder, made from <ref> on a new branch
-//    crew/<skill>/<yyyymmdd-hhmm> under worktreesDir, and left there after the run.
+//    crew/<skill>/<yyyymmdd-hhmm> under worktreesDir.
+// 4. After the run it removes this job's crew worktrees and their branches, this
+//    run's and any an earlier run kept, unless one holds work that is only local:
+//    changed or new files, or commits that are on no remote branch. A linked
+//    node_modules (or other ignored link) in one is unlinked first, so removing the
+//    worktree never empties the folder it points to.
 //
 // Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]
 //                         [--agent <id>] [--model <id>] [--effort <level>]
@@ -31,7 +36,7 @@
 // end before it does.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -155,30 +160,114 @@ function runStamp(date = new Date()) {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`;
 }
 
+function gitIn(folder) {
+  return (gitArgs) => execFileSync("git", ["-C", folder, ...gitArgs], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function gitError(error) {
+  return `${error.stderr ?? ""}`.trim() || error.message;
+}
+
 function newWorktree(crew, { skill, workdir, ref }, fd) {
   const stamp = runStamp();
   const folder = path.join(crew.worktreesDir ?? path.join(crew.project.root, "wt"), `${skill}-${stamp}`);
   const branch = `crew/${skill}/${stamp}`;
-  const git = (gitArgs) => execFileSync("git", ["-C", workdir, ...gitArgs], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const git = gitIn(workdir);
   git(["fetch", "--quiet", "origin"]);
   git(["worktree", "add", "--quiet", "--no-track", "-b", branch, folder, ref]);
   log(fd, `new worktree ${folder} on ${branch} from ${ref}`);
   return folder;
 }
 
+// The folder the job runs in, or makes its new worktrees of.
+function jobWorkdir(crew, args) {
+  return args.workdir ?? crew.project.root;
+}
+
 function jobFolder(crew, args, fd) {
-  const workdir = args.workdir ?? crew.project.root;
+  const workdir = jobWorkdir(crew, args);
   if (!args.newWorktreeFrom) return workdir;
   try {
     return newWorktree(crew, { skill: args.skill, workdir, ref: args.newWorktreeFrom }, fd);
   } catch (error) {
-    log(fd, `could not make the job's worktree: ${`${error.stderr ?? ""}`.trim() || error.message}`);
+    log(fd, `could not make the job's worktree: ${gitError(error)}`);
     return undefined;
   }
 }
 
+// The job's run branches (crew/<skill>/<yyyymmdd-hhmm>), each with its worktree folder
+// or undefined when it has none.
+function runBranches(git, skill) {
+  const folders = new Map();
+  let folder;
+  for (const line of git(["worktree", "list", "--porcelain"]).split("\n")) {
+    if (line.startsWith("worktree ")) folder = line.slice("worktree ".length);
+    else if (line.startsWith("branch refs/heads/")) folders.set(line.slice("branch refs/heads/".length), folder);
+  }
+  return git(["for-each-ref", "--format=%(refname:short)", `refs/heads/crew/${skill}/`])
+    .split("\n")
+    .filter((branch) => /^\d{8}-\d{4}$/.test(branch.split("/").at(-1)))
+    .map((branch) => ({ branch, folder: folders.get(branch) }));
+}
+
+// Why a run branch must stay, or undefined when all its work is on a remote.
+function onlyLocalWork(git, { branch, folder }) {
+  if (Number(git(["rev-list", "--count", branch, "--not", "--remotes"])) > 0) return "it has commits that are on no remote branch";
+  if (folder && existsSync(folder) && gitIn(folder)(["status", "--porcelain"]).trim()) return "it has changed or new files";
+  return undefined;
+}
+
+// Ignored entries that are links (a junctioned node_modules) are unlinked, never
+// followed, before git deletes the folder.
+function unlinkIgnoredLinks(folder) {
+  const entries = gitIn(folder)(["status", "--porcelain", "--ignored", "-z"]).split("\0");
+  for (const entry of entries.filter((line) => line.startsWith("!! "))) {
+    const target = path.join(folder, entry.slice(3).replace(/\/$/, ""));
+    if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(target);
+  }
+}
+
+function removeRunBranch(git, { branch, folder }) {
+  if (folder && existsSync(folder)) {
+    unlinkIgnoredLinks(folder);
+    git(["worktree", "remove", folder]);
+  } else if (folder) {
+    git(["worktree", "prune"]);
+  }
+  git(["branch", "-D", branch]);
+}
+
+// Removes the worktrees and branches this job made, keeping any with work that is
+// only local. A failure is logged and never changes the run's exit code.
+function removeFinishedWorktrees({ skill, workdir }, fd) {
+  const git = gitIn(workdir);
+  try {
+    git(["fetch", "--quiet", "origin"]);
+  } catch (error) {
+    log(fd, `could not fetch origin before removing worktrees: ${gitError(error)}`);
+  }
+  try {
+    for (const run of runBranches(git, skill)) {
+      const where = run.folder ?? run.branch;
+      try {
+        const reason = onlyLocalWork(git, run);
+        if (reason) {
+          log(fd, `kept ${where}: ${reason}`);
+          continue;
+        }
+        removeRunBranch(git, run);
+        log(fd, `removed ${where} and its branch ${run.branch}`);
+      } catch (error) {
+        log(fd, `could not remove ${where}: ${gitError(error)}`);
+      }
+    }
+  } catch (error) {
+    log(fd, `could not list this job's worktrees: ${gitError(error)}`);
+  }
+}
+
 function plannedFolder(crew, args) {
-  const workdir = args.workdir ?? crew.project.root;
+  const workdir = jobWorkdir(crew, args);
   return args.newWorktreeFrom ? `a new worktree of ${workdir} from ${args.newWorktreeFrom}` : workdir;
 }
 
@@ -233,6 +322,7 @@ async function main() {
     if (!cwd) return 1;
     const status = await startAgent(crew, { prompt, agent: args.agent, logFile: file, cwd, machine }, fd);
     log(fd, `job "${args.name}" ended ${new Date().toISOString()} with exit code ${status}`);
+    if (args.newWorktreeFrom) removeFinishedWorktrees({ skill: args.skill, workdir: jobWorkdir(crew, args) }, fd);
     return status;
   } finally {
     closeSync(fd);
