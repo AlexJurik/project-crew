@@ -2,6 +2,10 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-19
+
+- `check.mjs` skips `crew.lock.json`. Its `baseFiles` keep the raw render, FILL markers included, so after `update.mjs --write` the check reported them and never said "Nothing left to fill." **Upgrade (mode C):** nothing to do; pass the skills repo to `check.mjs` as before.
+
 ## 2026-12-18
 
 - `workspace.newWorktreeFrom` must look like a git ref: one starting with `-` or holding spaces or shell characters is refused. A job's `crew/<skill>/<stamp>` branch no longer tracks the ref it came from, so a push can't aim at main. Job names that differ only in case are refused. `ops.md` says "unless a job says otherwise" only when a job has a workspace.

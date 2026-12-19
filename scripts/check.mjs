@@ -6,17 +6,19 @@
 // Usage: node check.mjs <dir or file> [<dir or file> …]
 // Pass the skills repo and the workspace AGENTS.md, not the whole workspace.
 // automations/local/ is skipped: it holds the crew's own adapters, written with the
-// owner, which project-crew never renders.
+// owner, which project-crew never renders. So is crew.lock.json: its baseFiles keep
+// the raw render, FILL markers included, for update.mjs to merge against.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { LOCK_FILE } from "./lock.mjs";
 import { hasPlatform, PLATFORM_NEXT } from "./platform-check.mjs";
 
 const PATTERNS = [
   { name: "FILL", regex: /<!--\s*FILL\b/ },
   { name: "tag", regex: /\{\{[^}]*\}\}/ },
 ];
-const SKIP = new Set([".git", "node_modules"]);
+const SKIP = new Set([".git", "node_modules", LOCK_FILE]);
 const TEXT = /\.(md|mjs|js|json|txt)$/;
 
 function isLocalAdapters(dir, name) {

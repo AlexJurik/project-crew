@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const CREW_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const LOCK_FILE = "crew.lock.json";
+export const LOCK_FILE = "crew.lock.json";
 
 export function crewCommit() {
   const quiet = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] };
