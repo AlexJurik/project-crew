@@ -2,6 +2,10 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-20
+
+- `update.mjs` no longer merges on a `crew.lock.json` snapshot taken from uncommitted templates (`crewCommit` ending in `+uncommitted`). Such a snapshot can hold text no commit has, so merging on it could quietly undo a crew's own changes. It warns and renders the base again from that commit, as `--base-config` does. When the commit is gone, the changed files are left to compare by hand instead of the run failing. **Upgrade (mode C):** nothing to do; read any warning before `--write`.
+
 ## 2026-12-19
 
 - `check.mjs` skips `crew.lock.json`. Its `baseFiles` keep the raw render, FILL markers included, so after `update.mjs --write` the check reported them and never said "Nothing left to fill." **Upgrade (mode C):** nothing to do; pass the skills repo to `check.mjs` as before.

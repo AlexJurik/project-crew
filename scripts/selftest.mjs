@@ -752,6 +752,27 @@ function checkLockSnapshot(root) {
   assert(findings.length === 1 && findings[0].includes(path.join("demo", "SKILL.md")), "check.mjs still reports a FILL marker in a skill file");
 }
 
+// A lock whose baseFiles came from uncommitted templates: here a snapshot that already
+// holds the hand-written line, as when a crew's change was rendered from a project-crew
+// working copy before it was committed. Merging on it would put the FILL marker back.
+// update.mjs sets it aside and renders the base from the commit (JA-256).
+function checkUncommittedSnapshot(crew, skills, parent) {
+  const lockPath = path.join(skills, "crew.lock.json");
+  const head = git(["-C", path.join(HERE, ".."), "rev-parse", "HEAD"]).trim();
+  const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+  lock.baseFiles[`${crew.project.slug}/SKILL.md`] = readFileSync(parent, "utf8");
+  const withCommit = (commit) => writeFileSync(lockPath, JSON.stringify({ ...lock, crewCommit: `${commit}+uncommitted` }, null, 2));
+
+  withCommit("deadbeef00000000000000000000000000000000");
+  const gone = run("update.mjs", [skills]);
+  assert(gone.includes("rendered from uncommitted project-crew templates") && gone.includes("can't be repeated") && gone.includes("compare by hand"), "update leaves files to compare by hand when an uncommitted snapshot's commit is gone");
+
+  withCommit(head);
+  const report = run("update.mjs", [skills, "--write"]);
+  assert(report.includes("rendered from uncommitted project-crew templates") && report.includes(`unchanged                  ${parent}`), "update warns about a snapshot of uncommitted templates and renders the base from the commit");
+  assert(readFileSync(parent, "utf8").includes(HAND_WRITTEN), "update keeps hand-written text a snapshot of uncommitted templates would have undone");
+}
+
 function checkNeutral(root) {
   assert(!neutralHits(path.join(HERE, "..")).length && spawnSync(process.execPath, [path.join(HERE, "neutral.mjs")], { encoding: "utf8" }).status === 0, "the shipped tree names no agent, runner or model (neutral.mjs)");
   const list = path.join(root, "names.sha256");
@@ -941,6 +962,7 @@ async function main() {
     assert(merged.includes(HAND_WRITTEN), "update keeps hand-written text");
     assert(report.includes(`new                        ${path.join(skills, `${crew.project.slug}-sales`, "SKILL.md")}`), "update writes the new role's skill");
     assert(readFileSync(lockPath, "utf8").includes("FILL") && !checkFindings(skills).some((line) => line.includes("crew.lock.json")), "after an upgrade, check.mjs reports nothing in crew.lock.json");
+    checkUncommittedSnapshot(crew, skills, parent);
 
     checkJobAgents(crew, root);
     checkExtraSources(crew, root);

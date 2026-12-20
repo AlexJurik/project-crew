@@ -11,10 +11,12 @@
 // longer reads, whose values move into tooling.
 //
 // Per file it does a three-way merge with `git merge-file`:
-//   base   = what project-crew rendered last time: the templates and scripts at
-//            crew.lock.json's crewCommit, run on the old crew.json (--base-config,
-//            else the one crew.lock.json recorded, else (older locks) the one
-//            committed at HEAD),
+//   base   = what project-crew rendered last time: crew.lock.json's baseFiles
+//            snapshot, else the templates and scripts at its crewCommit run on the
+//            old crew.json (--base-config, else the one crew.lock.json recorded,
+//            else (older locks) the one committed at HEAD). --base-config, and a
+//            snapshot taken from uncommitted templates (crewCommit "<sha>+uncommitted"),
+//            always render again from the commit, with a warning for the snapshot,
 //   theirs = the current templates rendered with the new crew.json (the working copy),
 //   ours   = the file as it is in the skills repo.
 // Run it in a worktree of the skills repo on a new branch, never in the live checkout.
@@ -92,18 +94,33 @@ function fileKey(out, workspace) {
   return `${workspace ? `${WORKSPACE}/` : ""}${out.replaceAll("\\", "/")}`;
 }
 
+function renderedFromUncommitted(lock) {
+  return typeof lock.crewCommit === "string" && lock.crewCommit.endsWith("+uncommitted");
+}
+
+// The files crew.lock.json saved from last time's render: Map<key, text>, or
+// undefined when there are none or --base-config names another crew.json. A snapshot
+// of uncommitted templates may hold text no commit has, so merging on it can quietly
+// undo the crew's own changes (JA-256): it is set aside, with a warning.
+function snapshotBase(lock, args) {
+  if (args.baseConfig || !lock.baseFiles || typeof lock.baseFiles !== "object") return undefined;
+  if (renderedFromUncommitted(lock)) {
+    const commit = lock.crewCommit.split("+")[0];
+    console.log(`warning: crew.lock.json's baseFiles were rendered from uncommitted project-crew templates (${lock.crewCommit}); merging on them could undo your own changes, so last time's render is repeated from project-crew at ${commit} instead. Check each merged file before you commit it.`);
+    return undefined;
+  }
+  return new Map(Object.entries(lock.baseFiles));
+}
+
 // Every file last time's render wrote, by key: Map<key, text>. Empty, with a warning,
 // when it can't be rendered again (the merge then can't tell hand-written text from
 // template text, so each changed file is left to compare by hand).
-function renderBase(config, lock, tmp, useSnapshot) {
-  if (useSnapshot && lock.baseFiles && typeof lock.baseFiles === "object") {
-    return new Map(Object.entries(lock.baseFiles));
-  }
-  const crewRoot = crewAt(lock.crewCommit, tmp);
+function renderBase(config, lock, tmp) {
   const configFile = path.join(tmp, "base-crew.json");
   const out = path.join(tmp, "last-render");
   writeFileSync(configFile, JSON.stringify(config, null, 2));
   try {
+    const crewRoot = crewAt(lock.crewCommit, tmp);
     execFileSync(process.execPath, [path.join(crewRoot, "scripts", "render.mjs"), configFile, "--out", out], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   } catch (error) {
     console.log(`warning: last time's render can't be repeated (${(error.stderr || error.message).trim().split("\n")[0]}); changed files are left to compare by hand`);
@@ -174,7 +191,7 @@ function main() {
     const crewFile = path.join(args.repo, "crew.json");
     const { config, crew: newCrew } = loadNewCrew(crewFile);
     const lock = readLock(args.repo);
-    const base = renderBase(baseConfig(args, lock), lock, tmp, !args.baseConfig);
+    const base = snapshotBase(lock, args) ?? renderBase(baseConfig(args, lock), lock, tmp);
     const files = plannedFiles(newCrew);
     const context = { newCrew, base, repo: args.repo, tmp };
     const newBaseFiles = {};
