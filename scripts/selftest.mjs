@@ -741,6 +741,17 @@ function checkLocalAdapters(crew, root) {
   assert(!checkFindings(shaped.out).some((line) => line.includes("adapter.mjs")), "check.mjs leaves automations/local/ alone");
 }
 
+function checkLockSnapshot(root) {
+  const repo = path.join(root, "lock-snapshot");
+  mkdirSync(path.join(repo, "demo"), { recursive: true });
+  writeFileSync(path.join(repo, "crew.lock.json"), JSON.stringify({ baseFiles: { "demo/SKILL.md": "<!-- FILL: project facts -->\n" } }, null, 2));
+  writeFileSync(path.join(repo, "demo", "SKILL.md"), "Filled.\n");
+  assert(run("check.mjs", [repo]).trim() === "Nothing left to fill.", "check.mjs skips the FILL markers in crew.lock.json's raw render");
+  writeFileSync(path.join(repo, "demo", "SKILL.md"), "<!-- FILL: project facts -->\n");
+  const findings = checkFindings(repo);
+  assert(findings.length === 1 && findings[0].includes(path.join("demo", "SKILL.md")), "check.mjs still reports a FILL marker in a skill file");
+}
+
 function checkNeutral(root) {
   assert(!neutralHits(path.join(HERE, "..")).length && spawnSync(process.execPath, [path.join(HERE, "neutral.mjs")], { encoding: "utf8" }).status === 0, "the shipped tree names no agent, runner or model (neutral.mjs)");
   const list = path.join(root, "names.sha256");
@@ -863,6 +874,7 @@ async function checkShapes(crew, root) {
   checkRenderedNeutral(trees);
   checkDetect(root);
   checkLocalAdapters(crew, root);
+  checkLockSnapshot(root);
   checkRunJobWithoutMachine(crew, root);
   checkPackageCli(crew, root);
   checkNeutral(root);
@@ -928,6 +940,7 @@ async function main() {
     assert(JSON.parse(readFileSync(path.join(skills, "crew.lock.json"), "utf8")).crew.roles.sales.enabled, "the lock records the crew.json it rendered");
     assert(merged.includes(HAND_WRITTEN), "update keeps hand-written text");
     assert(report.includes(`new                        ${path.join(skills, `${crew.project.slug}-sales`, "SKILL.md")}`), "update writes the new role's skill");
+    assert(readFileSync(lockPath, "utf8").includes("FILL") && !checkFindings(skills).some((line) => line.includes("crew.lock.json")), "after an upgrade, check.mjs reports nothing in crew.lock.json");
 
     checkJobAgents(crew, root);
     checkExtraSources(crew, root);
