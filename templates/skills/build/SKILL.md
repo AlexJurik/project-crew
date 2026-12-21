@@ -22,4 +22,11 @@ Load `{{project.slug}}` first. Do not write to {{board.tool}}. Return decisions,
 Fix each numbered item in a new commit, rerun checks, push. If you genuinely disagree with an item, explain why instead of changing it. Report per item: fixed (commit) or disputed (why).
 
 ## Report
-PR links, worktree paths, test/typecheck commands & results, what wasn't checked, and any follow-ups noticed.
+Return a private summary (≤ 120 words, `{{project.slug}}` Section 5).
+
+- **Outcome** — What changed for users, how it works and why it solves the problem.
+- **Design alignment** — Confirm the approved approach or name any agreed deviation and its effect.
+- **Verification** — Give verified/total criteria, tests passed/executed, type check and relevant preview results. Identify failures, skips and unverified behavior.
+- **Confidence** — Give the level, supporting evidence and remaining risk.
+
+Separately supply PR links, worktree paths, commands and results, evidence per criterion, fix responses and follow-ups for the reviewer. On later rounds summarize only changes and current results.

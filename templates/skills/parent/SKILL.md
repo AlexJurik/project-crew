@@ -101,6 +101,12 @@ Choose by what the reader needs to do. Use the order below without naming the fr
 
 When purposes overlap, lead with an urgent alert or decision request. For example, ask for approval in the comment and explain the scope change in the linked proposal. Keep required prefixes and fields. Use private worker reports for implementation detail.
 
-- **Visible limits:** {{board.tool}} comments including handoffs ≤ 60 words, final replies ≤ 100 words, report summaries ≤ 150 words. Count headings and link labels, excluding link destinations and the agent notes. These are ceilings. Use fewer words whenever possible.
-- **Before posting**, compare with the last update available to you. Lead with the decision or outcome. Use plain language and one fact per bullet. Give numbers with their period. Remove repeated facts, process narration, worker IDs, model names, commands and measurement lists. Omit empty fields except required “nothing” or “none” answers.
-- Count the visible words. If over budget, rewrite and count again. Keep risks, untested areas and required actions visible. Link evidence or move it into {{#if board.notes.close}}a closed `{{board.notes.open}}` block{{else}}the `{{board.notes.open}}` section{{/if}}. Skip a routine update if nothing new affects {{owner.name}}. Private worker reports can include full detail.
+- **Before posting**, lead with the decision or outcome. Compare with the last update and cut repeated context, process narration, worker IDs, model names and commands. Skip routine updates. Use plain language, one fact per bullet and dates for measurements. Omit empty fields except required “nothing” or “none” answers.
+- **Word limits** include headings and link labels. Count and shorten before posting. Allow 60 words for ordinary comments, 80 for handoffs, 100 for final replies and 150 for design decisions and report summaries. Keep material risks, untested areas and required actions visible even if a critical finding needs more space.
+- **Agent notes** are optional on issues and proposal reports only. Limit them to five short bullets. Link longer evidence. Keep implementation instructions in private worker reports.
+
+### Evidence and confidence
+
+- **Acceptance criteria** — At design time report planned coverage only. After implementation count verified criteria over all agreed criteria. Identify each failed or unverified criterion and why. A partial check stays unverified.
+- **Tests** — Report passed/executed for the latest run, name failures and list skipped checks separately. If counts are unavailable, say what ran and what you observed. Never invent counts or combine runs. Report product impact separately, only when measured.
+- **Confidence** — Give a reason tied to evidence. High means no material unknowns remain, Medium means a meaningful gap remains, Low means a critical assumption lacks support. Never assign a confidence percentage.

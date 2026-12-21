@@ -19,17 +19,22 @@ Title: `<Role> <YYYY-MM-DD>`. Apply `{{project.slug}}` Section 5 before saving. 
 
 1. Lead with the most urgent question and your recommendation, or the main finding if no decision is needed.
 2. Give the key number with its comparison period and explain why it matters.
-3. Link the next action or filed issue. Omit repetition. Move supporting sections below the fold even when the role requests them.
+3. Link the next action or filed issue. Explain confidence using the strongest evidence and any material gap.
 
 Example: “Can we contact the five teams before Friday? I recommend starting with the two blocked at setup. No team finished setup this week, down from three last week.”
 
+Keep the full ranked list (impact, confidence, effort, issue links), sources, queries, role-specific analysis and Earlier ideas (status of previous proposals) in linked supporting material. If separate storage is unavailable, use concise supporting sections in the report itself. Keep issue descriptions short.
+
+Optional pointers only (five short bullets at most)
+
 ```markdown
 {{board.notes.open}}
-Numbers and sources, evidence and queries, full ranked list (impact, confidence, effort, issue links), additional questions with recommendations, role-specific detail and Earlier ideas (status of previous proposals).
+- <link to evidence or analysis> — <what it supports>
 {{#if board.notes.close}}
 {{board.notes.close}}
 {{/if}}
 ```
 
 ## Issues (at most 3 new per run)
+State the affected audience, problem and impact in Context. Put the report link in Evidence and dependencies in Related issues. Give each proposal a checkable outcome.
 {{owner.name}}'s report-comment requests first, then top ideas (`Needs decision` counts toward the 3). Use the `{{board.skill}}` template (Triage, your Source, Areas, Type, report link), written so the issue worker can execute it immediately on Ready. New evidence for an existing issue = comment on it. If {{board.tool}} is unreachable, give the short summary and link to a local copy of the full report and proposed issues.

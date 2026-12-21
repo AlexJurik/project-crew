@@ -21,6 +21,10 @@ Read the issue (all comments), design note, and each PR diff (`{{tooling.gitHost
 3. State honestly what couldn't be tested locally. <!-- FILL: what can't be tested locally (hardware, payments, email), or delete this comment. -->
 
 ## Report
-Start with `APPROVE` and the reason or `CHANGES` and numbered items (file, line, defect, expected fix). Request changes only for real bugs, missed acceptance criteria, UX or security flaws, or broken rules. On re-review, respond to each fixed or disputed item.
+Start with `APPROVE` and the reason or `CHANGES` and the blocker count. Keep the private summary within 150 words, excluding actionable findings (`{{project.slug}}` Section 5).
 
-Include acceptance results, test evidence, screenshot links or paths, untested areas and potential Triage follow-ups. Separate optional suggestions from blockers.
+- **Outcome** — Explain what worked or broke, how you checked it and why it matters. Flag any design deviation.
+- **Verification** — Give verified/total criteria, tests passed/executed, type check and regression results. Distinguish your own checks from builder evidence. Name failures, skips and unverified areas.
+- **Confidence** — Give the level, evidence and residual risk. Say what should happen next.
+
+Separately record each criterion as verified, failed or unverified with evidence or the reason for the gap. Include screenshot links or paths. Request changes only for real bugs, missed acceptance criteria, UX or security flaws, or broken rules. Number each finding with severity, file and line, defect, user impact and expected fix. On re-review, resolve each fixed or disputed item. Separate optional suggestions and potential Triage follow-ups from blockers.

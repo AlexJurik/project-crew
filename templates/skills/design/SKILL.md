@@ -15,6 +15,12 @@ Read-only: no file edits, branches, or PRs. Inspect code via `git -C <repo> fetc
 3. For visible UI: respect the product's design system and UX craft. <!-- FILL: design system in a line (fonts, tokens, components) and design skills for new layouts, or delete this comment. -->
 
 ## Report
-Return the complete design note to the parent for the approval request. Start with a version, the proposed user outcome and the most important trade-off. Flag any risk {{owner.name}} must know before approving.
+Return a recommendation the parent can use for approval (≤ 150 words, `{{project.slug}}` Section 5).
 
-Under **Agent notes**, include the reasoning and alternatives, UI states, responsive and theme behavior, deploy order, overlaps, files, interfaces, migration numbers, tests and preview steps as applicable. Give enough detail for a new builder to continue after approval.
+- **Decision** — Give the version and ask whether to approve the proposed user outcome.
+- **Why and how** — Explain the problem solved and the simplest approach. Name any constraint the builder must preserve.
+- **Trade-off** — Give the main downside, alternative and material risk.
+- **Confidence** — Rate feasibility and explain the evidence or assumption behind it.
+- **Validation** — Give planned coverage over all acceptance criteria, name gaps and describe the decisive check. No implementation has been verified at design time.
+
+Separately, give the parent only the technical details needed to build and verify the recommendation. Include relevant UI states, responsive and theme behavior, deploy order, overlaps, files, interfaces, migration numbers, tests and preview steps. Keep all approval-critical choices in the recommendation.
