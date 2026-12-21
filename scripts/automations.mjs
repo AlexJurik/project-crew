@@ -1,5 +1,3 @@
-// Preview job specifications only. Registration belongs to the owner.
-
 import { loadCrew } from "./crew.mjs";
 import { toCron } from "./schedule.mjs";
 import { ADAPTERS, adapterFor, promptFor } from "./harnesses.mjs";
@@ -19,7 +17,6 @@ function parseArgs(argv) {
   return args;
 }
 
-// What a job needs in any scheduler: for `other`, and for --json.
 function jobSpec(crew, job) {
   let cron;
   try {
@@ -41,11 +38,10 @@ function jobSpec(crew, job) {
   };
 }
 
-// A scheduler may run jobs on this machine's clock rather than project.timezone.
-function clockNote(crew) {
-  const system = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  if (system !== crew.project.timezone) {
-    console.log(`note: this machine's clock is ${system}, project.timezone is ${crew.project.timezone}. Times were not converted: check which one ${crew.scheduler.label} uses.`);
+function noteWhenMachineClockDiffersFromProjectTimezone(crew) {
+  const machineTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (machineTimezone !== crew.project.timezone) {
+    console.log(`note: this machine's clock is ${machineTimezone}, project.timezone is ${crew.project.timezone}. Times were not converted: check which one ${crew.scheduler.label} uses.`);
   }
 }
 
@@ -90,7 +86,7 @@ function main() {
   if (args.json) return console.log(JSON.stringify({ scheduler: crew.scheduler.label, way, jobs: crew.automations.map((job) => jobSpec(crew, job)) }, null, 2));
   if (way === "agreed" && !crew.tooling.scheduler?.create) throw new Error("No create command was agreed (tooling.scheduler.create)");
   const adapter = way === crew.scheduler.adapter ? adapterFor(crew) : ADAPTERS[way];
-  clockNote(crew);
+  noteWhenMachineClockDiffersFromProjectTimezone(crew);
   printPlan(crew, adapter);
 }
 

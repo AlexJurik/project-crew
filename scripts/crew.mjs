@@ -1,16 +1,9 @@
-// Loads a project's crew.json and adds what the templates derive from it:
-// the enabled roles, the automations, the board's labels and the files to render.
-// Every tool-specific value comes from crew.json (`tooling`, and `board` for the board
-// tool), agreed with the owner: this file names no tool.
-
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { boardOf, PRECHECK_BUILT_IN, precheckOf, READY_STATE, STATES, stateName } from "../templates/repo/automations/board.mjs";
 import { PLACEHOLDERS, unknownPlaceholders } from "../templates/repo/automations/command-template.mjs";
 import { agentChoice, chosenAgents } from "../templates/repo/automations/worker-launch.mjs";
 
-// The catalog. A role's skills are named <slug>-<suffix>; its automation (if any)
-// runs the skill named in automation.skill and signs with automation.source.
 export const ROLES = [
   {
     key: "implementation",
@@ -76,19 +69,16 @@ const ALWAYS = [
 const IMPLEMENTATION_EXTRA = [
   { template: "repo/automations/ready-check.mjs", out: () => "automations/ready-check.mjs", copy: true },
 ];
-// A built-in precheck's own file: only for a crew whose precheck is that one.
 const builtInPrecheckFile = (name) => ({ template: `repo/automations/board-${name}.mjs`, out: () => `automations/board-${name}.mjs`, copy: true });
 const WORKER_FILES = [
   { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
   { template: "repo/automations/worker-run.mjs", out: () => "automations/worker-run.mjs", copy: true },
   { template: "repo/automations/worker.mjs", out: () => "automations/worker.mjs", copy: true },
 ];
-// The implementation role's skills that exist only with four-eyes workers.
-const WORKER_SKILLS = ["design", "build", "review"];
+const FOUR_EYES_ROLES = ["design", "build", "review"];
 export const WORKER_SHAPES = ["run", "background", "none"];
 export const TOOLING_MISSING = "Agree this crew's tooling with the owner first (SKILL.md, Tooling)";
 
-// crew.json as written, before anything is derived (what crew.lock.json stores).
 export function readCrewConfig(file) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
@@ -105,15 +95,11 @@ export function crewFromConfig(config, file = "crew.json") {
   return crew;
 }
 
-// ---- What the scripts read ---------------------------------------------------------
-
-// Every field the scripts read. `true` takes anything below it; an object lists its
-// fields; an array's one element describes each item. Anything else in a crew.json
-// is a field project-crew doesn't read (unreadFields).
 const WORKSPACE_FIELDS = { repo: true, newWorktreeFrom: true };
 const ROLE_FIELDS = { enabled: true, schedule: true, source: true, agent: true, maxIssues: true, workspace: WORKSPACE_FIELDS };
 const AGENT_FIELDS = { agent: true, model: true, effort: true, args: true };
-const SCHEMA = {
+const BOARD_FIELDS_UNDER_THEIR_OLDER_NAME = { workspace: true, team: true, teamMode: true, project: true, projectUrl: true, extraAreas: true, extraSources: true };
+const FIELDS_THE_SCRIPTS_READ = {
   crewVersion: true,
   project: { name: true, slug: true, root: true, summary: true, customers: true, goal: true, markets: true, languages: true, timezone: true },
   owner: { name: true },
@@ -121,8 +107,7 @@ const SCHEMA = {
   worktreesDir: true,
   repos: [{ folder: true, github: true, what: true, area: true, defaultBranch: true }],
   board: { tool: true, project: true, team: true, issueKey: true, shared: true, workspace: true, url: true, skill: true, states: true, reports: true, notes: { open: true, close: true }, prLinks: true, conventions: true, extraAreas: true, extraSources: true },
-  // The board block's older name, still read (board.mjs).
-  linear: { workspace: true, team: true, teamMode: true, project: true, projectUrl: true, extraAreas: true, extraSources: true },
+  linear: BOARD_FIELDS_UNDER_THEIR_OLDER_NAME,
   agents: { design: AGENT_FIELDS, build: AGENT_FIELDS, review: AGENT_FIELDS, automation: AGENT_FIELDS },
   roles: Object.fromEntries(ROLES.map((role) => [role.key, ROLE_FIELDS])),
   custom: [{ slug: true, title: true, name: true, purpose: true, delivers: true, schedule: true, proposesOnly: true, agent: true, workspace: WORKSPACE_FIELDS }],
@@ -134,24 +119,27 @@ function leafPaths(value, prefix) {
   return Object.entries(value).flatMap(([key, inner]) => leafPaths(inner, `${prefix}.${key}`));
 }
 
-function unread(value, schema, prefix) {
-  if (schema === true || value === null || typeof value !== "object") return [];
-  if (Array.isArray(schema)) return Array.isArray(value) ? value.flatMap((item, index) => unread(item, schema[0], `${prefix}[${index}]`)) : [];
+function unreadInEachItem(value, itemFields, prefix) {
+  return Array.isArray(value) ? value.flatMap((item, index) => unread(item, itemFields, `${prefix}[${index}]`)) : [];
+}
+
+function unread(value, readFields, prefix) {
+  const everythingBelowIsRead = readFields === true;
+  const hasNoFields = value === null || typeof value !== "object";
+  if (everythingBelowIsRead || hasNoFields) return [];
+  if (Array.isArray(readFields)) return unreadInEachItem(value, readFields[0], prefix);
   return Object.entries(value).flatMap(([key, inner]) => {
     const where = prefix ? `${prefix}.${key}` : key;
-    return key in schema ? unread(inner, schema[key], where) : leafPaths(inner, where);
+    return key in readFields ? unread(inner, readFields[key], where) : leafPaths(inner, where);
   });
 }
 
-// The fields of a crew.json that no script reads (fields of older templates, typos).
 export function unreadFields(config) {
-  return unread(config, SCHEMA, "");
+  return unread(config, FIELDS_THE_SCRIPTS_READ, "");
 }
 
-// ---- Validation -----------------------------------------------------------------------
-
 function validate(config, file) {
-  const required = ["project.name", "project.slug", "project.root", "owner.name", "skillsRepo.path", ...boardRequired(config, file)];
+  const required = ["project.name", "project.slug", "project.root", "owner.name", "skillsRepo.path", ...requiredBoardFields(config, file)];
   const missing = required.filter((key) => key.split(".").reduce((value, part) => value?.[part], config) === undefined);
   if (missing.length) throw new Error(`${file} is missing: ${missing.join(", ")}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(config.project.slug)) throw new Error("project.slug must be lower-case letters, digits and dashes");
@@ -165,11 +153,7 @@ function validate(config, file) {
   validateWorkspaces(config);
 }
 
-// ---- The board -------------------------------------------------------------------------
-
-// The board is `board`, or `linear` in a crew.json made before the tool was a choice.
-// There is no default tool: the owner names it.
-function boardRequired(config, file) {
+function requiredBoardFields(config, file) {
   if (config.board && config.linear) throw new Error(`${file} has both board and linear: keep board (linear is that block's older name)`);
   if (config.linear) return ["linear.team", "linear.project"];
   if (!config.board) throw new Error(`${file} is missing: board (the board tool and this project's place on it). There is no default: ask the owner.`);
@@ -200,7 +184,6 @@ function validateLinearBlock(linear) {
   }
 }
 
-// board.states renames the crew's states: { "<the crew's name>": "<the board's name>" }.
 function validateBoardStates(states) {
   if (states === undefined) return;
   if (!states || typeof states !== "object" || Array.isArray(states)) throw new Error("board.states must be { \"<state>\": \"<its name on the board>\" }");
@@ -216,7 +199,6 @@ function validateBoardNotes(notes) {
   if (!valid) throw new Error("board.notes must be { \"open\": …, \"close\"?: … }: the line that opens the agent notes, and the line that closes them when the board needs one");
 }
 
-// The board skill is <slug>-<board.skill>: it can't take a role's skill name.
 function validateBoardSkill(config) {
   const suffix = config.board.skill;
   if (suffix === undefined) return;
@@ -225,25 +207,30 @@ function validateBoardSkill(config) {
   if (taken.includes(suffix)) throw new Error(`board.skill "${suffix}" is a role's skill name: pick another`);
 }
 
-// The issue worker's precheck (ready-check.mjs): two agreed commands, or a built-in.
-// A scheduled issue worker needs one: there is no default way to ask a board.
-function validatePrecheck(config) {
-  const precheck = config.tooling.precheck;
-  if (precheck !== undefined) {
-    if (!precheck || typeof precheck !== "object" || Array.isArray(precheck)) throw new Error("tooling.precheck must be { \"working\": […], \"ready\": […] } or { \"builtIn\": … }");
-    const commands = precheck.working !== undefined || precheck.ready !== undefined;
-    if (precheck.builtIn !== undefined) {
-      if (commands) throw new Error("tooling.precheck takes commands (working, ready) or builtIn, not both");
-      if (!PRECHECK_BUILT_IN.includes(precheck.builtIn)) throw new Error(`tooling.precheck.builtIn must be one of: ${PRECHECK_BUILT_IN.join(", ")}`);
-      if (!boardOf(config).team) throw new Error(`tooling.precheck.builtIn "${precheck.builtIn}" needs board.team`);
-    } else {
-      for (const kind of ["working", "ready"]) checkTemplate(precheck[kind], "precheck", `tooling.precheck.${kind}`);
-    }
-  }
-  const implementation = normalizeRoles(config.roles ?? {}).implementation;
-  if (implementation.enabled && implementation.schedule !== "" && precheckOf(config).way === "none") {
+function validateBuiltInPrecheck(config, precheck) {
+  const hasCommandsToo = precheck.working !== undefined || precheck.ready !== undefined;
+  if (hasCommandsToo) throw new Error("tooling.precheck takes commands (working, ready) or builtIn, not both");
+  if (!PRECHECK_BUILT_IN.includes(precheck.builtIn)) throw new Error(`tooling.precheck.builtIn must be one of: ${PRECHECK_BUILT_IN.join(", ")}`);
+  if (!boardOf(config).team) throw new Error(`tooling.precheck.builtIn "${precheck.builtIn}" needs board.team`);
+}
+
+function validateAgreedPrecheck(config, precheck) {
+  if (!precheck || typeof precheck !== "object" || Array.isArray(precheck)) throw new Error("tooling.precheck must be { \"working\": […], \"ready\": […] } or { \"builtIn\": … }");
+  if (precheck.builtIn !== undefined) return validateBuiltInPrecheck(config, precheck);
+  for (const kind of ["working", "ready"]) checkTemplate(precheck[kind], "precheck", `tooling.precheck.${kind}`);
+}
+
+function requirePrecheckForScheduledIssueWorker(config) {
+  const issueWorker = normalizeRoles(config.roles ?? {}).implementation;
+  const isScheduled = issueWorker.enabled && issueWorker.schedule !== "";
+  if (isScheduled && precheckOf(config).way === "none") {
     throw new Error("tooling.precheck is missing: a scheduled issue worker asks the board what is ready before it starts an agent. Agree the two commands (working, ready) with the owner, or leave the issue worker on demand (schedule \"\").");
   }
+}
+
+function validatePrecheck(config) {
+  if (config.tooling.precheck !== undefined) validateAgreedPrecheck(config, config.tooling.precheck);
+  requirePrecheckForScheduledIssueWorker(config);
 }
 
 export function toolingMissingMessage(config, file = "crew.json") {
@@ -256,7 +243,6 @@ function isStringArray(value) {
   return Array.isArray(value) && value.every((part) => typeof part === "string");
 }
 
-// A command template: strings, and inner arrays of strings (optional groups).
 function checkTemplate(template, kind, where) {
   const valid = Array.isArray(template) && template.length && template.every((part) => typeof part === "string" || (isStringArray(part) && part.length));
   if (!valid) throw new Error(`${where} must be a non-empty array of strings (an inner array is an optional group)`);
@@ -282,8 +268,6 @@ function validateAgentTool(id, tool) {
   optionalTemplate(tool.models, "models", `${where}.models`);
 }
 
-// The issue worker needs an agreed shape: there is no default, not even one-agent mode.
-// wakesParent is only for background: under shape run nothing would wake the parent.
 function validateWorkers(config) {
   const workers = config.tooling.workers;
   if (workers === undefined) {
@@ -304,8 +288,6 @@ function validateScheduler(scheduler) {
   optionalTemplate(scheduler.list, "list", "tooling.scheduler.list");
 }
 
-// The machine layer every crew needs (automations/platform.mjs): what it was written
-// for and how it works, as recorded when it was generated.
 function validatePlatform(platform) {
   const generate = "generate automations/platform.mjs for this machine (references/platform.md) and record it";
   if (!platform || typeof platform !== "object") throw new Error(`tooling.platform is missing: ${generate}`);
@@ -329,9 +311,7 @@ function validateTooling(tooling) {
 }
 
 function fourEyesOn(config) {
-  const implementation = config.roles?.implementation;
-  const enabled = implementation === true || Boolean(implementation?.enabled);
-  return enabled && (config.tooling.workers?.shape ?? "none") !== "none";
+  return isEnabled(config.roles?.implementation) && (config.tooling.workers?.shape ?? "none") !== "none";
 }
 
 function hasJobs(config) {
@@ -343,13 +323,11 @@ function isEnabled(given) {
   return given === true || Boolean(given?.enabled);
 }
 
-// The choices that must be made: design, build and review with four eyes, the
-// scheduled jobs' agent when there are jobs, and every job's own agent.
 function requiredChoices(config) {
   const agents = chosenAgents(config);
-  const roles = [...(fourEyesOn(config) ? ["design", "build", "review"] : []), ...(hasJobs(config) ? ["automation"] : [])];
-  const given = Object.keys(config.agents ?? {}).filter((role) => role in agents && !roles.includes(role));
-  return [...[...roles, ...given].map((role) => [`agents.${role}`, agents[role]]), ...jobAgentOverrides(config)];
+  const rolesThatNeedAnAgent = [...(fourEyesOn(config) ? FOUR_EYES_ROLES : []), ...(hasJobs(config) ? ["automation"] : [])];
+  const otherRolesGivenAnAgent = Object.keys(config.agents ?? {}).filter((role) => role in agents && !rolesThatNeedAnAgent.includes(role));
+  return [...[...rolesThatNeedAnAgent, ...otherRolesGivenAnAgent].map((role) => [`agents.${role}`, agents[role]]), ...jobAgentOverrides(config)];
 }
 
 function validateChoices(config) {
@@ -409,17 +387,13 @@ function validateJobNames(crew) {
   if (twice.length) throw new Error(`Two jobs share a name: ${twice.join(", ")}. Give a custom role its own name in crew.json.`);
 }
 
-// Labels can be a shared board's: an Area and a Source can't have the same name.
 function validateLabels(crew) {
   const clash = crew.labels.areas.filter((area) => crew.labels.sources.includes(area));
   if (clash.length) throw new Error(`Area and Source labels share a name: ${clash.join(", ")}. Rename the Area in crew.json.`);
 }
 
-// ---- What the templates see -----------------------------------------------------------
-
-// Text the templates print. Missing ones render as FILL markers, so check.mjs finds them.
-const PROJECT_TEXT = ["summary", "customers", "goal", "markets", "languages"];
-const TOOLING_TEXT = ["os", "browser", "board"];
+const PROJECT_TEXT_LEFT_TO_FILL_WHEN_MISSING = ["summary", "customers", "goal", "markets", "languages"];
+const TOOLING_TEXT_LEFT_TO_FILL_WHEN_MISSING = ["os", "browser", "board"];
 
 function fillMarker(key) {
   return `<!-- FILL: ${key} -->`;
@@ -427,7 +401,7 @@ function fillMarker(key) {
 
 function withDefaults(config) {
   const project = { timezone: "UTC", ...config.project };
-  for (const key of PROJECT_TEXT) project[key] ??= fillMarker(`project.${key}`);
+  for (const key of PROJECT_TEXT_LEFT_TO_FILL_WHEN_MISSING) project[key] ??= fillMarker(`project.${key}`);
   const worktreesDir = config.worktreesDir ?? path.join(config.project.root, "wt");
   return {
     ...config,
@@ -447,8 +421,6 @@ function withDefaults(config) {
   };
 }
 
-// The board as the templates print it: the board skill's full name, the shape of an
-// issue ID, and the states the board calls differently.
 function describeBoard(config) {
   const board = boardOf(config);
   return {
@@ -461,7 +433,6 @@ function describeBoard(config) {
   };
 }
 
-// The precheck as ops.md prints it.
 function describePrecheck(config) {
   const precheck = precheckOf(config);
   if (precheck.way === "commands") return { ...precheck, text: `asks the board with the agreed commands (working: \`${templateText(precheck.working)}\`; ready: \`${templateText(precheck.ready)}\`)` };
@@ -469,15 +440,17 @@ function describePrecheck(config) {
   return { ...precheck, text: "none agreed (the issue worker runs on demand)" };
 }
 
-// tooling.board is how agents reach the board (tooling.linear is its older name).
+export function boardReach(tooling) {
+  const reachUnderItsOlderName = tooling.linear;
+  return tooling.board ?? reachUnderItsOlderName;
+}
+
 function withToolingDefaults(tooling) {
-  const agreed = { ...tooling, board: tooling.board ?? tooling.linear };
-  const text = Object.fromEntries(TOOLING_TEXT.map((key) => [key, agreed[key] ?? fillMarker(`tooling.${key}`)]));
+  const agreed = { ...tooling, board: boardReach(tooling) };
+  const text = Object.fromEntries(TOOLING_TEXT_LEFT_TO_FILL_WHEN_MISSING.map((key) => [key, agreed[key] ?? fillMarker(`tooling.${key}`)]));
   return { ...tooling, ...text, gitHost: tooling.gitHost ?? "gh", skillDirs: tooling.skillDirs ?? [], instructionFiles: tooling.instructionFiles ?? [], workers: { shape: "none", wakesParent: false, ...tooling.workers } };
 }
 
-// Each agent as the templates print it: the agent, and the model and effort the
-// owner chose, or "its default model" when none was chosen.
 function describeAgents(config) {
   return Object.fromEntries(Object.entries(chosenAgents(config)).map(([role, choice]) => [role, describeAgent(choice)]));
 }
@@ -495,13 +468,11 @@ function jobAgent(crew, override) {
   return { agent, ownAgent: agent.label !== crew.agents.automation.label };
 }
 
-// A command template as one line for the reference: an optional group in [brackets].
 export function templateText(template) {
   if (!template) return "";
   return template.map((part) => (Array.isArray(part) ? `[${part.join(" ")}]` : part)).join(" ");
 }
 
-// The agreed commands, as the reference file prints them.
 function describeTooling(tooling) {
   const agents = Object.entries(tooling.agents).map(([id, tool]) => ({
     id,
@@ -534,8 +505,6 @@ function withDerived(config) {
   return crew;
 }
 
-// The four-eyes workers: on, and how they run (the agreed shape). Off without the
-// implementation role or with shape "none" (one-agent mode).
 function describeFourEyes(config, roles) {
   const { shape, wakesParent } = config.tooling.workers;
   const on = roles.implementation.enabled && shape !== "none";
@@ -547,9 +516,8 @@ function normalizeRoles(roles) {
     const given = roles[role.key];
     const enabled = given === true || Boolean(given?.enabled);
     const schedule = given?.schedule ?? role.automation?.schedule;
-    // The Source label (and comment prefix) can be renamed when a shared board
-    // already uses the default name for something else, such as an Area.
-    const source = given?.source ?? role.automation?.source ?? null;
+    const sourceRenamedForThisBoard = given?.source;
+    const source = sourceRenamedForThisBoard ?? role.automation?.source ?? null;
     const settings = { ...role.defaults, ...(typeof given === "object" ? given : {}) };
     return [role.key, { ...settings, enabled, schedule, source }];
   }));
@@ -559,9 +527,8 @@ function describeRole(crew, role) {
   return { key: role.key, title: role.title, skills: roleSkills(crew, role).map((suffix) => `${crew.project.slug}-${suffix}`) };
 }
 
-// A role's skill suffixes; in one-agent mode the issue worker has no worker skills.
 function roleSkills(crew, role) {
-  if (role.key === "implementation" && !crew.fourEyes.on) return role.skills.filter((suffix) => !WORKER_SKILLS.includes(suffix));
+  if (role.key === "implementation" && !crew.fourEyes.on) return role.skills.filter((suffix) => !FOUR_EYES_ROLES.includes(suffix));
   return role.skills;
 }
 
@@ -589,7 +556,6 @@ function jobWorkspace(crew, workspace) {
   return { repo: workspace.repo, workdir: forward(path.resolve(crew.paths.root, workspace.repo)), newWorktreeFrom: workspace.newWorktreeFrom ?? null };
 }
 
-// The way to run a job that any scheduler running a command can call.
 function runCommand(crew, job) {
   return `node "${forward(crew.skillsRepo.path)}/automations/run-job.mjs" ${job.skill} --name "${job.name}"${job.precheck ? " --precheck" : ""}${agentFlags(job)}${workspaceFlags(job)}`;
 }
@@ -605,22 +571,19 @@ function agentFlags(job) {
   return ` --agent ${agent}${model ? ` --model ${model}` : ""}${effort ? ` --effort ${effort}` : ""}`;
 }
 
-// The scheduler as the reference names it, how to run a job now and where its past
-// runs are: what the owner agreed (tooling.scheduler), else run-job.mjs and its logs.
 function describeScheduler(crew) {
   const agreed = crew.tooling.scheduler ?? {};
-  const runJob = `\`node "${crew.paths.skills}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`;
-  const logs = `the logs in \`~/.project-crew/logs/${crew.project.slug}/<skill>/\``;
+  const runJobByHand = `\`node "${crew.paths.skills}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`;
+  const runJobLogs = `the logs in \`~/.project-crew/logs/${crew.project.slug}/<skill>/\``;
   const adapter = agreed.create ? "agreed" : "by hand";
-  return { label: agreed.label ?? "nobody (jobs are run by hand)", adapter, runNow: agreed.runNow ?? runJob, history: agreed.history ?? logs };
+  return { label: agreed.label ?? "nobody (jobs are run by hand)", adapter, runNow: agreed.runNow ?? runJobByHand, history: agreed.history ?? runJobLogs };
 }
 
-// Every enabled role that signs its comments gets a Source label, scheduled or not:
-// a role run only by hand still files issues with it.
 function buildSourceLabels(crew) {
   const scheduled = new Map(crew.automations.map((automation) => [automation.source, automation.name]));
   const describe = (source, title) => (scheduled.has(source) ? `the scheduled job "${scheduled.get(source)}"` : `the ${title} role, run by hand`);
-  const builtIn = ROLES.filter((role) => crew.roles[role.key].enabled && crew.roles[role.key].source)
+  const signsItsComments = (role) => crew.roles[role.key].enabled && crew.roles[role.key].source;
+  const builtIn = ROLES.filter(signsItsComments)
     .map((role) => ({ name: crew.roles[role.key].source, what: describe(crew.roles[role.key].source, role.title.toLowerCase()) }));
   const custom = crew.custom.map((role) => ({ name: role.slug, what: describe(role.slug, role.title.toLowerCase()) }));
   const extra = crew.board.extraSources.map(({ name, what }) => ({ name, what }));
@@ -647,12 +610,10 @@ export function plannedFiles(crew) {
     files.push({ template: "skills/custom/SKILL.md", out: () => `${role.skill}/SKILL.md`, item: role });
   }
   const planned = files.map((file) => ({ ...file, out: file.out(crew) }));
-  return [...planned, ...instructionFiles(crew)];
+  return [...planned, ...agreedInstructionFilesWrittenAsTheyAre(crew)];
 }
 
-// The workspace instruction files the owner agreed (tooling.instructionFiles), written
-// as they are.
-function instructionFiles(crew) {
+function agreedInstructionFilesWrittenAsTheyAre(crew) {
   return crew.tooling.instructionFiles.map((entry) => ({ template: "tooling.instructionFiles", inline: entry.text, out: forward(entry.path), workspace: true }));
 }
 

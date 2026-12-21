@@ -1,15 +1,8 @@
-// Reads a job's schedule (a 5-field cron or a simple RRULE) and converts it to cron,
-// the neutral form the job specs carry next to the schedule as written.
-//
-// Supported: cron with `*`, `*/n`, `a`, `a-b`, `a-b/n` and lists in the minute, hour
-// and weekday fields (day of month and month are kept as written); RRULE with FREQ=DAILY or WEEKLY, BYDAY (plain day codes), BYHOUR and
-// BYMINUTE. Anything else is refused with a message, so the job is made by hand.
-
 const DAY_CODES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const DAY_NAMES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+const DAYS_IN_A_WEEK = 7;
 
-// -> { cron, minutes, hours, weekdays } with weekdays 0 (Sunday) to 6.
 export function parseSchedule(text) {
   const schedule = String(text).trim();
   return /^FREQ=/i.test(schedule) ? parseRrule(schedule) : parseCron(schedule);
@@ -23,7 +16,7 @@ function parseCron(schedule) {
     cron: schedule,
     minutes: expand(minute, 0, 59),
     hours: expand(hour, 0, 23),
-    weekdays: [...new Set(expand(weekday.toUpperCase(), 0, 7, DAY_NAMES).map((day) => day % 7))].sort((a, b) => a - b),
+    weekdays: [...new Set(expand(weekday.toUpperCase(), 0, DAYS_IN_A_WEEK, DAY_NAMES).map((day) => day % DAYS_IN_A_WEEK))].sort((a, b) => a - b),
   };
 }
 
@@ -59,7 +52,7 @@ function parseRrule(schedule) {
   const minutes = numbers(parts.BYMINUTE ?? "0", 0, 59, schedule);
   const hours = numbers(parts.BYHOUR, 0, 23, schedule);
   const sortedDays = [...new Set(weekdays)].sort((a, b) => a - b);
-  const dayField = sortedDays.length === 7 ? "*" : sortedDays.join(",");
+  const dayField = sortedDays.length === DAYS_IN_A_WEEK ? "*" : sortedDays.join(",");
   return { cron: `${minutes.join(",")} ${hours.join(",")} * * ${dayField}`, minutes, hours, weekdays: sortedDays };
 }
 
@@ -69,7 +62,6 @@ function numbers(list, min, max, schedule) {
   return [...new Set(values)].sort((a, b) => a - b);
 }
 
-// The 5-field cron form: cron as given, an RRULE converted.
 export function toCron(text) {
   return parseSchedule(text).cron;
 }

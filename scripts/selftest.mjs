@@ -1,22 +1,3 @@
-// Checks the templates and scripts end to end on a throwaway project, with made-up
-// tooling (agent-a, a stand-in runner): no real agent runs.
-// 1. renders the example crew and expects only FILL markers to be left,
-// 2. fills one section by hand, commits, enables another role,
-// 3. runs update.mjs and expects the role merged in and the hand-written text kept,
-// 4. converts schedules, and plans the jobs without creating any,
-// 5. renders crews whose workers have each shape (run, background, none),
-// 6. renders the crew on another board tool and with the older `linear` block,
-// 7. checks the machine-layer guards (loadPlatform, update.mjs, check.mjs,
-//    ready-check.mjs), the install link and that no file names an agent, runner,
-//    model or operating system's own command (neutral.mjs).
-// With a machine layer (--platform <platform.mjs>, or CREW_PLATFORM) it also runs
-// platform-check.mjs on it and every check that starts a command: worker-launch.mjs,
-// worker-run.mjs, run-job.mjs, ready-check.mjs against stand-in board commands, and
-// tooling.mjs which/check against stand-ins the layer's writeLauncher writes.
-// Without one it says those were skipped.
-// Run it after changing a template or a script:
-//   node scripts/selftest.mjs [--platform <platform.mjs>]
-
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
@@ -28,7 +9,9 @@ import { checkPlatform } from "./platform-check.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE = path.join(HERE, "..", "templates", "crew.example.json");
 const HAND_WRITTEN = "   - Brightdesk has no phone support.";
-// The machine layer the command checks run on, or undefined: they are skipped.
+const COMMIT_THAT_IS_GONE_FROM_GIT = "deadbeef00000000000000000000000000000000";
+const SHIPPED_SCRIPT_FOLDERS = ["bin", "scripts", path.join("templates", "repo", "automations")];
+const COMMENT = /^\s*(\/\/|\/\*|\*\/)|[;,{})\]]\s+\/\/\s/;
 const PLATFORM_FILE = platformArgument(process.argv.slice(2)) ?? process.env.CREW_PLATFORM;
 const SKIPPED = "skipped: the checks that start a command (platform-check.mjs, worker-launch.mjs, worker-run.mjs, run-job.mjs, ready-check.mjs precheck commands, tooling.mjs which/check) need a machine layer: node scripts/selftest.mjs --platform <platform.mjs>";
 
@@ -132,8 +115,6 @@ function neutralHits(target) {
   return result.status === 0 ? [] : result.stdout.trim().split("\n");
 }
 
-// ---- Command templates ------------------------------------------------------------
-
 function checkCommandTemplates() {
   const template = ["tool", "go", ["--model", "{model}"], ["--effort", "{effort}"], "{args}"];
   assert(expand(template, { model: "m", effort: "", args: ["--x"] }, PLACEHOLDERS.run).join(" ") === "tool go --model m --x", "an optional group with an empty placeholder is dropped, {args} spreads");
@@ -146,8 +127,6 @@ function checkCommandTemplates() {
   assert(commandLine(["/made up/say", "a b", "", "c"]) === '"/made up/say" "a b" "" c', "commandLine shows a program path with a space, and empty arguments, quoted");
 }
 
-// A program in a folder with a space (a folder like "Program Files") starts, with its
-// arguments intact.
 async function checkProgramPath(root, platform) {
   const bin = path.join(root, "program files");
   mkdirSync(bin, { recursive: true });
@@ -156,8 +135,6 @@ async function checkProgramPath(root, platform) {
   const result = await commandRunner(platform).runCommand([program, "a b", "c"], { timeoutMs: 30_000 });
   assert(result.code === 0 && result.stdout.trim() === "a b|c", "a program in a folder with a space starts, with its arguments intact");
 }
-
-// ---- Validation ---------------------------------------------------------------------
 
 function checkValidation(crew, root) {
   const withAgents = (agents) => ({ ...crew, agents: { ...crew.agents, ...agents } });
@@ -178,7 +155,6 @@ function checkValidation(crew, root) {
   assert(refused({ ...crew, tooling: { ...crew.tooling, workers: undefined } }, root, "tooling.workers is missing"), "the issue worker without an agreed worker shape is refused: no silent one-agent mode");
 }
 
-// A crew made before tooling: update stops and lists the fields it no longer reads.
 function checkNoTooling(crew, root) {
   const repo = path.join(root, "old-crew");
   mkdirSync(repo, { recursive: true });
@@ -192,8 +168,6 @@ function checkNoTooling(crew, root) {
   assert(update.output.includes("legacyRunner.command") && update.output.includes("roles.implementation.shape"), "update lists the fields project-crew doesn't read");
   assert(refused(old, root, "has no tooling"), "render refuses a crew without tooling too");
 }
-
-// ---- Jobs, Sources, schedulers -----------------------------------------------------
 
 function checkJobAgents(crew, root) {
   const digest = `${crew.project.name} daily digest`;
@@ -298,8 +272,6 @@ function checkSchedulers(crew, root) {
   assert(none.read("ops").includes("nobody (jobs are run by hand)"), "without a scheduler the jobs are run by hand");
 }
 
-// ---- The board: another tool, the older linear block, the precheck -----------------
-
 const OTHER_BOARD = {
   tool: "Trackly",
   project: "BRIGHT",
@@ -315,7 +287,6 @@ function otherBoardCrew(crew) {
   return { ...clone(crew), board: clone(OTHER_BOARD), tooling: { ...clone(crew.tooling), board: "the Trackly command line", precheck: clone(QUEUE_COMMANDS) } };
 }
 
-// The crew as a crew.json written before the board tool was a choice.
 function linearBlockCrew(crew, teamMode) {
   const { board, tooling, ...rest } = clone(crew);
   const { board: reach, precheck, ...otherTooling } = tooling;
@@ -397,8 +368,7 @@ function checkBoards(crew, root) {
   checkBoardValidation(crew, root);
 }
 
-// ready-check.mjs with the agreed commands: a stand-in `queue` answers for the board.
-const QUEUE_SCRIPT = `import { appendFileSync } from "node:fs";
+const STAND_IN_BOARD_QUEUE_PROGRAM = `import { appendFileSync } from "node:fs";
 const [kind, ...rest] = process.argv.slice(2);
 if (process.env.QUEUE_FAIL === kind) { console.error("board unreachable"); process.exit(3); }
 appendFileSync(process.env.QUEUE_LOG, [kind, ...rest].join("|") + "\\n");
@@ -410,8 +380,6 @@ function readyCheck(out, env) {
   return runScript(path.join(out, "automations", "ready-check.mjs"), [], env);
 }
 
-// A rendered crew on the other board whose ready-check.mjs runs: with the machine
-// layer under test copied in.
 function precheckCrew(crew, root, name, change) {
   const shaped = renderVariant(otherBoardCrew(fixtureCrew(crew)), root, name, change);
   copyFileSync(PLATFORM_FILE, path.join(shaped.out, "automations", "platform.mjs"));
@@ -439,27 +407,20 @@ function checkPrecheck(crew, root, standIn) {
   assert(/dry\s+tooling\.precheck\.ready\s+queue ready/.test(dry.stdout) && /info\s+board\s+Trackly, project BRIGHT \(skill brightdesk-tracker\)/.test(dry.stdout), "tooling.mjs check shows the board and previews its precheck commands");
 }
 
-// The built-in precheck starts no program, so it needs no machine layer. An empty
-// home holds no key file.
 function checkBuiltInPrecheck(crew, root) {
   const builtIn = renderVariant(linearBlockCrew(crew), root, "precheck-built-in");
-  const home = path.join(root, "precheck-home");
-  const { LINEAR_API_KEY, ...env } = process.env;
-  const keyless = readyCheck(builtIn.out, { ...env, HOME: home, USERPROFILE: home });
+  const homeWithoutAKeyFile = path.join(root, "precheck-home");
+  const { LINEAR_API_KEY, ...envWithoutTheKey } = process.env;
+  const keyless = readyCheck(builtIn.out, { ...envWithoutTheKey, HOME: homeWithoutAKeyFile, USERPROFILE: homeWithoutAKeyFile });
   assert(keyless.status === 2 && keyless.stderr.includes("No Linear API key"), "the built-in precheck of a linear block loads without a machine layer, and stops without its API key");
 }
 
-// Precheck commands with a machine layer for another osType: the skills checkout is
-// synced first, so a fixed layer arrives for the next run, then it exits 2. The osType
-// is refused before anything is imported.
 function checkPrecheckWithoutMachine(crew, root) {
   const other = renderVariant(otherBoardCrew(fixtureCrew(crew)), root, "precheck-other-machine", (config) => ({ ...config, tooling: { ...config.tooling, platform: { osType: "OtherOS", about: "made up" } } }));
   const result = readyCheck(other.out, process.env);
   assert(result.status === 2 && result.stderr.includes("could not use the machine layer") && result.stderr.includes("written for OtherOS"), "ready-check.mjs with precheck commands and a machine layer for another osType exits 2 and says why");
   assert(result.stdout.includes("skills: "), "ready-check.mjs syncs the skills checkout when it can't use the machine layer");
 }
-
-// ---- Rendered crews: run, background, none -----------------------------------------
 
 const FIXTURE_TOOLING = {
   os: "my-os 1.0",
@@ -579,13 +540,7 @@ function checkRenderedNeutral(trees) {
   assert(!hits.length, `no rendered tree names an agent, runner or model${hits.length ? `: ${hits.slice(0, 3).join("; ")}` : ""}`);
 }
 
-// ---- Stand-ins -----------------------------------------------------------------------
-
-// agent-a: answers --version, lists models ("models"), rejects --model gone, sleeps
-// STANDIN_SLEEP_MS, prints STANDIN_REPLY (or writes it to --report-file), logs each
-// run, writes its pid to STANDIN_PID_FILE, its folder to STANDIN_CWD_FILE, and its
-// branch and that branch's upstream to STANDIN_UPSTREAM_FILE, when each is set.
-const AGENT_SCRIPT = `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+const STAND_IN_AGENT_PROGRAM = `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const args = process.argv.slice(2);
 const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
@@ -607,9 +562,7 @@ setTimeout(() => {
 }, Number(process.env.STANDIN_SLEEP_MS ?? 0));
 `;
 
-// runner: a stand-in background runner. start prints an id; status exits 5 while
-// RUNNER_STATE says "running", 3 for "broken", else prints the report; send logs.
-const RUNNER_SCRIPT = `import { appendFileSync, existsSync, readFileSync } from "node:fs";
+const STAND_IN_BACKGROUND_RUNNER_PROGRAM = `import { appendFileSync, existsSync, readFileSync } from "node:fs";
 const [command, ...rest] = process.argv.slice(2);
 appendFileSync(process.env.RUNNER_CALLS, [command, ...rest].join(" ") + "\\n");
 if (command === "start") { console.log("starting"); console.log("runner-7"); process.exit(0); }
@@ -620,14 +573,12 @@ if (state === "broken") process.exit(3);
 console.log("REPORT from the runner");
 `;
 
-// The stand-ins are launchers the machine layer writes, on the inherited PATH with
-// their own folder first.
 function standIns(root, platform) {
   const bin = path.join(root, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(path.join(bin, "agent.mjs"), AGENT_SCRIPT);
-  writeFileSync(path.join(bin, "runner.mjs"), RUNNER_SCRIPT);
-  writeFileSync(path.join(bin, "queue.mjs"), QUEUE_SCRIPT);
+  writeFileSync(path.join(bin, "agent.mjs"), STAND_IN_AGENT_PROGRAM);
+  writeFileSync(path.join(bin, "runner.mjs"), STAND_IN_BACKGROUND_RUNNER_PROGRAM);
+  writeFileSync(path.join(bin, "queue.mjs"), STAND_IN_BOARD_QUEUE_PROGRAM);
   platform.writeLauncher(bin, "agent-a", path.join(bin, "agent.mjs"));
   platform.writeLauncher(bin, "runner", path.join(bin, "runner.mjs"));
   platform.writeLauncher(bin, "queue", path.join(bin, "queue.mjs"));
@@ -652,14 +603,14 @@ function runScript(file, args, env) {
   return spawnSync(process.execPath, [file, ...args], { encoding: "utf8", env, timeout: 60_000 });
 }
 
-
-// ---- worker-launch.mjs ----------------------------------------------------------------
-
-// A rendered crew whose scripts run: with the machine layer under test copied in.
 function launchCrew(crew, root, name, agents, tooling = {}) {
   const shaped = renderVariant(fixtureCrew(crew, tooling), root, name, (config) => ({ ...config, project: { ...config.project, root }, agents: { ...config.agents, ...agents } }));
   copyFileSync(PLATFORM_FILE, path.join(shaped.out, "automations", "platform.mjs"));
   return shaped;
+}
+
+function editCrewJsonAfterRendering(shaped, change) {
+  writeFileSync(path.join(shaped.out, "crew.json"), JSON.stringify(change(shaped.config)));
 }
 
 function checkLaunch(crew, root, standIn) {
@@ -678,9 +629,8 @@ function checkLaunch(crew, root, standIn) {
   assert(launch("review").status === 4, "an agent whose command isn't found exits 4");
   const calls = standIn.calls();
   assert(launch("design").status === 0 && standIn.calls() === calls, "a checked pick isn't checked again within a day");
-  // crew.json edited by hand after rendering: the scripts read it at run time.
   const unchosen = launchCrew(crew, root, "launch-unchosen", {});
-  writeFileSync(path.join(unchosen.out, "crew.json"), JSON.stringify({ ...unchosen.config, agents: { ...unchosen.config.agents, automation: { agent: "agent-q" } } }));
+  editCrewJsonAfterRendering(unchosen, (config) => ({ ...config, agents: { ...config.agents, automation: { agent: "agent-q" } } }));
   assert(launch("automation", {}, unchosen.out).status === 2, "an agent that isn't in tooling.agents exits 2");
   const listed = launchCrew(crew, root, "launch-list", { design: { agent: "agent-a", model: "small" }, build: { agent: "agent-a", model: "gone" } }, { agents: { "agent-a": { ...FIXTURE_TOOLING.agents["agent-a"], models: ["agent-a", "models"] } } });
   const runs = standIn.calls();
@@ -690,22 +640,17 @@ function checkLaunch(crew, root, standIn) {
   checkSlowProbe(launch, root);
 }
 
-// A check past CREW_PROBE_TIMEOUT_SECONDS stops the agent and everything under it (the
-// agent may run under a launcher's shell, which alone isn't enough to stop). An empty
-// home means no cached check, so the stand-in is run again.
 function checkSlowProbe(launch, root) {
   const pidFile = path.join(root, "probe-agent.pid");
-  const home = path.join(root, "slow-home");
+  const homeWithoutCachedChecks = path.join(root, "slow-home");
   const started = Date.now();
-  const slow = launch("design", { HOME: home, USERPROFILE: home, CREW_PROBE_TIMEOUT_SECONDS: "2", STANDIN_SLEEP_MS: "30000", STANDIN_PID_FILE: pidFile });
+  const slow = launch("design", { HOME: homeWithoutCachedChecks, USERPROFILE: homeWithoutCachedChecks, CREW_PROBE_TIMEOUT_SECONDS: "2", STANDIN_SLEEP_MS: "30000", STANDIN_PID_FILE: pidFile });
   const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
   const leftBehind = pid > 0 && isAlive(pid);
   if (leftBehind) process.kill(pid);
   assert(slow.status === 2 && Date.now() - started < 25_000 && slow.stderr.includes("past the limit"), "a model check past its time limit gives up and says why, before its agent would have ended");
   assert(pid > 0 && !leftBehind, "a model check past its time limit leaves no agent process behind");
 }
-
-// ---- worker-run.mjs ----------------------------------------------------------------------
 
 function checkRunWorkers(crew, root, standIn) {
   const fileAgent = { run: ["agent-a", "run", "--prompt-file", "{promptFile}", "--report-file", "{reportFile}"], prompt: "file", report: "file" };
@@ -775,10 +720,9 @@ function checkBackgroundWorkers(crew, root, standIn) {
   checkLateBackgroundLook(script, brief, env, setState);
 }
 
-// Past the time limit the runner is still asked once: a report that came in before the
-// parent looked is kept; a worker still running then is a timeout.
 function checkLateBackgroundLook(script, brief, env, setState) {
-  const late = { ...env, CREW_WORKER_TIMEOUT_MINUTES: "0.00001" }; // 0.6 ms: past it before wait looks, however fast the machine
+  const limitAlreadyPassedWhenWaitLooks = "0.00001";
+  const late = { ...env, CREW_WORKER_TIMEOUT_MINUTES: limitAlreadyPassedWhenWaitLooks };
   setState("running");
   const first = runScript(script, ["start", "--issue", "SAM-4", "--role", "build", "--agent", "agent-a", "--brief", brief], late).stdout.trim();
   const second = runScript(script, ["start", "--issue", "SAM-4", "--role", "review", "--agent", "agent-a", "--brief", brief], late).stdout.trim();
@@ -789,10 +733,6 @@ function checkLateBackgroundLook(script, brief, env, setState) {
   assert(kept.status === 0 && kept.stdout.includes("REPORT from the runner"), "past the limit the runner is asked once more, so a report that came in is kept");
 }
 
-// ---- run-job.mjs -------------------------------------------------------------------------
-
-// run-job.mjs runs the agent to its end; past CREW_JOB_TIMEOUT_MINUTES it stops the
-// agent and everything under it.
 function checkRunJob(crew, root, standIn) {
   const jobs = launchCrew(crew, root, "run-job", {});
   const script = path.join(jobs.out, "automations", "run-job.mjs");
@@ -864,7 +804,6 @@ function checkRunJobWorkspace(crew, root, standIn) {
   assert(broken.status === 1 && broken.folder === "", "a worktree that can't be made stops the run with exit 1 before the agent starts");
 }
 
-// Worktrees and branches as earlier runs of the job left them, one per state.
 function earlierRuns(repo, root, skill) {
   const run = (stamp) => {
     const folder = path.join(root, "wt", `${skill}-${stamp}`);
@@ -910,8 +849,6 @@ function checkWorktreeCleanup(repo, skill, earlier, freshFolder) {
   assert(existsSync(kept) && readFileSync(kept, "utf8") === "keep\n","removing a worktree with a linked node_modules leaves the linked folder's files");
 }
 
-// ---- tooling.mjs, check.mjs, neutral.mjs -----------------------------------------------
-
 function checkDetect(root) {
   const detected = JSON.parse(run("tooling.mjs", ["detect", "--json"]));
   assert(["os", "osType", "shell", "timezone", "node"].every((key) => key in detected) && detected.osType === os.type(), "tooling.mjs detect --json has os, osType, shell, timezone and node");
@@ -947,10 +884,6 @@ function checkLockSnapshot(root) {
   assert(findings.length === 1 && findings[0].includes(path.join("demo", "SKILL.md")), "check.mjs still reports a FILL marker in a skill file");
 }
 
-// A lock whose baseFiles came from uncommitted templates: here a snapshot that already
-// holds the hand-written line, as when a crew's change was rendered from a project-crew
-// working copy before it was committed. Merging on it would put the FILL marker back.
-// update.mjs sets it aside and renders the base from the commit (JA-256).
 function checkUncommittedSnapshot(crew, skills, parent) {
   const lockPath = path.join(skills, "crew.lock.json");
   const head = git(["-C", path.join(HERE, ".."), "rev-parse", "HEAD"]).trim();
@@ -958,7 +891,7 @@ function checkUncommittedSnapshot(crew, skills, parent) {
   lock.baseFiles[`${crew.project.slug}/SKILL.md`] = readFileSync(parent, "utf8");
   const withCommit = (commit) => writeFileSync(lockPath, JSON.stringify({ ...lock, crewCommit: `${commit}+uncommitted` }, null, 2));
 
-  withCommit("deadbeef00000000000000000000000000000000");
+  withCommit(COMMIT_THAT_IS_GONE_FROM_GIT);
   const gone = run("update.mjs", [skills]);
   assert(gone.includes("rendered from uncommitted project-crew templates") && gone.includes("can't be repeated") && gone.includes("compare by hand"), "update leaves files to compare by hand when an uncommitted snapshot's commit is gone");
 
@@ -966,6 +899,20 @@ function checkUncommittedSnapshot(crew, skills, parent) {
   const report = run("update.mjs", [skills, "--write"]);
   assert(report.includes("rendered from uncommitted project-crew templates") && report.includes(`unchanged                  ${parent}`), "update warns about a snapshot of uncommitted templates and renders the base from the commit");
   assert(readFileSync(parent, "utf8").includes(HAND_WRITTEN), "update keeps hand-written text a snapshot of uncommitted templates would have undone");
+}
+
+function commentsIn(file) {
+  return readFileSync(file, "utf8").split(/\r?\n/)
+    .map((line, index) => ({ line, where: `${path.relative(path.join(HERE, ".."), file)}:${index + 1}` }))
+    .filter(({ line }) => COMMENT.test(line))
+    .map(({ where }) => where);
+}
+
+function checkScriptsExplainThemselves() {
+  const scripts = SHIPPED_SCRIPT_FOLDERS.map((folder) => path.join(HERE, "..", folder))
+    .flatMap((folder) => readdirSync(folder).filter((name) => name.endsWith(".mjs")).map((name) => path.join(folder, name)));
+  const comments = scripts.flatMap(commentsIn);
+  assert(scripts.length > 0 && !comments.length, `no shipped script carries a comment: names say what a comment would${comments.length ? ` (${comments.slice(0, 5).join(", ")})` : ""}`);
 }
 
 function checkNeutral(root) {
@@ -1002,8 +949,6 @@ function checkPackageCli(crew, root) {
   checkInstallLink(cli, root);
 }
 
-// install --link links the source folder; uninstall removes the link and never what
-// it points at.
 function checkInstallLink(cli, root) {
   const targetDir = path.join(root, "linked-skills");
   const linked = path.join(targetDir, "project-crew");
@@ -1013,8 +958,6 @@ function checkInstallLink(cli, root) {
   const unins = spawnSync(process.execPath, [cli, "uninstall", "--dir", targetDir], { encoding: "utf8" });
   assert(unins.status === 0 && !existsSync(linked) && existsSync(source), "project-crew uninstall removes the link and leaves the source folder in place");
 }
-
-// ---- The machine layer: loading it, and the scripts that need it --------------------
 
 const STUB_PLATFORM = "export function findProgram() {}\nexport function start() {}\nexport function stop() {}\nexport function writeLauncher() {}\n";
 
@@ -1049,9 +992,6 @@ async function checkPlatformLoading(root) {
   assert(check.failed && check.output.includes("doesn't export"), "platform-check.mjs refuses a machine layer without the four exports");
 }
 
-// A job whose machine layer can't be used still syncs first (the sync needs only git),
-// then stops with the reason in its log. No layer is needed to check it: the osType
-// is refused before anything is imported.
 function checkRunJobWithoutMachine(crew, root) {
   const jobs = renderVariant(fixtureCrew(crew), root, "run-job-other-machine");
   const config = { ...jobs.config, tooling: { ...jobs.config.tooling, platform: { osType: "OtherOS", about: "made up" } } };
@@ -1097,8 +1037,21 @@ async function checkShapes(crew, root) {
   checkPrecheckWithoutMachine(crew, root);
   checkPackageCli(crew, root);
   checkNeutral(root);
+  checkScriptsExplainThemselves();
   if (PLATFORM_FILE) await checkCommands(crew, root);
   else console.log(`\n${SKIPPED}`);
+}
+
+function recordCrewCommitOfASquashedAndDeletedBranch(lockPath, skills) {
+  const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+  writeFileSync(lockPath, JSON.stringify({ ...lock, crewCommit: COMMIT_THAT_IS_GONE_FROM_GIT }, null, 2));
+  git(["commit", "-qam", "simulate squashed crewCommit"], skills);
+}
+
+function commitRoleChangeBeforeUpdateRuns(crew, file, skills) {
+  crew.roles.sales.enabled = true;
+  writeFileSync(file, JSON.stringify(crew, null, 2));
+  git(["commit", "-qam", "enable sales"], skills);
 }
 
 async function main() {
@@ -1134,19 +1087,9 @@ async function main() {
     git(["add", "-A"], skills);
     git(["commit", "-qm", "init"], skills);
 
-    // Simulate a squash-merged & deleted branch: crewCommit no longer exists in git,
-    // but crew.lock.json's baseFiles snapshot still lets update.mjs merge cleanly (JA-118).
     const lockPath = path.join(skills, "crew.lock.json");
-    const lockObj = JSON.parse(readFileSync(lockPath, "utf8"));
-    lockObj.crewCommit = "deadbeef00000000000000000000000000000000";
-    writeFileSync(lockPath, JSON.stringify(lockObj, null, 2));
-    git(["commit", "-qam", "simulate squashed crewCommit"], skills);
-
-    // The role change is committed before update runs: the merge base must still be
-    // the crew.json the files were rendered with (crew.lock.json), not HEAD's.
-    crew.roles.sales.enabled = true;
-    writeFileSync(file, JSON.stringify(crew, null, 2));
-    git(["commit", "-qam", "enable sales"], skills);
+    recordCrewCommitOfASquashedAndDeletedBranch(lockPath, skills);
+    commitRoleChangeBeforeUpdateRuns(crew, file, skills);
     const refusedUpdate = runFails("update.mjs", [skills, "--write"]);
     assert(refusedUpdate.failed && refusedUpdate.output.includes("platform.mjs is missing") && !readFileSync(parent, "utf8").includes(`\`${crew.project.slug}-sales\``), "update --write refuses, and writes nothing, while the skills repo has no machine layer");
     writeFileSync(path.join(skills, "automations", "platform.mjs"), STUB_PLATFORM);

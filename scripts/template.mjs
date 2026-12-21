@@ -1,28 +1,13 @@
-// A small Mustache-like template engine for the crew templates.
-//
-//   {{a.b}}                      value at a path in the context; missing is an error
-//   {{.x}} / {{.}}               field of the current item / the item itself, inside #each
-//   {{#if a.b}} … {{else}} … {{/if}}      truthy check (empty arrays, "" and
-//                                         objects with enabled: false are false)
-//   {{#unless a.b}} … {{/unless}}
-//   {{#each list}} … {{/each}}  repeat for each item of an array
-//
-// A tag alone on its line takes the line with it, so blocks don't leave blank lines.
-// Anything else is copied as it is. FILL markers (<!-- FILL: … -->) are left for the
-// agent that sets up the project; check.mjs reports the ones still there.
-
 const TAG = /\{\{\s*([#/]?)(if|unless|each|else)?\s*([^}]*?)\s*\}\}/g;
-const BLOCK_LINE = /^[ \t]*\{\{\s*(?:[#/](?:if|unless|each)|else)\b[^}]*\}\}[ \t]*\r?\n/gm;
+const LINE_HOLDING_ONLY_A_BLOCK_TAG = /^[ \t]*\{\{\s*(?:[#/](?:if|unless|each)|else)\b[^}]*\}\}[ \t]*\r?\n/gm;
 
-// item: what {{.x}} refers to outside any #each (a custom role, for example).
-export function render(template, context, item = undefined) {
-  const tree = parse(stripBlockLines(template));
-  return renderNodes(tree, { root: context, item });
+export function render(template, context, itemOutsideAnyEach = undefined) {
+  const tree = parse(takeBlockTagLinesWithTheirTags(template));
+  return renderNodes(tree, { root: context, item: itemOutsideAnyEach });
 }
 
-// "  {{#if x}}\n" -> "{{#if x}}" so the line break disappears with the tag.
-function stripBlockLines(template) {
-  return template.replace(BLOCK_LINE, (line) => line.trim());
+function takeBlockTagLinesWithTheirTags(template) {
+  return template.replace(LINE_HOLDING_ONLY_A_BLOCK_TAG, (line) => line.trim());
 }
 
 function parse(template) {

@@ -1,21 +1,3 @@
-// Checks that project-crew names no agent harness, agent command or agent model, and
-// no operating system's own commands or switches: not in any file git tracks, and not
-// in any file path. Tool values belong in a crew's own crew.json (tooling), agreed with
-// its owner; machine-specific code belongs in the crew's generated machine layer
-// (automations/platform.mjs, references/platform.md).
-//
-// The names are stored as SHA-256 hashes (neutral-names.sha256), so this repo holds
-// none of them. A file's text and its path are split into words (on anything that
-// isn't a letter or digit, and at camelCase), lower-cased, and every word and every
-// run of two or three adjacent words (joined, and with spaces) is hashed and looked
-// up, so a tool's own name written as one identifier is caught too.
-//
-// Usage: node neutral.mjs [<file or folder> …]   checks those (default: git ls-files);
-//                                                exits 1 with file:line for each hit
-//        node neutral.mjs --try <word>           says whether a word is caught
-//        node neutral.mjs --hash <name>          adds a name (one to three words) to the list
-//        node neutral.mjs --hashes <file> …      uses another hash list (tests)
-
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -40,19 +22,22 @@ export function words(text) {
     .filter(Boolean);
 }
 
-const MAX_WORDS = 3;
+const LONGEST_NAME_IN_WORDS = 3;
 
-// Every word, and every run of two or three adjacent words, joined and spaced.
-export function candidates(text) {
-  const list = words(text);
+function adjacentWordRuns(list) {
   const runs = [];
-  for (let size = 2; size <= MAX_WORDS; size++) {
+  for (let size = 2; size <= LONGEST_NAME_IN_WORDS; size++) {
     for (let start = 0; start + size <= list.length; start++) {
       const run = list.slice(start, start + size);
       runs.push(run.join(""), run.join(" "));
     }
   }
-  return [...list, ...runs];
+  return runs;
+}
+
+export function candidates(text) {
+  const list = words(text);
+  return [...list, ...adjacentWordRuns(list)];
 }
 
 export function readHashes(file = DEFAULT_LIST) {
@@ -74,30 +59,33 @@ function trackedFiles() {
   return execFileSync("git", ["-C", ROOT, "ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean).map((file) => path.join(ROOT, file));
 }
 
-// Each hit as "file:line  text" (line 0 is the path itself).
+const LINE_NUMBER_OF_THE_PATH_ITSELF = 0;
+
+function readableText(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
 export function findHits(files, hashes, base = ROOT) {
   const hits = [];
   for (const file of files) {
     const shown = path.relative(base, file).replaceAll("\\", "/") || file;
-    if (isBanned(shown, hashes)) hits.push(`${shown}:0  (the path)`);
-    let text;
-    try {
-      text = readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
-    text.split(/\r?\n/).forEach((content, index) => {
+    if (isBanned(shown, hashes)) hits.push(`${shown}:${LINE_NUMBER_OF_THE_PATH_ITSELF}  (the path)`);
+    readableText(file).split(/\r?\n/).forEach((content, index) => {
       if (isBanned(content, hashes)) hits.push(`${shown}:${index + 1}  ${content.trim().slice(0, 120)}`);
     });
   }
   return hits;
 }
 
-// "Two words" and "TwoWords" are both added: spaced and joined.
 function addHash(name, file) {
   const list = words(name);
-  if (!list.length || list.length > MAX_WORDS) throw new Error(`--hash takes one to ${MAX_WORDS} words`);
-  const entries = [...new Set([list.join(" "), list.join("")])].map(sha256);
+  if (!list.length || list.length > LONGEST_NAME_IN_WORDS) throw new Error(`--hash takes one to ${LONGEST_NAME_IN_WORDS} words`);
+  const spacedAndJoined = [...new Set([list.join(" "), list.join("")])];
+  const entries = spacedAndJoined.map(sha256);
   const known = readHashes(file);
   const fresh = entries.filter((entry) => !known.has(entry));
   if (fresh.length) appendFileSync(file, `${fresh.join("\n")}\n`);

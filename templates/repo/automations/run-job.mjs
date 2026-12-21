@@ -1,57 +1,20 @@
-// Runs one of this crew's scheduled jobs headless (created by project-crew). A
-// scheduler that runs a command (whichever one the owner agreed) calls it; you can
-// too, to run a job now.
-//
-// 1. It skips the run when the same job is still running.
-// 2. --precheck: runs ready-check.mjs (which also syncs the skills checkout) and
-//    stops unless it exits 0. Otherwise it syncs the skills and project checkouts
-//    itself (sync-skills.mjs).
-// 3. It starts the agent with the job's prompt, and waits. The agent runs in
-//    project.root, or in --workdir (a repo's checkout). With --new-worktree-from <ref>
-//    it runs in a new worktree of that folder, made from <ref> on a new branch
-//    crew/<skill>/<yyyymmdd-hhmm> under worktreesDir.
-// 4. After the run it removes this job's crew worktrees and their branches, this
-//    run's and any an earlier run kept, unless one holds work that is only local:
-//    changed or new files, or commits that are on no remote branch. A linked
-//    node_modules (or other ignored link) in one is unlinked first, so removing the
-//    worktree never empties the folder it points to.
-//
-// Usage: node run-job.mjs <skill> --name "<job name>" [--precheck] [--dry-run]
-//                         [--agent <id>] [--model <id>] [--effort <level>]
-//                         [--workdir <folder>] [--new-worktree-from <ref>]
-// It starts and stops the agent through the crew's machine layer, platform.mjs here
-// (see command-template.mjs).
-// Reads ../crew.json: project.slug, project.root, worktreesDir, the board (its skill's
-// name, for the prompt), agents.automation
-// (agent, model, effort, args; --agent, --model and --effort override it for this
-// job), and that agent's command in tooling.agents.<agent> (run, and whether the prompt goes on stdin
-// or in {promptFile}), as agreed with the owner at setup.
-// Output goes to ~/.project-crew/logs/<slug>/<skill>/<time>.log (CREW_LOGS_DIR
-// overrides ~/.project-crew/logs). Exit code: the agent's, 0 for a skipped run, 2
-// when the precheck fails or the machine layer can't be used (it is loaded after the
-// sync, which needs only git, so a fixed one merged to the skills repo arrives first),
-// 1 when the new worktree can't be made.
-// The agent, and everything it started, is stopped after CREW_JOB_TIMEOUT_MINUTES
-// (default 180), and the run exits 1. The agent gets that deadline as
-// CREW_JOB_DEADLINE (an ISO time), so the four-eyes workers it starts (worker-run.mjs)
-// end before it does.
-
 import { execFileSync, spawnSync } from "node:child_process";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { boardOf } from "./board.mjs";
-import { agentRun, commandLine, commandRunner, isAlive, loadPlatform } from "./command-template.mjs";
+import { boardOf, PRECHECK_EXIT } from "./board.mjs";
+import { agentRun, commandLine, commandRunner, isAlive, loadPlatform, sendInput } from "./command-template.mjs";
 import { syncCheckouts } from "./sync-skills.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(HERE, "..");
-const TIMEOUT_MS = Number(process.env.CREW_JOB_TIMEOUT_MINUTES ?? 180) * 60_000;
+const DEFAULT_TIMEOUT_MINUTES = 180;
+const TIMEOUT_MS = Number(process.env.CREW_JOB_TIMEOUT_MINUTES ?? DEFAULT_TIMEOUT_MINUTES) * 60_000;
+const EXIT = { done: 0, skipped: 0, agentFailedOrTimedOut: 1, worktreeNotMade: 1, precheckFailed: 2, machineLayerUnusable: 2, couldNotRun: 2 };
+const RUN_STAMP = /^\d{8}-\d{4}$/;
+const GIT_STATUS_MARK_OF_AN_IGNORED_ENTRY = "!! ";
 
-// The prompt of every scheduled job, whatever runs it. project-crew's automations.mjs
-// imports this for schedulers that start an agent themselves. boardSkill is the
-// crew's board skill (boardSkillName).
 export function jobPrompt({ skills, slug, name, skill, boardSkill }) {
   return [
     `You run the scheduled job "${name}".`,
@@ -64,13 +27,10 @@ export function jobPrompt({ skills, slug, name, skill, boardSkill }) {
   ].join("\n");
 }
 
-// The board skill's name: <slug>-<board.skill> ("board" unless crew.json says otherwise).
 export function boardSkillName(crew) {
   return `${crew.project.slug}-${boardOf(crew)?.skill ?? "board"}`;
 }
 
-// The agent, model and effort chosen for scheduled jobs: agents.automation (an object
-// or a bare agent id). There is no default: an agent nobody chose is an error.
 function automationChoice(crew) {
   const given = crew.agents?.automation;
   const choice = typeof given === "string" ? { agent: given } : { ...given };
@@ -78,17 +38,14 @@ function automationChoice(crew) {
   return { agent: choice.agent, model: choice.model ?? "", effort: choice.effort ?? "", args: choice.args ?? [] };
 }
 
-// A job's own agent (--agent, --model, --effort) replaces agents.automation's choice.
-// Its args (permissions) stay when the agent is the same.
 function jobChoice(crew, override) {
   const base = automationChoice(crew);
   if (!override.agent && !override.model) return base;
   const agent = override.agent ?? base.agent;
-  return { agent, model: override.model ?? "", effort: override.effort ?? "", args: agent === base.agent ? base.args : [] };
+  const argsKeptOnlyForTheSameAgent = agent === base.agent ? base.args : [];
+  return { agent, model: override.model ?? "", effort: override.effort ?? "", args: argsKeptOnlyForTheSameAgent };
 }
 
-// The agent's command from tooling.agents with the chosen model, effort and args:
-// { argv, promptOnStdin, promptFile, reportFile } (see command-template.mjs).
 export function agentCommand(crew, override, files) {
   const choice = jobChoice(crew, override);
   const tool = crew.tooling?.agents?.[choice.agent];
@@ -127,39 +84,32 @@ function log(fd, text) {
   writeSync(fd, `${text}\n`);
 }
 
-// One run of a job at a time: a lock file holding the pid of the run that has it.
-function takeLock(dir) {
+function takeSingleRunLock(dir) {
   const lock = path.join(dir, "running.lock");
   if (existsSync(lock)) {
-    const pid = Number(readFileSync(lock, "utf8"));
-    if (isAlive(pid)) return undefined;
+    const pidOfTheRunHoldingIt = Number(readFileSync(lock, "utf8"));
+    if (isAlive(pidOfTheRunHoldingIt)) return undefined;
   }
   writeFileSync(lock, String(process.pid));
   return lock;
 }
 
-
 function precheck(fd) {
   const result = spawnSync(process.execPath, [path.join(HERE, "ready-check.mjs")], { encoding: "utf8" });
   log(fd, `${result.stdout ?? ""}${result.stderr ?? ""}`.trim());
-  return result.status ?? 2;
+  return result.status ?? PRECHECK_EXIT.error;
 }
 
-// Runs the agent ({ argv, cwd, env, input }) to its end, or stops it and everything it
-// started at the time limit. Resolves to its exit code, 1 when it couldn't start or ran
-// out of time.
 async function waitForAgent(machine, { argv, input, ...options }, fd) {
   const child = machine.start(argv, { ...options, stdio: ["pipe", fd, fd] });
-  child.stdin.on("error", () => {}); // An agent that exits early closes its stdin.
-  child.stdin.end(input);
+  sendInput(child, input);
   const { code, timedOut, error } = await machine.awaitExit(child, TIMEOUT_MS);
   if (error) log(fd, `could not start the agent: ${error.message}`);
   if (timedOut) log(fd, `stopped the agent: past the time limit of ${TIMEOUT_MS / 60_000} minutes`);
-  return timedOut ? 1 : (code ?? 1);
+  return timedOut ? EXIT.agentFailedOrTimedOut : (code ?? EXIT.agentFailedOrTimedOut);
 }
 
-// The prompt and the report file sit next to the run's log.
-function runFiles(logFile) {
+function filesNextToTheLog(logFile) {
   return { promptFile: logFile.replace(/\.log$/, ".prompt.md"), reportFile: logFile.replace(/\.log$/, ".report.md") };
 }
 
@@ -187,7 +137,6 @@ function newWorktree(crew, { skill, workdir, ref }, fd) {
   return folder;
 }
 
-// The folder the job runs in, or makes its new worktrees of.
 function jobWorkdir(crew, args) {
   return args.workdir ?? crew.project.root;
 }
@@ -203,41 +152,43 @@ function jobFolder(crew, args, fd) {
   }
 }
 
-// The job's run branches (crew/<skill>/<yyyymmdd-hhmm>), each with its worktree folder
-// or undefined when it has none.
-function runBranches(git, skill) {
+function worktreeFolderOfEachBranch(git) {
   const folders = new Map();
   let folder;
   for (const line of git(["worktree", "list", "--porcelain"]).split("\n")) {
     if (line.startsWith("worktree ")) folder = line.slice("worktree ".length);
     else if (line.startsWith("branch refs/heads/")) folders.set(line.slice("branch refs/heads/".length), folder);
   }
+  return folders;
+}
+
+function runBranches(git, skill) {
+  const folders = worktreeFolderOfEachBranch(git);
+  const wasMadeByARun = (branch) => RUN_STAMP.test(branch.split("/").at(-1));
   return git(["for-each-ref", "--format=%(refname:short)", `refs/heads/crew/${skill}/`])
     .split("\n")
-    .filter((branch) => /^\d{8}-\d{4}$/.test(branch.split("/").at(-1)))
+    .filter(wasMadeByARun)
     .map((branch) => ({ branch, folder: folders.get(branch) }));
 }
 
-// Why a run branch must stay, or undefined when all its work is on a remote.
-function onlyLocalWork(git, { branch, folder }) {
-  if (Number(git(["rev-list", "--count", branch, "--not", "--remotes"])) > 0) return "it has commits that are on no remote branch";
+function workThatIsOnlyLocal(git, { branch, folder }) {
+  const commitsOnNoRemote = Number(git(["rev-list", "--count", branch, "--not", "--remotes"]));
+  if (commitsOnNoRemote > 0) return "it has commits that are on no remote branch";
   if (folder && existsSync(folder) && gitIn(folder)(["status", "--porcelain"]).trim()) return "it has changed or new files";
   return undefined;
 }
 
-// Ignored entries that are links (a junctioned node_modules) are unlinked, never
-// followed, before git deletes the folder.
-function unlinkIgnoredLinks(folder) {
+function unlinkIgnoredLinksSoTheirTargetsStayFull(folder) {
   const entries = gitIn(folder)(["status", "--porcelain", "--ignored", "-z"]).split("\0");
-  for (const entry of entries.filter((line) => line.startsWith("!! "))) {
-    const target = path.join(folder, entry.slice(3).replace(/\/$/, ""));
+  for (const entry of entries.filter((line) => line.startsWith(GIT_STATUS_MARK_OF_AN_IGNORED_ENTRY))) {
+    const target = path.join(folder, entry.slice(GIT_STATUS_MARK_OF_AN_IGNORED_ENTRY.length).replace(/\/$/, ""));
     if (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(target);
   }
 }
 
 function removeRunBranch(git, { branch, folder }) {
   if (folder && existsSync(folder)) {
-    unlinkIgnoredLinks(folder);
+    unlinkIgnoredLinksSoTheirTargetsStayFull(folder);
     git(["worktree", "remove", folder]);
   } else if (folder) {
     git(["worktree", "prune"]);
@@ -245,30 +196,31 @@ function removeRunBranch(git, { branch, folder }) {
   git(["branch", "-D", branch]);
 }
 
-// Removes the worktrees and branches this job made, keeping any with work that is
-// only local. A failure is logged and never changes the run's exit code.
-function removeFinishedWorktrees({ skill, workdir }, fd) {
-  const git = gitIn(workdir);
+function removeRunUnlessItsWorkIsOnlyLocal(git, run, fd) {
+  const where = run.folder ?? run.branch;
+  try {
+    const reasonToKeep = workThatIsOnlyLocal(git, run);
+    if (reasonToKeep) return log(fd, `kept ${where}: ${reasonToKeep}`);
+    removeRunBranch(git, run);
+    log(fd, `removed ${where} and its branch ${run.branch}`);
+  } catch (error) {
+    log(fd, `could not remove ${where}: ${gitError(error)}`);
+  }
+}
+
+function fetchSoRemoteBranchesAreCurrent(git, fd) {
   try {
     git(["fetch", "--quiet", "origin"]);
   } catch (error) {
     log(fd, `could not fetch origin before removing worktrees: ${gitError(error)}`);
   }
+}
+
+function removeFinishedWorktrees({ skill, workdir }, fd) {
+  const git = gitIn(workdir);
+  fetchSoRemoteBranchesAreCurrent(git, fd);
   try {
-    for (const run of runBranches(git, skill)) {
-      const where = run.folder ?? run.branch;
-      try {
-        const reason = onlyLocalWork(git, run);
-        if (reason) {
-          log(fd, `kept ${where}: ${reason}`);
-          continue;
-        }
-        removeRunBranch(git, run);
-        log(fd, `removed ${where} and its branch ${run.branch}`);
-      } catch (error) {
-        log(fd, `could not remove ${where}: ${gitError(error)}`);
-      }
-    }
+    for (const run of runBranches(git, skill)) removeRunUnlessItsWorkIsOnlyLocal(git, run, fd);
   } catch (error) {
     log(fd, `could not list this job's worktrees: ${gitError(error)}`);
   }
@@ -279,7 +231,6 @@ function plannedFolder(crew, args) {
   return args.newWorktreeFrom ? `a new worktree of ${workdir} from ${args.newWorktreeFrom}` : workdir;
 }
 
-// The machine layer, or undefined with the reason in the job's log (and on stderr).
 async function loadMachine(fd) {
   try {
     return commandRunner(await loadPlatform(SKILLS_DIR));
@@ -291,7 +242,7 @@ async function loadMachine(fd) {
 }
 
 function startAgent(crew, { prompt, agent, logFile, cwd, machine }, fd) {
-  const run = agentCommand(crew, agent, runFiles(logFile));
+  const run = agentCommand(crew, agent, filesNextToTheLog(logFile));
   writeFileSync(run.promptFile, prompt);
   log(fd, `$ ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}`);
   const env = { ...process.env, CREW_JOB_DEADLINE: new Date(Date.now() + TIMEOUT_MS).toISOString() };
@@ -304,30 +255,31 @@ async function main() {
   const slug = crew.project.slug;
   const prompt = jobPrompt({ skills: SKILLS_DIR.replaceAll("\\", "/"), slug, name: args.name, skill: args.skill, boardSkill: boardSkillName(crew) });
   if (args.dryRun) {
-    const run = agentCommand(crew, args.agent, runFiles(path.join(os.tmpdir(), "dry-run.log")));
+    const run = agentCommand(crew, args.agent, filesNextToTheLog(path.join(os.tmpdir(), "dry-run.log")));
     console.log(`would run in ${plannedFolder(crew, args)}: ${commandLine(run.argv)}${run.promptOnStdin ? "  < prompt" : ""}\n${prompt}`);
-    return 0;
+    return EXIT.done;
   }
   const { dir, file, fd } = openLog(slug, args.skill);
   console.log(`log: ${file}`);
-  const lock = takeLock(dir);
+  const lock = takeSingleRunLock(dir);
   if (!lock) {
     log(fd, "skip: the previous run of this job is still going");
     closeSync(fd);
-    return 0;
+    return EXIT.skipped;
   }
   try {
     log(fd, `job "${args.name}" started ${new Date().toISOString()}`);
     if (args.precheck) {
-      const status = precheck(fd);
-      if (status !== 0) return status === 1 ? 0 : 2;
+      const answer = precheck(fd);
+      if (answer === PRECHECK_EXIT.skip) return EXIT.skipped;
+      if (answer !== PRECHECK_EXIT.workReady) return EXIT.precheckFailed;
     } else {
       log(fd, await syncCheckouts());
     }
     const machine = await loadMachine(fd);
-    if (!machine) return 2;
+    if (!machine) return EXIT.machineLayerUnusable;
     const cwd = jobFolder(crew, args, fd);
-    if (!cwd) return 1;
+    if (!cwd) return EXIT.worktreeNotMade;
     const status = await startAgent(crew, { prompt, agent: args.agent, logFile: file, cwd, machine }, fd);
     log(fd, `job "${args.name}" ended ${new Date().toISOString()} with exit code ${status}`);
     if (args.newWorktreeFrom) removeFinishedWorktrees({ skill: args.skill, workdir: jobWorkdir(crew, args) }, fd);
@@ -343,6 +295,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exitCode = await main();
   } catch (error) {
     console.error(error.message);
-    process.exitCode = 2;
+    process.exitCode = EXIT.couldNotRun;
   }
 }

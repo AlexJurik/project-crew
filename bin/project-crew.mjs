@@ -10,6 +10,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(HERE, "..");
 const SKILL_NAME = "project-crew";
 const PACKAGE_ENTRIES = ["SKILL.md", "README.md", "CHANGELOG.md", "package.json", "bin", "references", "scripts", "templates"];
+const FOLDER_LINK_NEEDING_NO_EXTRA_RIGHTS = "junction";
 
 const SCRIPT_MAP = {
   discover: ["tooling.mjs", ["discover"]],
@@ -52,21 +53,19 @@ function resolveTargets(explicitDirs) {
   return discoverSkillDirs().map((dir) => path.resolve(dir));
 }
 
+function linkOrFolderAt(dest) {
+  return lstatSync(dest, { throwIfNoEntry: false });
+}
+
+function removeLinkKeepingItsTarget(link) {
+  unlinkSync(link);
+}
+
 function removeExisting(dest) {
-  if (!existsSync(dest)) {
-    try {
-      lstatSync(dest);
-    } catch {
-      return;
-    }
-  }
-  // A link (also a junction) is unlinked, never removed recursively, so nothing below
-  // it (the source checkout of install --link) is ever deleted through it.
-  if (lstatSync(dest).isSymbolicLink()) {
-    unlinkSync(dest);
-    return;
-  }
-  rmSync(dest, { recursive: true, force: true });
+  const existing = linkOrFolderAt(dest);
+  if (!existing) return;
+  if (existing.isSymbolicLink()) removeLinkKeepingItsTarget(dest);
+  else rmSync(dest, { recursive: true, force: true });
 }
 
 function copyPackage(dest) {
@@ -97,13 +96,8 @@ function install(argv) {
     }
     mkdirSync(root, { recursive: true });
     removeExisting(dest);
-    if (link) {
-      // "junction" needs no extra rights where folder links have kinds; elsewhere Node
-      // ignores the kind and makes a plain link.
-      symlinkSync(PKG_ROOT, dest, "junction");
-    } else {
-      copyPackage(dest);
-    }
+    if (link) symlinkSync(PKG_ROOT, dest, FOLDER_LINK_NEEDING_NO_EXTRA_RIGHTS);
+    else copyPackage(dest);
     console.log(`${mode.padEnd(9)} ${dest}`);
   }
   if (!dryRun) {
@@ -118,12 +112,7 @@ function uninstall(argv) {
   let removed = 0;
   for (const root of targets) {
     const dest = path.join(root, SKILL_NAME);
-    let present = false;
-    try {
-      lstatSync(dest);
-      present = true;
-    } catch {}
-    if (!present) continue;
+    if (!linkOrFolderAt(dest)) continue;
     if (path.resolve(dest) === PKG_ROOT) {
       console.log(`skip      ${dest} (source folder)`);
       continue;

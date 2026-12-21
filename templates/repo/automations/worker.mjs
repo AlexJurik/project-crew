@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { commandRunner, loadPlatform } from "./command-template.mjs";
-import { launchFor } from "./worker-launch.mjs";
+import { LAUNCH_EXIT, launchFor } from "./worker-launch.mjs";
+import { WORKER_EXIT } from "./worker-run.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILLS_DIR = path.resolve(HERE, "..");
@@ -43,10 +44,10 @@ function waitForWorker(id, minutes, wakesParent, fallback) {
   const waitArgs = ["wait", id, ...(minutes !== undefined ? ["--minutes", String(minutes)] : [])];
   const waited = runWorkerScript(waitArgs);
   const extra = fallback ? { fallback } : {};
-  if (waited.code === 5) {
+  if (waited.code === WORKER_EXIT.running) {
     return emit({ status: "waiting", id, wakesParent, note: waited.stdout, ...extra }, 0);
   }
-  if (waited.code === 0) {
+  if (waited.code === WORKER_EXIT.done) {
     const firstLine = waited.stdout.split(/\r?\n/)[0] ?? "";
     const status = firstLine.startsWith("BLOCKED:") ? "blocked" : "done";
     return emit({ status, id, report: waited.stdout, ...extra }, 0);
@@ -62,19 +63,20 @@ async function runCommand(options, machine) {
   const crew = readCrew();
   const wakesParent = Boolean(crew.tooling?.workers?.wakesParent);
   const launch = await launchFor({ config: crew, machine }, role);
-  if (launch.exit === 2 || launch.exit === 4) {
+  if (launch.exit === LAUNCH_EXIT.unusable || launch.exit === LAUNCH_EXIT.programMissing) {
     return emit({ status: "failed", role, note: launch.message }, 1);
   }
-  if (launch.exit === 3 && options["strict-model"]) {
+  const fallsBackToDefault = launch.exit === LAUNCH_EXIT.fallsBackToDefault;
+  if (fallsBackToDefault && options["strict-model"]) {
     return emit({ status: "fallback", role, flags: launch.flags, note: launch.message }, 0);
   }
-  const fallback = launch.exit === 3 ? launch.message : undefined;
+  const fallback = fallsBackToDefault ? launch.message : undefined;
   const startArgs = ["start", "--issue", issue, "--role", role, ...launch.flags, "--brief", brief, ...(options["dry-run"] ? ["--dry-run"] : [])];
   const started = runWorkerScript(startArgs);
-  if (started.code === 6) {
+  if (started.code === WORKER_EXIT.noTime) {
     return emit({ status: "out_of_time", role, note: started.stderr || started.stdout }, 1);
   }
-  if (started.code !== 0) {
+  if (started.code !== WORKER_EXIT.done) {
     return emit({ status: "failed", role, note: started.stderr || started.stdout }, 1);
   }
   if (options["dry-run"]) {
@@ -93,10 +95,10 @@ function continueCommand(options) {
   const wakesParent = Boolean(crew.tooling?.workers?.wakesParent);
   const contArgs = ["continue", previousId, "--brief", options.brief, ...(options["dry-run"] ? ["--dry-run"] : [])];
   const started = runWorkerScript(contArgs);
-  if (started.code === 6) {
+  if (started.code === WORKER_EXIT.noTime) {
     return emit({ status: "out_of_time", id: previousId, note: started.stderr || started.stdout }, 1);
   }
-  if (started.code !== 0) {
+  if (started.code !== WORKER_EXIT.done) {
     return emit({ status: "failed", id: previousId, note: started.stderr || started.stdout }, 1);
   }
   if (options["dry-run"]) {

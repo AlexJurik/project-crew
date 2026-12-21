@@ -3,15 +3,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { crewFromConfig, readCrewConfig, templateText } from "./crew.mjs";
+import { boardReach, crewFromConfig, readCrewConfig, templateText } from "./crew.mjs";
 import { boardOf } from "../templates/repo/automations/board.mjs";
 import { commandLine, commandRunner, expand, importPlatform, loadPlatform, PLACEHOLDERS } from "../templates/repo/automations/command-template.mjs";
 
 const VERSION_TIMEOUT_MS = 20_000;
 const PROBE_TIMEOUT_MS = Number(process.env.CREW_PROBE_TIMEOUT_SECONDS) * 1000 || 2 * 60_000;
 
-// Neutral facts about this machine. The scheduler, the git host CLI and the agent
-// CLIs are found by the agent running project-crew, with its own shell (recon).
 export function detect() {
   return {
     os: `${os.type()} ${os.release()}`,
@@ -135,8 +133,6 @@ async function version(machine, file) {
   return `${result.stdout}${result.stderr}`.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "";
 }
 
-// which <name> … --platform <platform.mjs>: where each program is, found the way the
-// machine layer finds it, and what its --version says.
 async function printWhich(args) {
   const at = args.indexOf("--platform");
   const names = args.filter((arg, index) => index !== at && index !== at + 1);
@@ -163,9 +159,6 @@ function line(status, where, text) {
   return status === "FAIL" ? 1 : 0;
 }
 
-// How each agreed command is checked: whether its program is found (the machine
-// layer's findProgram), and, live, one short run of each agent and models command;
-// --dry-run prints them instead.
 function liveProbe(machine) {
   return {
     found: (argv) => Boolean(machine.findProgram(argv[0])),
@@ -215,12 +208,11 @@ function checkTemplate(probe, where, { template, kind }) {
   return line(found ? "dry" : "FAIL", where, `${commandLine(argv)}${found ? "" : `  (\`${argv[0]}\` isn't found)`}`);
 }
 
-// The machine layer is the one next to the crew.json checked (a worktree in modes B
-// and C), not the live skills checkout's.
 async function check(file, { dryRun }) {
   const config = readCrewConfig(file);
   const crew = crewFromConfig(config, file);
-  const machine = commandRunner(await loadPlatform(path.dirname(path.resolve(file))));
+  const skillsDirOfCheckedCrew = path.dirname(path.resolve(file));
+  const machine = commandRunner(await loadPlatform(skillsDirOfCheckedCrew));
   const probe = dryRun ? dryProbe(machine) : liveProbe(machine);
   line("info", "tooling.platform", `${config.tooling.platform.osType}: ${config.tooling.platform.about}`);
   let failures = 0;
@@ -238,7 +230,7 @@ async function check(file, { dryRun }) {
   const precheck = config.tooling.precheck ?? {};
   for (const kind of ["working", "ready"]) failures += checkTemplate(probe, `tooling.precheck.${kind}`, { template: precheck[kind], kind: "precheck" });
   if (crew.precheck.way !== "commands") line("info", "tooling.precheck", crew.precheck.way === "none" ? "none agreed (the issue worker runs on demand)" : `built-in ${crew.precheck.way}`);
-  const agreed = { ...config.tooling, board: config.tooling.board ?? config.tooling.linear };
+  const agreed = { ...config.tooling, board: boardReach(config.tooling) };
   for (const key of ["os", "browser", "board", "gitHost"]) line(agreed[key] ? "info" : "FILL", `tooling.${key}`, agreed[key] ?? "not agreed yet");
   line("info", "tooling.skillDirs", (config.tooling.skillDirs ?? []).join(", ") || "none");
   line("info", "tooling.instructionFiles", (config.tooling.instructionFiles ?? []).map((entry) => entry.path).join(", ") || "none");

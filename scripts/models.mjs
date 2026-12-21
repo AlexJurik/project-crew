@@ -1,17 +1,3 @@
-// Whether the crew's agents and models still run as chosen.
-//
-// Usage: node models.mjs <crew.json>                 checks agents.design|build|review
-//                                                    (with four eyes), agents.automation
-//                                                    and each job's own agent
-//                                                    (roles.<key>.agent, custom[].agent);
-//                                                    exits 1 when one can't run as chosen
-//                                                    (setup, mode B, the audit)
-//        node models.mjs <crew.json> --list <agent>  prints what the agent's agreed
-//                                                    models command lists (the interview)
-// Each choice is checked the way worker-launch.mjs does it: through the agent's agreed
-// models command when there is one, else with one short run (cached for a day). The
-// commands run through the machine layer next to the crew.json given.
-
 import path from "node:path";
 import { crewFromConfig, jobAgentOverrides, readCrewConfig } from "./crew.mjs";
 import { chosenAgents, checkChoice } from "../templates/repo/automations/worker-launch.mjs";
@@ -49,7 +35,8 @@ async function listModels({ config, machine }, agent) {
 async function main() {
   const [file, flag, agent] = process.argv.slice(2);
   if (!file) throw new Error("Usage: node models.mjs <crew.json> [--list <agent>]");
-  const crew = { config: readCrewConfig(file), machine: commandRunner(await loadPlatform(path.dirname(path.resolve(file)))) };
+  const skillsDirOfGivenCrew = path.dirname(path.resolve(file));
+  const crew = { config: readCrewConfig(file), machine: commandRunner(await loadPlatform(skillsDirOfGivenCrew)) };
   if (flag === "--list") return listModels(crew, agent);
   if (await checkCrew(crew)) process.exitCode = 1;
 }

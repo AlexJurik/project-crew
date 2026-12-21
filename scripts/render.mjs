@@ -1,17 +1,3 @@
-// Renders a project's skill set from its crew.json.
-//
-// Usage: node render.mjs <crew.json> [--out <dir>] [--force]
-//        node render.mjs <crew.json> --labels    prints the board labels the crew needs
-//
-// Without --out it writes into the project's skills repo (skillsRepo.path) and the
-// workspace files (AGENTS.md, and the instruction files agreed in
-// tooling.instructionFiles) into project.root, then records what it
-// rendered in <skills repo>/crew.lock.json. With --out it writes everything below
-// <dir> (workspace files under <dir>/_workspace) and no lock file: use that to see
-// what newer templates would change (upgrade) without touching the project.
-//
-// Existing files are never overwritten without --force; they are listed as "exists".
-
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

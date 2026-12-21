@@ -90,6 +90,10 @@ scripts/                 discover/check (tooling.mjs), render.mjs, update.mjs, a
                          models.mjs, check.mjs, platform-check.mjs, neutral.mjs, selftest.mjs
 ```
 
+Scripts carry no comments. Say it in the code instead (the `clean-code` skill): a name, a constant or a small function for the why, the usage message for the how, and `references/` for a contract another script or an agent relies on. The selftest fails on a comment in `bin/`, `scripts/` or `templates/repo/automations/`.
+
+To ban a name from the shipped tree, run `node scripts/neutral.mjs --hash "<name>"` (one to three words); `--try <word>` says whether a word is caught.
+
 After changing any template or script, run:
 ```bash
 npm test
