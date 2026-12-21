@@ -1,8 +1,8 @@
 // Expands and runs the command templates in crew.json's `tooling` (the commands the
 // owner agreed at setup), for every script that starts a command: run-job.mjs
-// (scheduled jobs), worker-launch.mjs and worker-run.mjs (four-eyes workers), and
-// project-crew's own scripts. It knows no tool by name: every program and flag comes
-// from crew.json.
+// (scheduled jobs), ready-check.mjs (the issue worker's precheck), worker-launch.mjs
+// and worker-run.mjs (four-eyes workers), and project-crew's own scripts. It knows no
+// tool by name: every program and flag comes from crew.json.
 //
 // A template is an array. Each string is one argument, with {placeholders} replaced.
 // An inner array is an optional group: it is dropped whole when any placeholder in it
@@ -187,6 +187,7 @@ export const PLACEHOLDERS = {
   send: ["runnerId", "briefFile", "title"],
   create: ["name", "schedule", "cron", "rrule", "timezone", "command", "prompt", "agent", "model", "effort", "precheck", "root", "workdir", "newWorktreeFrom"],
   list: [],
+  precheck: ["project", "team", "state", "workingLabel", "humanLabel", "root"],
 };
 
 // How to run one agent of tooling.agents ({ run, prompt, report }) on a choice

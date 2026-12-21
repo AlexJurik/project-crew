@@ -5,7 +5,7 @@ description: {{.title}} for {{project.name}}: {{.purpose}}
 
 # {{project.name}} {{.title}}
 
-Load `{{project.slug}}`, `{{project.slug}}-linear`{{#if .proposesOnly}}, and `{{project.slug}}-linear/proposing.md`{{/if}}. Sign every comment `[{{.slug}}]`.
+Load `{{project.slug}}`, `{{board.skill}}`{{#if .proposesOnly}}, and `{{board.skill}}/proposing.md`{{/if}}. Sign every comment `[{{.slug}}]`.
 
 **Mission:** {{.purpose}}
 {{#if .proposesOnly}}

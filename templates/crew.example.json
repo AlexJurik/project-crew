@@ -33,11 +33,20 @@
       "area": "site"
     }
   ],
-  "linear": {
+  "board": {
+    "tool": "Linear",
     "workspace": "Sam's workspace",
     "team": "SAM",
+    "issueKey": "SAM",
     "project": "Brightdesk",
-    "projectUrl": "",
+    "shared": true,
+    "url": "",
+    "reports": "Linear document in project `Brightdesk`",
+    "notes": {
+      "open": ">>> Agent notes",
+      "close": ">>>"
+    },
+    "prLinks": "Branches with the issue ID auto-link PRs.",
     "extraAreas": [
       "seo"
     ]
@@ -177,7 +186,10 @@
       "history": "the scheduler's own list of the project-crew jobs, and the logs in `~/.project-crew/logs/brightdesk/<skill>/`"
     },
     "browser": "the headless browser tool Sam agreed (`browser-tool`), with its screenshot command",
-    "linear": "the Linear MCP server (`list_issues`, `get_issue`, `save_issue`, `save_comment`, `save_document`)",
+    "board": "the Linear MCP server (`list_issues`, `get_issue`, `save_issue`, `save_comment`, `save_document`)",
+    "precheck": {
+      "builtIn": "linear-api"
+    },
     "skillDirs": [
       "C:/Users/sam/.agent-a/skills",
       "C:/Users/sam/.agent-b/skills"

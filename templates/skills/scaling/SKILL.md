@@ -5,7 +5,7 @@ description: Weekly {{project.name}} Staff/Principal architecture & scaling revi
 
 # {{project.name}} scaling and architecture
 
-Load `{{project.slug}}`, `{{project.slug}}-linear`, and `{{project.slug}}-linear/proposing.md`. Sign every comment `[{{roles.scaling.source}}]`. Propose only.
+Load `{{project.slug}}`, `{{board.skill}}`, and `{{board.skill}}/proposing.md`. Sign every comment `[{{roles.scaling.source}}]`. Propose only.
 
 **Mission:** Find what breaks, slows down, or gets expensive at 10× load—and what architectural friction slows every future change. Go deep on the highest-risk area this week rather than skimming everything.
 

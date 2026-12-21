@@ -1,10 +1,11 @@
 // Loads a project's crew.json and adds what the templates derive from it:
-// the enabled roles, the automations, the Linear labels and the files to render.
-// Every tool-specific value comes from crew.json's `tooling`, agreed with the owner:
-// this file names no tool.
+// the enabled roles, the automations, the board's labels and the files to render.
+// Every tool-specific value comes from crew.json (`tooling`, and `board` for the board
+// tool), agreed with the owner: this file names no tool.
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { boardOf, PRECHECK_BUILT_IN, precheckOf, READY_STATE, STATES, stateName } from "../templates/repo/automations/board.mjs";
 import { PLACEHOLDERS, unknownPlaceholders } from "../templates/repo/automations/command-template.mjs";
 import { agentChoice, chosenAgents } from "../templates/repo/automations/worker-launch.mjs";
 
@@ -61,19 +62,22 @@ const ALWAYS = [
   { template: "skills/parent/reference.md", out: (c) => `${c.project.slug}/reference.md` },
   { template: "skills/parent/ops.md", out: (c) => `${c.project.slug}/ops.md` },
   { template: "skills/parent/decisions.md", out: (c) => `${c.project.slug}/decisions.md` },
-  { template: "skills/linear/SKILL.md", out: (c) => `${c.project.slug}-linear/SKILL.md` },
-  { template: "skills/linear/proposing.md", out: (c) => `${c.project.slug}-linear/proposing.md` },
+  { template: "skills/board/SKILL.md", out: (c) => `${c.board.skill}/SKILL.md` },
+  { template: "skills/board/proposing.md", out: (c) => `${c.board.skill}/proposing.md` },
   { template: "repo/README.md", out: () => "README.md" },
   { template: "repo/gitattributes", out: () => ".gitattributes", copy: true },
   { template: "repo/automations/sync-skills.mjs", out: () => "automations/sync-skills.mjs", copy: true },
   { template: "repo/automations/run-job.mjs", out: () => "automations/run-job.mjs", copy: true },
   { template: "repo/automations/command-template.mjs", out: () => "automations/command-template.mjs", copy: true },
+  { template: "repo/automations/board.mjs", out: () => "automations/board.mjs", copy: true },
   { template: "workspace/AGENTS.md", out: () => "AGENTS.md", workspace: true },
 ];
 
 const IMPLEMENTATION_EXTRA = [
   { template: "repo/automations/ready-check.mjs", out: () => "automations/ready-check.mjs", copy: true },
 ];
+// A built-in precheck's own file: only for a crew whose precheck is that one.
+const builtInPrecheckFile = (name) => ({ template: `repo/automations/board-${name}.mjs`, out: () => `automations/board-${name}.mjs`, copy: true });
 const WORKER_FILES = [
   { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
   { template: "repo/automations/worker-run.mjs", out: () => "automations/worker-run.mjs", copy: true },
@@ -116,6 +120,8 @@ const SCHEMA = {
   skillsRepo: { path: true, github: true },
   worktreesDir: true,
   repos: [{ folder: true, github: true, what: true, area: true, defaultBranch: true }],
+  board: { tool: true, project: true, team: true, issueKey: true, shared: true, workspace: true, url: true, skill: true, states: true, reports: true, notes: { open: true, close: true }, prLinks: true, conventions: true, extraAreas: true, extraSources: true },
+  // The board block's older name, still read (board.mjs).
   linear: { workspace: true, team: true, teamMode: true, project: true, projectUrl: true, extraAreas: true, extraSources: true },
   agents: { design: AGENT_FIELDS, build: AGENT_FIELDS, review: AGENT_FIELDS, automation: AGENT_FIELDS },
   roles: Object.fromEntries(ROLES.map((role) => [role.key, ROLE_FIELDS])),
@@ -145,24 +151,99 @@ export function unreadFields(config) {
 // ---- Validation -----------------------------------------------------------------------
 
 function validate(config, file) {
-  const required = ["project.name", "project.slug", "project.root", "owner.name", "skillsRepo.path", "linear.team", "linear.project"];
+  const required = ["project.name", "project.slug", "project.root", "owner.name", "skillsRepo.path", ...boardRequired(config, file)];
   const missing = required.filter((key) => key.split(".").reduce((value, part) => value?.[part], config) === undefined);
   if (missing.length) throw new Error(`${file} is missing: ${missing.join(", ")}`);
   if (!/^[a-z0-9][a-z0-9-]*$/.test(config.project.slug)) throw new Error("project.slug must be lower-case letters, digits and dashes");
   if (!config.tooling) throw new Error(toolingMissingMessage(config, file));
-  const extraSources = config.linear.extraSources;
-  if (extraSources !== undefined && !(Array.isArray(extraSources) && extraSources.every((source) => source?.name && source?.what))) {
-    throw new Error("linear.extraSources must be a list of { \"name\": …, \"what\": … }");
-  }
-  const teamMode = config.linear.teamMode;
-  if (teamMode !== undefined && !["shared-project", "dedicated-team"].includes(teamMode)) {
-    throw new Error("linear.teamMode must be \"shared-project\" or \"dedicated-team\"");
-  }
+  validateBoard(config);
   validateTooling(config.tooling);
+  validatePrecheck(config);
   validateWorkers(config);
   validateChoices(config);
   validateCustomRoles(config.custom ?? []);
   validateWorkspaces(config);
+}
+
+// ---- The board -------------------------------------------------------------------------
+
+// The board is `board`, or `linear` in a crew.json made before the tool was a choice.
+// There is no default tool: the owner names it.
+function boardRequired(config, file) {
+  if (config.board && config.linear) throw new Error(`${file} has both board and linear: keep board (linear is that block's older name)`);
+  if (config.linear) return ["linear.team", "linear.project"];
+  if (!config.board) throw new Error(`${file} is missing: board (the board tool and this project's place on it). There is no default: ask the owner.`);
+  return ["board.tool", "board.project"];
+}
+
+function validateBoard(config) {
+  const where = config.board ? "board" : "linear";
+  const given = config[where];
+  const extraSources = given.extraSources;
+  if (extraSources !== undefined && !(Array.isArray(extraSources) && extraSources.every((source) => source?.name && source?.what))) {
+    throw new Error(`${where}.extraSources must be a list of { "name": …, "what": … }`);
+  }
+  if (given.extraAreas !== undefined && !isStringArray(given.extraAreas)) throw new Error(`${where}.extraAreas must be an array of names`);
+  if (where === "linear") return validateLinearBlock(given);
+  for (const key of ["tool", "project"]) if (!(typeof given[key] === "string" && given[key].trim())) throw new Error(`board.${key} must be a name`);
+  for (const key of ["team", "issueKey", "workspace", "url", "reports", "prLinks"]) if (given[key] !== undefined && typeof given[key] !== "string") throw new Error(`board.${key} must be a string`);
+  if (given.shared !== undefined && typeof given.shared !== "boolean") throw new Error("board.shared must be true or false");
+  if (given.conventions !== undefined && !isStringArray(given.conventions)) throw new Error("board.conventions must be an array of sentences");
+  validateBoardStates(given.states);
+  validateBoardNotes(given.notes);
+  validateBoardSkill(config);
+}
+
+function validateLinearBlock(linear) {
+  if (linear.teamMode !== undefined && !["shared-project", "dedicated-team"].includes(linear.teamMode)) {
+    throw new Error("linear.teamMode must be \"shared-project\" or \"dedicated-team\"");
+  }
+}
+
+// board.states renames the crew's states: { "<the crew's name>": "<the board's name>" }.
+function validateBoardStates(states) {
+  if (states === undefined) return;
+  if (!states || typeof states !== "object" || Array.isArray(states)) throw new Error("board.states must be { \"<state>\": \"<its name on the board>\" }");
+  const unknown = Object.keys(states).filter((state) => !STATES.includes(state));
+  if (unknown.length) throw new Error(`board.states: unknown state ${unknown.join(", ")} (the crew's states: ${STATES.join(", ")})`);
+  const empty = Object.entries(states).filter(([, name]) => !(typeof name === "string" && name.trim())).map(([state]) => state);
+  if (empty.length) throw new Error(`board.states.${empty.join(", board.states.")} must be the state's name on the board`);
+}
+
+function validateBoardNotes(notes) {
+  if (notes === undefined) return;
+  const valid = notes && typeof notes === "object" && typeof notes.open === "string" && notes.open.trim() && (notes.close === undefined || typeof notes.close === "string");
+  if (!valid) throw new Error("board.notes must be { \"open\": …, \"close\"?: … }: the line that opens the agent notes, and the line that closes them when the board needs one");
+}
+
+// The board skill is <slug>-<board.skill>: it can't take a role's skill name.
+function validateBoardSkill(config) {
+  const suffix = config.board.skill;
+  if (suffix === undefined) return;
+  if (!(typeof suffix === "string" && /^[a-z0-9][a-z0-9-]*$/.test(suffix))) throw new Error("board.skill must be lower-case letters, digits and dashes");
+  const taken = [...ROLES.flatMap((role) => role.skills), ...(config.custom ?? []).map((role) => role.slug)];
+  if (taken.includes(suffix)) throw new Error(`board.skill "${suffix}" is a role's skill name: pick another`);
+}
+
+// The issue worker's precheck (ready-check.mjs): two agreed commands, or a built-in.
+// A scheduled issue worker needs one: there is no default way to ask a board.
+function validatePrecheck(config) {
+  const precheck = config.tooling.precheck;
+  if (precheck !== undefined) {
+    if (!precheck || typeof precheck !== "object" || Array.isArray(precheck)) throw new Error("tooling.precheck must be { \"working\": […], \"ready\": […] } or { \"builtIn\": … }");
+    const commands = precheck.working !== undefined || precheck.ready !== undefined;
+    if (precheck.builtIn !== undefined) {
+      if (commands) throw new Error("tooling.precheck takes commands (working, ready) or builtIn, not both");
+      if (!PRECHECK_BUILT_IN.includes(precheck.builtIn)) throw new Error(`tooling.precheck.builtIn must be one of: ${PRECHECK_BUILT_IN.join(", ")}`);
+      if (!boardOf(config).team) throw new Error(`tooling.precheck.builtIn "${precheck.builtIn}" needs board.team`);
+    } else {
+      for (const kind of ["working", "ready"]) checkTemplate(precheck[kind], "precheck", `tooling.precheck.${kind}`);
+    }
+  }
+  const implementation = normalizeRoles(config.roles ?? {}).implementation;
+  if (implementation.enabled && implementation.schedule !== "" && precheckOf(config).way === "none") {
+    throw new Error("tooling.precheck is missing: a scheduled issue worker asks the board what is ready before it starts an agent. Agree the two commands (working, ready) with the owner, or leave the issue worker on demand (schedule \"\").");
+  }
 }
 
 export function toolingMissingMessage(config, file = "crew.json") {
@@ -239,7 +320,7 @@ function validateTooling(tooling) {
   for (const [id, tool] of Object.entries(agents)) validateAgentTool(id, tool);
   validatePlatform(tooling.platform);
   validateScheduler(tooling.scheduler);
-  for (const key of ["os", "browser", "linear", "gitHost"]) if (tooling[key] !== undefined && typeof tooling[key] !== "string") throw new Error(`tooling.${key} must be a string`);
+  for (const key of ["os", "browser", "board", "linear", "gitHost"]) if (tooling[key] !== undefined && typeof tooling[key] !== "string") throw new Error(`tooling.${key} must be a string`);
   if (tooling.skillDirs !== undefined && !isStringArray(tooling.skillDirs)) throw new Error("tooling.skillDirs must be an array of folders");
   const files = tooling.instructionFiles;
   if (files !== undefined && !(Array.isArray(files) && files.every((entry) => typeof entry?.path === "string" && typeof entry?.text === "string"))) {
@@ -328,7 +409,7 @@ function validateJobNames(crew) {
   if (twice.length) throw new Error(`Two jobs share a name: ${twice.join(", ")}. Give a custom role its own name in crew.json.`);
 }
 
-// Labels are the shared team's: an Area and a Source can't have the same name.
+// Labels can be a shared board's: an Area and a Source can't have the same name.
 function validateLabels(crew) {
   const clash = crew.labels.areas.filter((area) => crew.labels.sources.includes(area));
   if (clash.length) throw new Error(`Area and Source labels share a name: ${clash.join(", ")}. Rename the Area in crew.json.`);
@@ -338,7 +419,7 @@ function validateLabels(crew) {
 
 // Text the templates print. Missing ones render as FILL markers, so check.mjs finds them.
 const PROJECT_TEXT = ["summary", "customers", "goal", "markets", "languages"];
-const TOOLING_TEXT = ["os", "browser", "linear"];
+const TOOLING_TEXT = ["os", "browser", "board"];
 
 function fillMarker(key) {
   return `<!-- FILL: ${key} -->`;
@@ -358,21 +439,40 @@ function withDefaults(config) {
       folder: path.relative(config.project.root, config.skillsRepo.path) || config.skillsRepo.path,
       github: config.skillsRepo.github ?? "",
     },
-    linear: {
-      workspace: "",
-      projectUrl: "",
-      teamMode: "shared-project",
-      ...config.linear,
-      sharedTeam: (config.linear.teamMode ?? "shared-project") === "shared-project",
-    },
+    board: describeBoard(config),
+    precheck: describePrecheck(config),
     agents: describeAgents(config),
     tooling: withToolingDefaults(config.tooling),
     repos: (config.repos ?? []).map((repo) => ({ defaultBranch: "main", ...repo })),
   };
 }
 
+// The board as the templates print it: the board skill's full name, the shape of an
+// issue ID, and the states the board calls differently.
+function describeBoard(config) {
+  const board = boardOf(config);
+  return {
+    ...board,
+    skill: `${config.project.slug}-${board.skill}`,
+    idShape: board.issueKey ? `${board.issueKey}-n` : "<issue ID>",
+    reports: board.reports ?? fillMarker("board.reports"),
+    readyState: stateName(board, READY_STATE),
+    renamedStates: Object.entries(board.states).filter(([state, name]) => name !== state).map(([state, name]) => ({ state, name })),
+  };
+}
+
+// The precheck as ops.md prints it.
+function describePrecheck(config) {
+  const precheck = precheckOf(config);
+  if (precheck.way === "commands") return { ...precheck, text: `asks the board with the agreed commands (working: \`${templateText(precheck.working)}\`; ready: \`${templateText(precheck.ready)}\`)` };
+  if (precheck.way === "linear-api") return { ...precheck, text: "uses `LINEAR_API_KEY` or `~/.project-crew/linear-api-key`" };
+  return { ...precheck, text: "none agreed (the issue worker runs on demand)" };
+}
+
+// tooling.board is how agents reach the board (tooling.linear is its older name).
 function withToolingDefaults(tooling) {
-  const text = Object.fromEntries(TOOLING_TEXT.map((key) => [key, tooling[key] ?? fillMarker(`tooling.${key}`)]));
+  const agreed = { ...tooling, board: tooling.board ?? tooling.linear };
+  const text = Object.fromEntries(TOOLING_TEXT.map((key) => [key, agreed[key] ?? fillMarker(`tooling.${key}`)]));
   return { ...tooling, ...text, gitHost: tooling.gitHost ?? "gh", skillDirs: tooling.skillDirs ?? [], instructionFiles: tooling.instructionFiles ?? [], workers: { shape: "none", wakesParent: false, ...tooling.workers } };
 }
 
@@ -447,7 +547,7 @@ function normalizeRoles(roles) {
     const given = roles[role.key];
     const enabled = given === true || Boolean(given?.enabled);
     const schedule = given?.schedule ?? role.automation?.schedule;
-    // The Source label (and comment prefix) can be renamed when the shared team
+    // The Source label (and comment prefix) can be renamed when a shared board
     // already uses the default name for something else, such as an Area.
     const source = given?.source ?? role.automation?.source ?? null;
     const settings = { ...role.defaults, ...(typeof given === "object" ? given : {}) };
@@ -523,19 +623,21 @@ function buildSourceLabels(crew) {
   const builtIn = ROLES.filter((role) => crew.roles[role.key].enabled && crew.roles[role.key].source)
     .map((role) => ({ name: crew.roles[role.key].source, what: describe(crew.roles[role.key].source, role.title.toLowerCase()) }));
   const custom = crew.custom.map((role) => ({ name: role.slug, what: describe(role.slug, role.title.toLowerCase()) }));
-  const extra = (crew.linear.extraSources ?? []).map(({ name, what }) => ({ name, what }));
+  const extra = crew.board.extraSources.map(({ name, what }) => ({ name, what }));
   return [...builtIn, ...custom, ...extra];
 }
 
 function buildLabels(crew) {
-  const areas = [...new Set([...(crew.repos ?? []).map((repo) => repo.area), ...(crew.linear.extraAreas ?? []), "skills"])].filter(Boolean);
+  const areas = [...new Set([...(crew.repos ?? []).map((repo) => repo.area), ...crew.board.extraAreas, "skills"])].filter(Boolean);
   const sources = ["session", "follow-up", ...crew.sourceLabels.map((label) => label.name)];
   return { areas, sources: [...new Set(sources)], types: ["Bug", "Feature", "Improvement", "refactor", "content", "chore", "research"] };
 }
 
 export function plannedFiles(crew) {
   const files = [...ALWAYS];
-  if (crew.roles.implementation.enabled) files.push(...IMPLEMENTATION_EXTRA, ...(crew.fourEyes.on ? WORKER_FILES : []));
+  if (crew.roles.implementation.enabled) {
+    files.push(...IMPLEMENTATION_EXTRA, ...(PRECHECK_BUILT_IN.includes(crew.precheck.way) ? [builtInPrecheckFile(crew.precheck.way)] : []), ...(crew.fourEyes.on ? WORKER_FILES : []));
+  }
   for (const role of ROLES.filter((entry) => crew.roles[entry.key].enabled)) {
     for (const suffix of roleSkills(crew, role)) {
       files.push({ template: `skills/${suffix}/SKILL.md`, out: (c) => `${c.project.slug}-${suffix}/SKILL.md` });

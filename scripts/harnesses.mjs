@@ -5,7 +5,7 @@ import { jobPrompt } from "../templates/repo/automations/run-job.mjs";
 import { commandLine, expand, PLACEHOLDERS } from "../templates/repo/automations/command-template.mjs";
 
 export function promptFor(crew, job) {
-  return jobPrompt({ skills: crew.paths.skills, slug: crew.project.slug, name: job.name, skill: job.skill });
+  return jobPrompt({ skills: crew.paths.skills, slug: crew.project.slug, name: job.name, skill: job.skill, boardSkill: crew.board.skill });
 }
 
 // ---- Preview the configured scheduler command ----------

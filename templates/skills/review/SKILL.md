@@ -5,7 +5,7 @@ description: Four-eyes read-only Principal Reviewer/tester for {{project.name}}.
 
 # Review and test a {{project.name}} issue
 
-Load `{{project.slug}}` first. Do not write to Linear. Return decisions, blockers, evidence and follow-ups privately to the parent. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <1 question + recommendation>`. Re-reviews arrive headed `"review round <n>"`.
+Load `{{project.slug}}` first. Do not write to {{board.tool}}. Return decisions, blockers, evidence and follow-ups privately to the parent. Report the way your start instructions say, otherwise your final message is your report; if blocked, start with `BLOCKED: <1 question + recommendation>`. Re-reviews arrive headed `"review round <n>"`.
 
 Read-only: no code edits, commits, PR comments, or approvals on the git host.
 

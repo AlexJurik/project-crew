@@ -9,7 +9,7 @@ For any coding agent CLI you see on `PATH`, read its `--help` yourself to draft 
 
 ## 2. Built-in roles & unlimited custom agents
 
-Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md`) and `<slug>-linear` (+ `proposing.md`). **All built-in roles below are optional** and can run on-demand (`schedule: ""`) or on a schedule only when the owner opts in:
+Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md`) and the board skill `<slug>-board` (+ `proposing.md`). **All built-in roles below are optional** and can run on-demand (`schedule: ""`) or on a schedule only when the owner opts in:
 
 | Built-in key | Skills | Purpose | Default schedule | Source |
 |---|---|---|---|---|
@@ -35,8 +35,9 @@ Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md`) a
 **Exchange 1 — Confirm discovered setup + choose roles:**
 Present ONE pre-filled table covering:
 - Product summary, customers, goal, markets/languages, timezone, owner name, `slug`, `skillsRepo.path`
-- Discovered repos, default branches, git host CLI (`gh`/`glab`), Linear team (`shared-project` vs `dedicated-team`) & project name
-- Discovered device tooling: OS, scheduler (whichever the owner uses, or by hand), agent CLI command templates, worker shape (`run` / `background` / `none`), browser tool, Linear tool, `skillDirs`, `instructionFiles`, unattended permissions strategy (allow-list in agent settings recommended over skip-permissions flags)
+- Discovered repos, default branches, git host CLI (`gh`/`glab`)
+- The board: which tool (ask; recommend the one the session's connected tools and sibling crews point to, never assume one), the project's place on it, and whether that place is shared with other products ([board-setup.md](board-setup.md))
+- Discovered device tooling: OS, scheduler (whichever the owner uses, or by hand), agent CLI command templates, worker shape (`run` / `background` / `none`), browser tool, how agents reach the board, `skillDirs`, `instructionFiles`, unattended permissions strategy (allow-list in agent settings recommended over skip-permissions flags)
 
 Ask the owner to: (a) correct any row, (b) pick built-in roles + describe any custom agents they want, and (c) confirm private GitHub/remote repo for `skills/`.
 

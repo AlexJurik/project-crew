@@ -13,7 +13,12 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `skillsRepo.path`, `.github` | path | Live skills checkout path + optional `owner/repo` remote |
 | `worktreesDir` | no | Default `<root>/wt` |
 | `repos[]` | no | `{ folder, github, what, area, defaultBranch? }` (`defaultBranch` defaults to `"main"`) |
-| `linear.team`, `.project` | yes | Team key & project name. Optional: `teamMode` (`"shared-project"` default, or `"dedicated-team"`), `workspace`, `projectUrl`, `extraAreas[]`, `extraSources[]` (`{ name, what }`; Area & Source names may not collide) |
+| `board.tool`, `.project` | yes | The board tool's name as the owner says it, and this project's place on it (what agents filter and create with). No tool is the default ([board-setup.md](board-setup.md)) |
+| `board.team`, `.issueKey`, `.shared` | no | The level above the project, where the tool has one; the prefix of issue IDs (`KEY-123`); `true` when the place holds other products too (default `false`) |
+| `board.reports`, `.notes`, `.prLinks` | no* | Where a proposing role's report goes (a phrase; missing renders `FILL`); `{ open, close? }` for a collapsed agent-notes section (default: a plain `## Agent notes` heading); one sentence on how PRs get linked |
+| `board.states`, `.conventions[]`, `.skill` | no | `{ "<crew state>": "<its name on the board>" }` for states the board calls differently; sentences on how this tool keeps what the crew needs; the board skill's suffix (default `board`: `<slug>-board`) |
+| `board.workspace`, `.url`, `.extraAreas[]`, `.extraSources[]` | no | Shown in the reference; extra Area labels; Sources of jobs made by hand (`{ name, what }`; Area & Source names may not collide) |
+| `linear` | — | The `board` block's older name (`team`, `project`, `teamMode`, `workspace`, `projectUrl`, `extraAreas[]`, `extraSources[]`). Still read: such a crew keeps `<slug>-linear` and the built-in precheck. Not together with `board` |
 | `agents.{design,build,review,automation}` | as needed | `{ agent, model?, effort?, args? }` (`agent` must exist in `tooling.agents`; `effort` requires `model`; `args` = string array) |
 | `roles.<key>` | no | `true` or `{ enabled, schedule?, source?, agent?, maxIssues?, workspace? }` |
 | `custom[]` | no | Unlimited custom agents: `{ slug, title, name?, purpose, delivers?, schedule?, proposesOnly?, agent?, workspace? }` |
@@ -31,7 +36,8 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `tooling.agents.<id>` | ≥1 | `{ run: [...], prompt?: "stdin"|"file", report?: "stdout"|"file", models?: [...] }`. `run` placeholders: `{model}`, `{effort}`, `{args}`, `{promptFile}`, `{reportFile}` |
 | `tooling.workers` | with `implementation` | `{ shape: "run"|"background"|"none", start?, status?, send?, wakesParent? }`. `background` requires `start` & `status`; `wakesParent` only valid with `background` |
 | `tooling.scheduler` | with scheduled jobs | `{ label, create?, list?, runNow?, history? }` for whatever scheduler the owner uses (create is preview-only, legacy list is ignored). project-crew ships no scheduler: `builtIn` is refused |
-| `tooling.browser`, `.linear` | no* | Screenshot tool & Linear access description |
+| `tooling.browser`, `.board` | no* | Screenshot tool & how agents reach the board (`.linear` is `.board`'s older name) |
+| `tooling.precheck` | with a scheduled issue worker | `{ working: [...], ready: [...] }` (two command templates that list issue IDs, one per line; commands start through `automations/platform.mjs`) or `{ builtIn: "linear-api" }`. Placeholders: `{project}`, `{team}`, `{state}`, `{workingLabel}`, `{humanLabel}`, `{root}` ([board-setup.md](board-setup.md)) |
 | `tooling.gitHost` | no | Git host CLI (default `"gh"`, e.g. `"glab"`) |
 | `tooling.skillDirs[]` | no | Directories where skill folders are linked |
 | `tooling.instructionFiles[]` | no | Extra root instruction files besides `AGENTS.md`: `[{ path, text }]` |
@@ -40,4 +46,4 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 Array of strings `[program, arg1, ...]`. `{placeholders}` expand (`tooling.scheduler.create` also gets `{workdir}`, the folder the job runs in, and `{newWorktreeFrom}`, empty without a new worktree); inner arrays (`["--model", "{model}"]`) drop whole if any placeholder inside is empty; `"{args}"` spreads `agents.<role>.args`. Unknown placeholders fail validation. Every command starts through the crew's machine layer (`<skills>/automations/platform.mjs`, [platform.md](platform.md)), which passes each argument to the program unchanged. Custom runner wrappers live in `<skills>/automations/local/` (never touched by `project-crew`).
 
 ## Template syntax & derived fields
-`{{a.b}}`, `{{#if}}…{{else}}…{{/if}}`, `{{#unless}}`, `{{#each}}`, `<!-- FILL: … -->`. `scripts/crew.mjs` derives `enabledRoles`, `agents.<role>.label`, `automations[]`, `scheduler.*`, `fourEyes.{on,shape,wakesParent}`, `linear.sharedTeam`, `toolingText.*`, `sourceLabels[]`, `labels.{areas,sources,types}`, and forward-slash `paths.*`.
+`{{a.b}}`, `{{#if}}…{{else}}…{{/if}}`, `{{#unless}}`, `{{#each}}`, `<!-- FILL: … -->`. `scripts/crew.mjs` derives `enabledRoles`, `agents.<role>.label`, `automations[]`, `scheduler.*`, `fourEyes.{on,shape,wakesParent}`, `board.{skill,idShape,readyState,renamedStates}` (plus the board block's defaults), `precheck.{way,text}`, `toolingText.*`, `sourceLabels[]`, `labels.{areas,sources,types}`, and forward-slash `paths.*`.

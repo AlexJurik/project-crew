@@ -1,7 +1,7 @@
 // Renders a project's skill set from its crew.json.
 //
 // Usage: node render.mjs <crew.json> [--out <dir>] [--force]
-//        node render.mjs <crew.json> --labels    prints the Linear labels the crew needs
+//        node render.mjs <crew.json> --labels    prints the board labels the crew needs
 //
 // Without --out it writes into the project's skills repo (skillsRepo.path) and the
 // workspace files (AGENTS.md, and the instruction files agreed in
