@@ -13,7 +13,7 @@ Load `{{project.slug}}` first. Do not write to {{board.tool}}. Return decisions,
 - Local preview & PID-only server cleanup: `{{project.slug}}/reference.md`.
 
 ## Craftsmanship
-- Implement the design note faithfully. If you discover a flaw or better seam while reading code, don't silently diverge—report the issue and your proposed adjustment.
+- Implement the approved design. If a change to a requirement is needed, pause and start the report with `BLOCKED: <question + recommendation>`. Give the parent **Deviations from acceptance criteria** per Section 5. Report other design adjustments before diverging.
 - Follow `{{project.slug}}` rule 3.4 and repo `AGENTS.md`. Leave touched modules clean and cohesive.
 - Write tests that exercise real behavior and failure/edge cases, not trivial mocks. Tests and type checks must pass before reporting.
 - Open one draft PR per repo (never mark ready or merge). Put verification detail and any UI screenshots in the PR. Leave issue status and linking to the parent.
@@ -29,4 +29,4 @@ Return a private summary (≤ 120 words, `{{project.slug}}` Section 5).
 - **Verification** — Give verified/total criteria, tests passed/executed, type check and relevant preview results. Identify failures, skips and unverified behavior.
 - **Confidence** — Give the level, supporting evidence and remaining risk.
 
-Separately supply PR links, worktree paths, commands and results, evidence per criterion, fix responses and follow-ups for the reviewer. On later rounds summarize only changes and current results.
+Separately supply PR links, worktree paths, commands and results, fix responses and follow-ups for the reviewer. Include one result per criterion using the agreed IDs and statuses from Section 5. On later rounds refresh all affected results and summarize only changes.

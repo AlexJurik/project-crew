@@ -36,5 +36,9 @@ Optional pointers only (five short bullets at most)
 ```
 
 ## Issues (at most 3 new per run)
-State the affected audience, problem and impact in Context. Put the report link in Evidence and dependencies in Related issues. Give each proposal a checkable outcome.
+State the affected audience, problem and impact in Context. Put the report link in Evidence and dependencies in Related issues. Give each proposal a checkable outcome. For product goals, fill in Success measurement using the board template.
+
 {{owner.name}}'s report-comment requests first, then top ideas (`Needs decision` counts toward the 3). Use the `{{board.skill}}` template (Triage, your Source, Areas, Type, report link), written so the issue worker can execute it immediately on Ready. New evidence for an existing issue = comment on it. If {{board.tool}} is unreachable, give the short summary and link to a local copy of the full report and proposed issues.
+
+## Follow-up
+When reviewing earlier ideas within an authorized run, compare due outcomes with baseline using the same definitions and observation window. Report observed counts and limitations, or explain missing data. Keep delivery status separate. This does not authorize new data access or scheduled jobs.

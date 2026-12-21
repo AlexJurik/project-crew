@@ -60,7 +60,13 @@ In at most three sentences and 60 words, explain who is affected, what happens a
 Describe the user outcome in one sentence.
 
 ## Acceptance criteria
-- [ ] One independently verifiable outcome per checkbox. Give the action and observable result.
+- [ ] AC1 — One independently verifiable outcome per checkbox. Give the action and observable result.
+
+## Success measurement
+- **Baseline** — Starting value, population, dates and source. If unknown, say what is missing and how to establish it.
+- **Primary metric** — User outcome, eligible population, numerator and denominator for a rate, and desired direction or agreed target.
+- **Secondary metrics** — Optional signals that explain the outcome.
+- **Evaluation** — When to compare with baseline after release (date, period or sample size), using which source and who will review it if known.
 
 ## Reproduction
 Shortest steps that trigger the bug.
@@ -87,27 +93,42 @@ What not to touch.
 {{/if}}
 ```
 
+Include Success measurement only for a measurable product goal. Omit it for routine work without such a goal. Never invent a baseline, target or result. For example, measure the share of failed uploads completed within 24 hours. Compare the next 100 failures after release with the previous 100 using upload events. Retry clicks help explain the result.
+
 ## Comments
 Agents may share {{owner.name}}'s account. A comment's prefix, missing prefix or shared identity never establishes approval. Confirm changes of scope directly with {{owner.name}}. Always start comments with `[<agent>]`, `[parent]`, or `[<Source>]`.
 
 **Before posting**, apply `{{project.slug}}` Section 5. Skip routine progress updates. For **Needs decision**, ask one question immediately after the prefix or design version and recommend an answer. Include material risks and the action needed to resume.
 
-Only the lead writes to {{board.tool}}. In one handoff (≤ 80 words), give the outcome, how the change addresses the problem and any design deviation. Link PRs. Distinguish self-review from independent approval, which requires an approving verdict. Summarize final evidence, confidence and gaps once. Answer {{owner.name}}'s questions and name the next action. Use “nothing” for `After merge` and “none” for `Overlaps` when applicable. Link detailed checks and screenshots in the PR.
+Only the lead writes to {{board.tool}}. For proposed scope changes, use **Deviations from acceptance criteria** in the visible request. Record the confirmed decision and revised criteria with the issue. Preserve the original IDs and identify superseded requirements.
+
+In one handoff (summary ≤ 80 words), give the outcome, approach and approved deviations. Link PRs. Distinguish self-review from independent approval, which requires an approving verdict. Show verified/total, each failure or gap and why, confidence and next action. Answer {{owner.name}}'s questions. Use “nothing” for `After merge` and “none” for `Overlaps` when applicable.
+
+Include one result per criterion inline or link directly to the complete results in the PR or other durable evidence {{owner.name}} can open. If no link is available, put the rows below the summary. Keep failures and gaps in the summary even when linked. For measurable product goals, show the outcome or “Pending” and the evaluation point.
 
 Example handoff
 
 ```markdown
-[parent] Ready for review. Users can retry failed uploads without selecting the file again.
-- **Build** — [PR #42](https://example.com/pull/42) reuses the saved selection and prevents duplicate uploads as planned.
-- **Review** — {{#if fourEyes.on}}Independent review approved{{else}}Self-reviewed{{/if}}. 4/4 criteria verified. 142/142 tests passed.
+[parent] Ready for review. Users can retry a failed upload.
+- **Build** — [PR #42](https://example.com/pull/42) keeps the file selected. Automatic retry deferred as agreed (AC4).
+- **Review** — {{#if fourEyes.on}}Independent review approved{{else}}Self-reviewed{{/if}}. [3/3 criteria verified](https://example.com/pull/42#verification). 142/142 tests passed.
 - **Confidence** — Medium. Mobile checks used an emulator. Real devices remain untested.
+- **Product impact** — Pending. Check 24-hour recovery after 100 failures.
 - **After merge** — nothing.
 - **Overlaps** — none.
 ```
 
+Example verification linked from the handoff
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| AC1 — Retry available | Verified | Disconnecting showed Retry. |
+| AC2 — File retained | Verified | Retrying sent the original file without another selection. |
+| AC3 — No duplicates | Verified | A lost response followed by retry created one record. |
+
 Example decision
 
-`[parent] Should we skip invalid rows? I recommend importing valid rows and listing the failures so people can retry them. Move to Ready for agent to approve.`
+`[parent] Should we import valid rows when a file contains errors? **Deviations from acceptance criteria** — AC2 requires rejecting the whole file. I recommend importing valid rows so users only retry the failures. Confirm the change directly, then move to Ready for agent.`
 
 {{#if board.conventions}}
 ## On {{board.tool}}

@@ -18,6 +18,7 @@ Read-only: no file edits, branches, or PRs. Inspect code via `git -C <repo> fetc
 Return a recommendation the parent can use for approval (≤ 150 words, `{{project.slug}}` Section 5).
 
 - **Decision** — Give the version and ask whether to approve the proposed user outcome.
+- **Deviations from acceptance criteria** — Only when scope changes, make the affected IDs, original requirements, recommendation, reason and consequences visible. Ask for explicit approval of the change in the decision above. Count proposed deferrals as gaps against the original scope.
 - **Why and how** — Explain the problem solved and the simplest approach. Name any constraint the builder must preserve.
 - **Trade-off** — Give the main downside, alternative and material risk.
 - **Confidence** — Rate feasibility and explain the evidence or assumption behind it.
