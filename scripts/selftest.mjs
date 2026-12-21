@@ -489,6 +489,13 @@ function fixtureCrew(crew, change = {}) {
   return config;
 }
 
+function checkCriterionExample(text, summary, label) {
+  const rows = [...text.matchAll(/^\| (AC\d+) — [^|]+ \| (Verified|Failed|Unverified) \| ([^|\n]+) \|$/gm)];
+  const verified = rows.filter(([, , status]) => status === "Verified").length;
+  assert(rows.map(([, id]) => id).join() === "AC1,AC2,AC3" && rows.every(([, , , evidence]) => evidence.trim()), `${label} gives one result with evidence for each agreed criterion`);
+  assert(summary.includes(`${verified}/${rows.length}`), `${label} counts only verified criteria and retains all agreed criteria in the denominator`);
+}
+
 function checkCommunication(shaped) {
   const slug = shaped.config.project.slug;
   const parent = shaped.file(`${slug}/SKILL.md`);
@@ -497,6 +504,10 @@ function checkCommunication(shaped) {
   const report = shaped.file(`${slug}-board/proposing.md`);
   assert(["60 words", "80 for handoffs", "100 for final replies", "150 for design decisions"].every((limit) => parent.includes(limit)), "visible messages have word limits");
   assert(parent.includes("verified criteria over all agreed criteria") && parent.includes("passed/executed") && parent.includes("confidence percentage"), "coverage, tests and confidence have separate evidence rules");
+  assert([parent, issue, board].every((text) => text.includes("Deviations from acceptance criteria")) && issue.includes("before changing the criteria or denominator"), "scope changes need an explicit decision in every review mode");
+  const measurement = board.match(/## Success measurement\n([\s\S]*?)\n\n/)?.[1];
+  assert(measurement && ["Baseline", "Primary metric", "Secondary metrics", "Evaluation"].every((field) => measurement.includes(field)) && board.includes("only for a measurable product goal"), "product goals have an optional measurement plan");
+  assert(report.includes("compare due outcomes with baseline") && issue.includes("Pending product impact does not delay delivery"), "follow-up measures impact independently of delivery");
   assert(/## Context\n.*three sentences and 60 words.*\n\n## Goal/.test(board) && ["Reproduction", "Evidence", "Related issues"].every((heading) => board.includes(`\n## ${heading}\n`)), "issue context is bounded and supporting material has separate sections");
   assert(!board.includes("[parent|design|build|review]") && parent.includes("link the PR silently"), "only the lead handles board updates");
   assert(board.includes("Before posting") && issue.includes("one handoff") && !/Claimed\.|Comment a plan|\[parent\] Size:/.test(issue), "claim and planning stay out of the conversation");
@@ -505,11 +516,18 @@ function checkCommunication(shaped) {
   assert(example && example.trim().split(/\s+/).length <= 80 && ["Build", "Review", "criteria verified", "tests passed", "Confidence", "After merge", "Overlaps"].every((item) => example.includes(item)), "the handoff example fits the budget and shows outcomes and checks");
   const fourEyes = shaped.has(`${slug}-review/SKILL.md`);
   assert(example.includes(fourEyes ? "Independent review approved" : "Self-reviewed"), "the example reflects the crew's review mode");
+  assert(example.includes("#verification") && example.includes("Pending") && example.includes("AC4") && issue.includes("one result per criterion"), "the handoff links results, identifies deferred work and keeps product impact pending");
+  checkCriterionExample(board, example, "handoff");
   if (!fourEyes) return;
   const gate = issue.match(/```markdown\n(\[parent\] Design note[\s\S]*?)\n```/)?.[1];
   assert(gate && gate.split(/\s+/).length <= 150 && !gate.includes("Agent notes") && ["Why", "How", "Trade-off", "Confidence", "Validation"].every((item) => gate.includes(item)), "design approval fits the budget and stands alone");
+  assert(gate.includes("Deviations from acceptance criteria") && gate.includes("AC4") && gate.includes("3/4 criteria covered by the plan"), "design counts the proposed deferral against the original scope");
+  const review = shaped.read("review");
+  checkCriterionExample(review, review, "review");
+  assert(review.includes("| Failed |") && review.includes("| Unverified |") && review.includes("`CHANGES`, 1/3 verified"), "the review example distinguishes failures from missing checks");
   for (const [role, limit] of [["design", 150], ["build", 120], ["review", 150]]) {
     const worker = shaped.read(role);
+    assert(worker.includes("Deviations from acceptance criteria"), `${role} surfaces scope changes`);
     assert(worker.includes(`${limit} words`) && worker.includes("**Confidence**") && worker.includes(role === "design" ? "planned coverage" : "verified/total criteria"), `${role} summarizes evidence and uncertainty`);
   }
 }

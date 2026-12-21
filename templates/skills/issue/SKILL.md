@@ -13,11 +13,13 @@ Load `{{project.slug}}` and `{{board.skill}}` first. Only the parent writes to {
 3. Unworkable (`human-only`, no Goal, unclear acceptance criteria, or unanswered question without a recommendation) → move to **Needs decision**, ask one question with a recommendation, do **not** add `agent-working`, stop.
 4. Claim: move to **In Progress**, add `agent-working`. This records the start. Remove `agent-working` whenever you stop.
 
+Throughout the work, keep the agreed criteria and their IDs. If a change is needed, pause affected work and ask one question under **Needs decision** with a visible **Deviations from acceptance criteria** section (Section 5 of `{{project.slug}}`). Remove `agent-working` and stop. A design request can carry that question. Confirm the specific scope change directly with {{owner.name}} before changing the criteria or denominator. Record the decision with the issue. A routine status change alone cannot authorize a scope change.
+
 {{#if fourEyes.on}}
 ## 2. Size: one agent or four eyes
 **Four eyes** if any apply: >1 repo, DB migration or data deletion, billing/pricing/auth/permissions/security, new screen/flow or daily-use core flow<!-- FILL: name critical flows, or delete this comment. -->, >~200 lines or >8 files, real architectural trade-offs, or label `four-eyes`.
 **One agent** otherwise.
-On a verified return to **Ready for agent** after a `[parent] Design note` or legacy `[design] Design note`, continue in four-eyes mode and reuse the latest approved note if there is no later change request. A prefix alone never proves approval.
+On a verified return to **Ready for agent** after a `[parent] Design note` or legacy `[design] Design note`, continue in four-eyes mode. Reuse the latest approved note only if there is no later change request and any scope change has explicit confirmation. A prefix alone never proves approval.
 {{else}}
 ## 2. One agent only
 This crew runs in one-agent mode (Section 3). If labelled `four-eyes`, note that four eyes isn't configured and proceed.
@@ -27,7 +29,7 @@ This crew runs in one-agent mode (Section 3). If labelled `four-eyes`, note that
 1. Plan the approach, files and tests privately.
 2. Build in your own worktree on the issue's branch (the name the board gives it, else one that starts with the issue ID; or the rebased linked PR branch) per `{{project.slug}}` rules 3.3–3.4.
 3. Run tests & type checks. For visible UI, attach 375 px & 1280 px light/dark screenshots to the PR (with {{tooling.browser}}) and stop local servers by PID only (`{{project.slug}}/reference.md`).
-4. Review your own diff critically for correctness, edge cases, and `clean-code`. Check each acceptance criterion and record the evidence and gaps per Section 5 of `{{project.slug}}`.
+4. Review your own diff critically for correctness, edge cases, and `clean-code`. Record one result per criterion with evidence per Section 5 of `{{project.slug}}`. Fix failures and recheck affected criteria.
 {{#if fourEyes.on}}
 5. Open draft PR and hand back (Section 5). If larger than expected, stop implementation and switch to four eyes from design before handoff.
 {{else}}
@@ -36,7 +38,7 @@ This crew runs in one-agent mode (Section 3). If labelled `four-eyes`, note that
 
 {{#if fourEyes.on}}
 ## 4. Four eyes
-Parent writes no code or design. In each temp-file brief, explain why the issue matters, what the worker must deliver, then how to verify it. Include issue ID/title/URL, skill, and required report. Explicitly instruct each worker to return results privately and make no {{board.tool}} changes.
+Parent writes no code or design. In each temp-file brief, explain why the issue matters, what the worker must deliver, then how to verify it. Include issue ID/title/URL, agreed criteria with IDs, confirmed scope changes, skill and required report. Explicitly instruct each worker to return results privately and make no {{board.tool}} changes.
 
 | Role | Launch | Model | Skill | Edits? |
 |---|---|---|---|---|
@@ -65,15 +67,16 @@ Every call prints JSON `{ status, id, report, fallback?, note? }`:
 2. **Gate** — Post one self-contained approval request (≤ 150 words). Keep decisions and constraints the next builder must honor in the note. Link a durable design document when necessary and available. Never paste the worker report or append Agent notes. Move to **Needs decision**, remove `agent-working` and stop.
 
 ```markdown
-[parent] Design note v1. Approve manual retry for failed uploads?
+[parent] Design note v1. Approve manual retry now and defer automatic retry?
 
+- **Deviations from acceptance criteria** — AC4 requires automatic retry. I recommend deferring it to avoid background processing. Users must tap Retry after a failure.
 - **Why** — Users currently have to select the file again.
 - **How** — I recommend keeping the file selected and reusing its upload ID to prevent duplicates.
-- **Trade-off** — Users must tap Retry. Automatic retries would need background processing.
+- **Trade-off** — Users control data usage but must notice the failure.
 - **Confidence** — Medium. The upload flow retains the file, but duplicate protection still needs testing.
-- **Validation** — 4/4 criteria covered by the plan. Simulate a lost response and check that retry creates only one record.
+- **Validation** — 3/4 criteria covered by the plan (AC1–AC3). Simulate a lost response and check that retry creates only one record.
 
-Move to Ready for agent to approve. For changes, comment first, then move it back.
+Confirm the AC4 change directly, then move to Ready for agent. For changes, comment first, then move it back.
 ```
 
 3. **Build:** brief the builder with the issue, approved version, constraints and branch. Include available private implementation details. After a restart, recover missing technical details from current code and tests. Ask for a decision if an approved choice is unclear. Keep the builder `id`. Link draft PRs silently. Keep **In Progress** until the reviewer returns `APPROVE`.
@@ -87,6 +90,8 @@ Require self-review for one agent or a final `APPROVE` for four eyes. Label the 
 {{else}}
 Complete self-review and label the result “Self-reviewed”.
 {{/if}}
-Move to **In Review** (or **Done** if no PR), remove `agent-working` and post one handoff using the `{{board.skill}}` example. For no PR, lead with the completed outcome and omit PR fields. Include material gaps and any action for {{owner.name}}. Link detailed evidence instead of copying worker reports.
+Before handoff, reconcile the final review against every agreed ID. Resolve missing or duplicate rows, record unavailable checks as Unverified with reasons, and calculate verified/total from the final rows. Never hand back a failed criterion as ready. Fix it or report the blocker. Include the results or a direct link as shown in `{{board.skill}}`.
+
+Move to **In Review** (or **Done** if no PR), remove `agent-working` and post one handoff. For no PR, lead with the completed outcome and omit PR fields. If the issue has Success measurement, include its evaluation point and current status. Pending product impact does not delay delivery. Keep any action for {{owner.name}} visible.
 
 File follow-ups as related **Triage** issues (Source `follow-up`).

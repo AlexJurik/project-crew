@@ -27,4 +27,12 @@ Start with `APPROVE` and the reason or `CHANGES` and the blocker count. Keep the
 - **Verification** — Give verified/total criteria, tests passed/executed, type check and regression results. Distinguish your own checks from builder evidence. Name failures, skips and unverified areas.
 - **Confidence** — Give the level, evidence and residual risk. Say what should happen next.
 
-Separately record each criterion as verified, failed or unverified with evidence or the reason for the gap. Include screenshot links or paths. Request changes only for real bugs, missed acceptance criteria, UX or security flaws, or broken rules. Number each finding with severity, file and line, defect, user impact and expected fix. On re-review, resolve each fixed or disputed item. Separate optional suggestions and potential Triage follow-ups from blockers.
+Return one result per criterion to the parent for the handoff, outside the summary. Use the agreed IDs and reconcile the rows with verified/total. Include screenshot links or paths.
+
+| Criterion | Result | Evidence or gap |
+|---|---|---|
+| AC1 — Retry available | Verified | Disconnecting showed Retry. |
+| AC2 — File retained | Failed | Retry opened the file picker again. |
+| AC3 — No duplicates | Unverified | Could not simulate a lost response. |
+
+This example is `CHANGES`, 1/3 verified. Never approve a failed criterion or silently drop a requirement. Flag any unapproved scope change to the parent under **Deviations from acceptance criteria**. Request changes only for real bugs, missed acceptance criteria, UX or security flaws, or broken rules. Number each finding with severity, file and line, defect, user impact and expected fix. On re-review, resolve each fixed or disputed item and return the complete current results. Separate optional suggestions and potential Triage follow-ups from blockers.
