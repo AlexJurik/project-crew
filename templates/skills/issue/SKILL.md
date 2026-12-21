@@ -27,7 +27,7 @@ This crew runs in one-agent mode (Section 3). If labelled `four-eyes`, note that
 1. Plan the approach, files and tests privately.
 2. Build in your own worktree on the issue's branch (the name the board gives it, else one that starts with the issue ID; or the rebased linked PR branch) per `{{project.slug}}` rules 3.3–3.4.
 3. Run tests & type checks. For visible UI, attach 375 px & 1280 px light/dark screenshots to the PR (with {{tooling.browser}}) and stop local servers by PID only (`{{project.slug}}/reference.md`).
-4. Review your own diff critically for correctness, edge cases, and `clean-code`.
+4. Review your own diff critically for correctness, edge cases, and `clean-code`. Check each acceptance criterion and record the evidence and gaps per Section 5 of `{{project.slug}}`.
 {{#if fourEyes.on}}
 5. Open draft PR and hand back (Section 5). If larger than expected, stop implementation and switch to four eyes from design before handoff.
 {{else}}
@@ -61,32 +61,32 @@ Every call prints JSON `{ status, id, report, fallback?, note? }`:
 - `failed`: retry once with the same brief; fails again → **Needs decision** with one question and a recommendation, remove `agent-working`, stop.
 
 **Sequence:**
-1. **Design** (skip if approved) → collect the complete design note privately.
-2. **Gate:** post one approval request. Include the trade-off and material risks above the agent notes. Move to **Needs decision**, remove `agent-working` and stop. Preserve the full design for the next run.
+1. **Design** (skip if approved) → collect the recommendation and implementation details privately.
+2. **Gate** — Post one self-contained approval request (≤ 150 words). Keep decisions and constraints the next builder must honor in the note. Link a durable design document when necessary and available. Never paste the worker report or append Agent notes. Move to **Needs decision**, remove `agent-working` and stop.
 
 ```markdown
-[parent] Design note v<n>. Approve <outcome>?
-I recommend <approach and key trade-off>.
-Move to Ready for agent to approve. For changes, comment first, then move it back.
+[parent] Design note v1. Approve manual retry for failed uploads?
 
-{{board.notes.open}}
-<full implementation and verification details from the designer>
-{{#if board.notes.close}}
-{{board.notes.close}}
-{{/if}}
+- **Why** — Users currently have to select the file again.
+- **How** — I recommend keeping the file selected and reusing its upload ID to prevent duplicates.
+- **Trade-off** — Users must tap Retry. Automatic retries would need background processing.
+- **Confidence** — Medium. The upload flow retains the file, but duplicate protection still needs testing.
+- **Validation** — 4/4 criteria covered by the plan. Simulate a lost response and check that retry creates only one record.
+
+Move to Ready for agent to approve. For changes, comment first, then move it back.
 ```
 
-3. **Build:** brief the builder with the issue, approved design including Agent notes, and branch. Keep the builder `id`. Link draft PRs silently. Keep **In Progress** until the reviewer returns `APPROVE`.
+3. **Build:** brief the builder with the issue, approved version, constraints and branch. Include available private implementation details. After a restart, recover missing technical details from current code and tests. Ask for a decision if an approved choice is unclear. Keep the builder `id`. Link draft PRs silently. Keep **In Progress** until the reviewer returns `APPROVE`.
 4. **Review & test:** brief issue, design note, PRs, worktrees, builder report → keep reviewer `id`.
 5. **Fix rounds (max 2):** on CHANGES, `continue` builder with a round file headed `{{board.idShape}} review round <n>`, then `continue` reviewer with builder's reply. Still CHANGES after round 2 or disagreement → **Needs decision** with one question, the trade-off and a recommendation, remove `agent-working`, stop.
 
 {{/if}}
 ## {{#if fourEyes.on}}5{{else}}4{{/if}}. Hand back
 {{#if fourEyes.on}}
-Require self-review for one agent or a final `APPROVE` for four eyes. Summarize the result as “Reviewed” or “Independent review approved”.
+Require self-review for one agent or a final `APPROVE` for four eyes. Label the review “Self-reviewed” or “Independent review approved” accordingly. Use the builder’s outcome and method, then the reviewer’s final evidence, residual risk and confidence. Keep any unresolved gaps visible.
 {{else}}
-Complete self-review and summarize the result as “Reviewed”.
+Complete self-review and label the result “Self-reviewed”.
 {{/if}}
-Move to **In Review** (or **Done** if no PR), remove `agent-working` and post one handoff using the `{{board.skill}}` example. For no PR, lead with the completed outcome and omit PR fields. Keep the summary within 60 words. Include material gaps and any action for {{owner.name}}. Link detailed evidence instead of copying worker reports.
+Move to **In Review** (or **Done** if no PR), remove `agent-working` and post one handoff using the `{{board.skill}}` example. For no PR, lead with the completed outcome and omit PR fields. Include material gaps and any action for {{owner.name}}. Link detailed evidence instead of copying worker reports.
 
 File follow-ups as related **Triage** issues (Source `follow-up`).

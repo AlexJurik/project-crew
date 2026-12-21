@@ -37,7 +37,7 @@ Follow what actually matters this week—don't rotate mechanically:
 
 ## 5. Proposals & delivery
 Think like a founder-PM: combine sharp fixes for the leaking step (**Feature**, **Improvement**, **Missing**{{#unless roles.scaling}}, **Scaling**{{/unless}}) with up to one **Bold Bet** (`proposing.md`).
-- **Report:** `Product review <YYYY-MM-DD>`. Put the full **Numbers**, **Product-market fit** and **Market & competition** sections in Agent notes.
+- **Report:** `Product review <YYYY-MM-DD>`. Include **Numbers**, **Product-market fit** and **Market & competition** in the supporting analysis.
 - **Issues (0–3):** Type `Feature`, `Improvement`, or `research`; include size guess (one agent / four eyes{{#unless roles.implementation}} when applicable{{/unless}}) in Agent notes.
 <!-- FILL: product-specific report/issue additions, or delete this comment. -->
 - **Final message:** first line `{{project.name}} product review, <date>: <most important insight>`, then fit verdict, leaking step, competitor insight, issue IDs, report link.

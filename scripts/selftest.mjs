@@ -338,7 +338,7 @@ function checkOtherBoard(crew, root) {
   const board = other.read("tracker");
   assert(board.includes("name: brightdesk-tracker") && board.includes("Reach Trackly with: the Trackly command line") && !other.has(`${slug}-board/SKILL.md`) && !other.has(`${slug}-linear/SKILL.md`), "the board skill takes the tool's name, the agreed way to reach it and the agreed skill name");
   assert(board.includes("**Backlog** is `To do`; **Ready for agent** is `Agent queue`;") && board.includes("## On Trackly\n- Labels are the fields Area, Type and Source."), "the board skill lists the states the board calls differently and the board's own conventions");
-  assert(board.includes("## Agent notes\nFile lists, plans, queries, logs.\n```") && !board.includes(">>>") && !board.includes("## Shared"), "without board.notes the agent notes are a plain heading, and a board of the project's own has no shared rule");
+  assert(/## Agent notes\n- .*five short bullets.*\n```/.test(board) && !board.includes(">>>") && !board.includes("## Shared"), "without board.notes the agent notes are a plain heading, and a board of the project's own has no shared rule");
   assert(other.file(`${slug}/SKILL.md`).includes(`| Trackly issues (Section 2) | \`${slug}-tracker\` |`) && other.file(`${slug}/SKILL.md`).includes("| Work a `BR-<n>` issue /") && other.read("marketing").includes(`\`${slug}-tracker/proposing.md\``), "the routing table and the roles load the board skill by its name");
   assert(other.file(`${slug}-tracker/proposing.md`).includes("## Report (Trackly page under Reports, every run)"), "a proposing role's report goes where the board block says");
   assert(other.read("ops").includes("- Trackly: the Trackly command line. Precheck asks the board with the agreed commands (working: `queue working {project} {workingLabel}`; ready: `queue ready {project} {state} {humanLabel}`)."), "ops.md names the agreed precheck commands");
@@ -358,7 +358,7 @@ function checkLinearBlock(crew, root) {
   const old = renderVariant(linearBlockCrew(crew), root, "board-linear-block");
   const board = old.read("linear");
   assert(board.includes(`name: ${slug}-linear`) && board.includes("Reach Linear with: the Linear MCP server") && board.includes("in shared team `SAM`") && board.includes("## Shared team rule") && !old.has(`${slug}-board/SKILL.md`), "a crew.json with the older linear block keeps its <slug>-linear skill on a shared team");
-  assert(board.includes(">>> Agent notes\nFile lists, plans, queries, logs.\n>>>\n```") && old.file(`${slug}-linear/proposing.md`).includes(`## Report (Linear document in project \`${crew.project.name}\`, every run)`) && old.read("").includes("Branches with the issue ID auto-link PRs."), "the linear block keeps collapsed agent notes, report documents and PR links by branch name");
+  assert(/>>> Agent notes\n- .*five short bullets.*\n>>>\n```/.test(board) && old.file(`${slug}-linear/proposing.md`).includes(`## Report (Linear document in project \`${crew.project.name}\`, every run)`) && old.read("").includes("Branches with the issue ID auto-link PRs."), "the linear block keeps collapsed agent notes, report documents and PR links by branch name");
   assert(old.has("automations/board-linear-api.mjs") && old.read("ops").includes("Precheck uses `LINEAR_API_KEY`"), "the linear block keeps the built-in precheck");
   const jobs = JSON.parse(run("automations.mjs", [path.join(root, "board-linear-block.json"), "--json"])).jobs;
   assert(jobs.every((job) => job.prompt.includes(`/${slug}-linear/SKILL.md`)), "the linear block's job prompts still read <slug>-linear");
@@ -495,12 +495,23 @@ function checkCommunication(shaped) {
   const issue = shaped.read("issue");
   const board = shaped.read("board");
   const report = shaped.file(`${slug}-board/proposing.md`);
-  assert(parent.includes("60 words") && parent.includes("100 words") && parent.includes("150 words"), "visible messages have word limits");
+  assert(["60 words", "80 for handoffs", "100 for final replies", "150 for design decisions"].every((limit) => parent.includes(limit)), "visible messages have word limits");
+  assert(parent.includes("verified criteria over all agreed criteria") && parent.includes("passed/executed") && parent.includes("confidence percentage"), "coverage, tests and confidence have separate evidence rules");
+  assert(/## Context\n.*three sentences and 60 words.*\n\n## Goal/.test(board) && ["Reproduction", "Evidence", "Related issues"].every((heading) => board.includes(`\n## ${heading}\n`)), "issue context is bounded and supporting material has separate sections");
   assert(!board.includes("[parent|design|build|review]") && parent.includes("link the PR silently"), "only the lead handles board updates");
   assert(board.includes("Before posting") && issue.includes("one handoff") && !/Claimed\.|Comment a plan|\[parent\] Size:/.test(issue), "claim and planning stay out of the conversation");
-  assert(report.includes("150 words") && />>> Agent notes[\s\S]*full ranked list[\s\S]*\n>>>/.test(report), "detailed evidence stays below the report summary");
+  assert(report.includes("150 words") && report.includes("five short bullets") && />>> Agent notes\n- <link .*\n>>>/.test(report), "proposal notes point to supporting evidence");
   const example = board.match(/Example handoff\s+```markdown\n([\s\S]*?)\n```/)?.[1];
-  assert(example && example.trim().split(/\s+/).length <= 60 && example.includes("After merge") && example.includes("Overlaps"), "the handoff example fits the comment budget");
+  assert(example && example.trim().split(/\s+/).length <= 80 && ["Build", "Review", "criteria verified", "tests passed", "Confidence", "After merge", "Overlaps"].every((item) => example.includes(item)), "the handoff example fits the budget and shows outcomes and checks");
+  const fourEyes = shaped.has(`${slug}-review/SKILL.md`);
+  assert(example.includes(fourEyes ? "Independent review approved" : "Self-reviewed"), "the example reflects the crew's review mode");
+  if (!fourEyes) return;
+  const gate = issue.match(/```markdown\n(\[parent\] Design note[\s\S]*?)\n```/)?.[1];
+  assert(gate && gate.split(/\s+/).length <= 150 && !gate.includes("Agent notes") && ["Why", "How", "Trade-off", "Confidence", "Validation"].every((item) => gate.includes(item)), "design approval fits the budget and stands alone");
+  for (const [role, limit] of [["design", 150], ["build", 120], ["review", 150]]) {
+    const worker = shaped.read(role);
+    assert(worker.includes(`${limit} words`) && worker.includes("**Confidence**") && worker.includes(role === "design" ? "planned coverage" : "verified/total criteria"), `${role} summarizes evidence and uncertainty`);
+  }
 }
 
 function checkRunShape(crew, root) {
@@ -510,7 +521,7 @@ function checkRunShape(crew, root) {
   assert(issue.includes("(with my-browser-tool)") && shaped.read("review").includes("with my-browser-tool"), "shape run: screenshots use the agreed browser");
   checkCommunication(shaped);
   assert(issue.includes("until the reviewer returns `APPROVE`") && !issue.includes("APPROVE by <agent/model>"), "approval is required without exposing worker metadata");
-  assert(issue.includes("[parent] Design note") && issue.includes("[design] Design note") && issue.includes(">>> Agent notes"), "the parent persists design details and recognizes older approvals");
+  assert(issue.includes("[parent] Design note") && issue.includes("[design] Design note") && issue.includes("approved version") && !issue.includes(">>> Agent notes"), "the parent reuses approved choices and recognizes older approvals without posting worker notes");
   for (const role of ["design", "build", "review"]) {
     const worker = shaped.read(role);
     assert(worker.includes("Do not write to Linear") && !/Prefix Linear comments|Post one Linear comment|your Linear comment/.test(worker), `${role} reports privately`);
