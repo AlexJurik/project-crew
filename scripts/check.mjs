@@ -7,6 +7,7 @@ const USAGE = "Usage: node check.mjs <skills repo or file> [<workspace instructi
 const LEFT_TO_DO = [
   { name: "FILL", regex: /<!--\s*FILL\b/ },
   { name: "tag", regex: /\{\{[^}]*\}\}/ },
+  { name: "conflict", regex: /^(<{7}|\|{7}|={7}|>{7})(\s|$)/ },
 ];
 const RAW_RENDER_KEPT_FOR_MERGING = LOCK_FILE;
 const NEVER_CHECKED = new Set([".git", "node_modules", RAW_RENDER_KEPT_FOR_MERGING]);

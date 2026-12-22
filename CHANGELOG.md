@@ -2,6 +2,10 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-22
+
+- `check.mjs` fails on a merge-conflict marker left in a crew file (a line starting `<<<<<<<`, `|||||||`, `=======` or `>>>>>>>`), listing each file and line as `conflict`. Before, a half-resolved `update.mjs --write` passed the check as long as no `FILL` marker was left. **Upgrade (mode C):** nothing to do; resolve whatever `check.mjs` now lists.
+
 ## 2026-12-21
 
 - Scripts carry no comments. What a comment said is now a name, a constant or a small function, so an agent reading a script meets the code alone. Exit codes are named where they are returned and compared (`PRECHECK_EXIT` in `board.mjs`, `LAUNCH_EXIT` in `worker-launch.mjs`, `WORKER_EXIT` in `worker-run.mjs`), and `references/automations.md` lists them with the variables each script reads. `references/platform.md` asks for a generated `platform.mjs` without comments too: `tooling.platform` already records what it was written for. `selftest.mjs` fails on a comment in a shipped script. Behaviour, messages and exit codes are unchanged. **Upgrade (mode C):** the usual template update replaces the scripts in `automations/`. A script the crew changed by hand merges as before; rename any call to `removeTempDir` in `automations/local/` to `removeTempDirOrLeaveIt`.
