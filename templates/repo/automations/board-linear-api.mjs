@@ -5,6 +5,9 @@ import path from "node:path";
 const LINEAR_API = "https://api.linear.app/graphql";
 const KEY_FILE = path.join(os.homedir(), ".project-crew", "linear-api-key");
 const ISSUES_QUERY = "query Issues($filter: IssueFilter, $first: Int) { issues(filter: $filter, first: $first) { nodes { identifier labels { nodes { name } } } } }";
+const BLOCKERS_QUERY = "query Blockers($id: String!) { issue(id: $id) { inverseRelations { nodes { type issue { identifier state { type } } } } } }";
+const RELATION_STORED_ON_THE_BLOCKING_ISSUE = "blocks";
+const STATE_TYPES_THAT_NO_LONGER_BLOCK = ["completed", "canceled", "duplicate"];
 const DEFAULT_LIMIT = 50;
 
 function apiKey() {
@@ -21,15 +24,38 @@ function issueFilter(settings, { open, state, label }) {
   return filter;
 }
 
-async function listIssues(settings, { limit = DEFAULT_LIMIT, ...criteria }) {
+async function linearQuery(query, variables) {
   const response = await fetch(LINEAR_API, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: apiKey() },
-    body: JSON.stringify({ query: ISSUES_QUERY, variables: { filter: issueFilter(settings, criteria), first: limit } }),
+    body: JSON.stringify({ query, variables }),
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body.errors) throw new Error(`Linear API ${response.status}: ${JSON.stringify(body.errors ?? body).slice(0, 300)}`);
-  return body.data.issues.nodes.map((issue) => ({ identifier: issue.identifier, labels: issue.labels.nodes.map((label) => label.name) }));
+  return body.data;
+}
+
+async function listIssues(settings, { limit = DEFAULT_LIMIT, ...criteria }) {
+  const data = await linearQuery(ISSUES_QUERY, { filter: issueFilter(settings, criteria), first: limit });
+  return data.issues.nodes.map((issue) => ({ identifier: issue.identifier, labels: issue.labels.nodes.map((label) => label.name) }));
+}
+
+function blocksAndIsStillOpen(relation) {
+  return relation.type === RELATION_STORED_ON_THE_BLOCKING_ISSUE && !STATE_TYPES_THAT_NO_LONGER_BLOCK.includes(relation.issue.state.type);
+}
+
+async function withOpenBlockers(issue) {
+  const data = await linearQuery(BLOCKERS_QUERY, { id: issue.identifier });
+  const openBlockers = data.issue.inverseRelations.nodes.filter(blocksAndIsStillOpen).map((relation) => relation.issue.identifier);
+  return { ...issue, openBlockers };
+}
+
+function isBlocked(issue) {
+  return issue.openBlockers.length > 0;
+}
+
+function waitsOn(issue) {
+  return `${issue.identifier} waits on ${issue.openBlockers.join(", ")}`;
 }
 
 async function refuseRenamedTeamOrProject(settings) {
@@ -45,6 +71,11 @@ export async function lists(settings) {
     listIssues(settings, { open: true, label: settings.workingLabel }),
     listIssues(settings, { state: settings.readyState }),
   ]);
-  const ready = queue.filter((issue) => !issue.labels.includes(settings.humanLabel));
-  return { working: working.map((issue) => issue.identifier), ready: ready.map((issue) => issue.identifier) };
+  const notHumanOnly = queue.filter((issue) => !issue.labels.includes(settings.humanLabel));
+  const checked = await Promise.all(notHumanOnly.map(withOpenBlockers));
+  return {
+    working: working.map((issue) => issue.identifier),
+    ready: checked.filter((issue) => !isBlocked(issue)).map((issue) => issue.identifier),
+    waiting: checked.filter(isBlocked).map(waitsOn),
+  };
 }

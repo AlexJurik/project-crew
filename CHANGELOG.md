@@ -4,6 +4,7 @@ Changes are grouped by commit date, newest first. Follow the commit links for im
 
 ## 2026-12-22
 
+- The scheduled issue worker passes over a **Ready for agent** issue blocked by an issue that isn't Done or Canceled: the blocker's work isn't on the default branch yet, so the worker would start what it can't finish. The built-in `linear-api` precheck asks each candidate's blockers and logs `waiting: <issue> waits on <blocker>`; `references/board-setup.md` asks the same of an agreed `ready` command; and the issue skill's queue run skips such an issue. **Upgrade (mode C):** the usual template update replaces `board-linear-api.mjs` and `ready-check.mjs` and updates the issue skill. A crew with agreed precheck commands checks that its `ready` command leaves blocked issues out, and changes its adapter in `automations/local/` if it doesn't.
 - `check.mjs` fails on a merge-conflict marker left in a crew file (a line starting `<<<<<<<`, `|||||||`, `=======` or `>>>>>>>`), listing each file and line as `conflict`. Before, a half-resolved `update.mjs --write` passed the check as long as no `FILL` marker was left. **Upgrade (mode C):** nothing to do; resolve whatever `check.mjs` now lists.
 
 ## 2026-12-21

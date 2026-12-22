@@ -415,6 +415,46 @@ function checkBuiltInPrecheck(crew, root) {
   assert(keyless.status === 2 && keyless.stderr.includes("No Linear API key"), "the built-in precheck of a linear block loads without a machine layer, and stops without its API key");
 }
 
+const STAND_IN_BLOCKERS = {
+  "BR-7": [],
+  "BR-8": [{ type: "blocks", issue: { identifier: "BR-2", state: { type: "started" } } }],
+  "BR-9": [
+    { type: "blocks", issue: { identifier: "BR-3", state: { type: "completed" } } },
+    { type: "blocks", issue: { identifier: "BR-4", state: { type: "canceled" } } },
+    { type: "related", issue: { identifier: "BR-5", state: { type: "started" } } },
+  ],
+};
+
+function standInLinearAnswer({ query, variables }) {
+  if (query.includes("inverseRelations")) return { issue: { inverseRelations: { nodes: STAND_IN_BLOCKERS[variables.id] } } };
+  const node = (identifier, labels = []) => ({ identifier, labels: { nodes: labels.map((name) => ({ name })) } });
+  if (variables.filter.labels) return { issues: { nodes: [] } };
+  if (variables.filter.state) return { issues: { nodes: [node("BR-7"), node("BR-8"), node("BR-9"), node("BR-6", ["human-only"])] } };
+  return { issues: { nodes: [node("BR-1")] } };
+}
+
+async function checkBuiltInPrecheckBlockers() {
+  const { fetch: realFetch } = globalThis;
+  const keyBefore = process.env.LINEAR_API_KEY;
+  const askedForBlockersOf = [];
+  globalThis.fetch = async (url, { body }) => {
+    const asked = JSON.parse(body);
+    if (asked.query.includes("inverseRelations")) askedForBlockersOf.push(asked.variables.id);
+    return { ok: true, status: 200, json: async () => ({ data: standInLinearAnswer(asked) }) };
+  };
+  process.env.LINEAR_API_KEY = "stand-in";
+  try {
+    const builtIn = await import(pathToFileURL(path.join(HERE, "..", "templates", "repo", "automations", "board-linear-api.mjs")).href);
+    const result = await builtIn.lists({ team: "BR", project: "BRIGHT", readyState: "Ready for agent", workingLabel: "agent-working", humanLabel: "human-only" });
+    assert(result.ready.join(" ") === "BR-7 BR-9", "the built-in precheck passes over an issue blocked by an open issue, and not one whose blockers are done, canceled or only related");
+    assert(result.waiting.join("; ") === "BR-8 waits on BR-2" && !askedForBlockersOf.includes("BR-6"), "the built-in precheck names what a blocked issue waits on and asks no blockers of a human-only issue");
+  } finally {
+    globalThis.fetch = realFetch;
+    if (keyBefore === undefined) delete process.env.LINEAR_API_KEY;
+    else process.env.LINEAR_API_KEY = keyBefore;
+  }
+}
+
 function checkPrecheckWithoutMachine(crew, root) {
   const other = renderVariant(otherBoardCrew(fixtureCrew(crew)), root, "precheck-other-machine", (config) => ({ ...config, tooling: { ...config.tooling, platform: { osType: "OtherOS", about: "made up" } } }));
   const result = readyCheck(other.out, process.env);
@@ -1049,6 +1089,7 @@ async function checkShapes(crew, root) {
   checkConflictMarkers(root);
   checkRunJobWithoutMachine(crew, root);
   checkBuiltInPrecheck(crew, root);
+  await checkBuiltInPrecheckBlockers();
   checkPrecheckWithoutMachine(crew, root);
   checkPackageCli(crew, root);
   checkNeutral(root);
