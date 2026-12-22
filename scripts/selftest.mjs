@@ -884,6 +884,20 @@ function checkLockSnapshot(root) {
   assert(findings.length === 1 && findings[0].includes(path.join("demo", "SKILL.md")), "check.mjs still reports a FILL marker in a skill file");
 }
 
+function checkConflictMarkers(root) {
+  const repo = path.join(root, "conflict-markers");
+  const skill = path.join(repo, "demo", "SKILL.md");
+  mkdirSync(path.dirname(skill), { recursive: true });
+  const hunk = ["# Demo", "<<<<<<< ours", "Our rule.", "||||||| base", "Old rule.", "=======", "Their rule.", ">>>>>>> theirs", "Shared tail."];
+  writeFileSync(skill, hunk.join("\r\n"));
+  const result = runFails("check.mjs", [repo]);
+  const lines = result.output.trim().split("\n").filter((line) => line.includes("  conflict  "));
+  const where = lines.map((line) => line.split("  ")[0]);
+  assert(result.failed && where.join(" ") === [2, 4, 6, 8].map((line) => `${skill}:${line}`).join(" "), "check.mjs fails and lists the file and line of each merge-conflict marker");
+  writeFileSync(skill, ["# Demo", "Our rule.", "==========", "a <<<<<<< inside a line", ""].join("\n"));
+  assert(run("check.mjs", [repo]).trim() === "Nothing left to fill.", "check.mjs leaves a resolved file alone, a longer rule of = and a marker inside a line included");
+}
+
 function checkUncommittedSnapshot(crew, skills, parent) {
   const lockPath = path.join(skills, "crew.lock.json");
   const head = git(["-C", path.join(HERE, ".."), "rev-parse", "HEAD"]).trim();
@@ -1032,6 +1046,7 @@ async function checkShapes(crew, root) {
   checkDetect(root);
   checkLocalAdapters(crew, root);
   checkLockSnapshot(root);
+  checkConflictMarkers(root);
   checkRunJobWithoutMachine(crew, root);
   checkBuiltInPrecheck(crew, root);
   checkPrecheckWithoutMachine(crew, root);

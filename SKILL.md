@@ -53,7 +53,7 @@ Use the [writing guide in Section 5](templates/skills/parent/SKILL.md#5-communic
 ## Mode C: Upgrade templates
 1. Worktree + branch of `<skills>/`. Review the [changelog](CHANGELOG.md) for upgrade steps. If this skill has Git history and the locked commit is available, check `git -C <this-skill> log --oneline <lock.crewCommit>..HEAD -- templates scripts`.
 2. Ensure `crew.json` has agreed `tooling`, and the worktree a machine layer for this machine: generate `automations/platform.mjs` and record `tooling.platform` when either is missing or the machine changed ([references/platform.md](references/platform.md)). A `tooling.scheduler.builtIn` is refused: re-agree the scheduler as `label`, `runNow` and `history` (and `create` if the owner wants one previewed). If `ready-check.mjs` was changed by hand, move that into `tooling.precheck` commands with an adapter in `automations/local/` first (CHANGELOG 2026-12-21).
-3. Run `node scripts/update.mjs <worktree>`, then `--write`. Resolve any conflicts (keep project facts, take template structure), run `check.mjs`, and open a draft PR summarizing the changes.
+3. Run `node scripts/update.mjs <worktree>`, then `--write`. Resolve any conflicts (keep project facts, take template structure), run `check.mjs` (it lists any conflict marker left behind), and open a draft PR summarizing the changes.
 
 ## Mode D: Audit (report only, no fixes)
 Check and report:
