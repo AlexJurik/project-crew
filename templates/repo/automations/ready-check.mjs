@@ -84,9 +84,10 @@ function skip(reason) {
 
 async function main() {
   const settings = readCrew();
-  const { working, ready } = await boardLists(settings);
+  const { working, ready, waiting = [] } = await boardLists(settings);
   const everyIssueSlotIsTaken = working.length >= settings.maxIssues;
   if (everyIssueSlotIsTaken) return skip(`${working.join(", ")} already being worked`);
+  if (waiting.length) console.log(`waiting: ${waiting.join("; ")}`);
   if (!ready.length) return skip("nothing ready");
   console.log(await syncSkills());
   console.log(`ready: ${ready.join(", ")}`);

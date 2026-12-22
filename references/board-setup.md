@@ -35,7 +35,7 @@ Field details: [config.md](config.md).
 
 ## 5. Precheck (scheduled issue worker only)
 Before it starts an agent, the scheduled issue worker asks the board what is ready (`ready-check.mjs`). An on-demand issue worker needs none. Agree with the owner, in `tooling.precheck`:
-- `working` and `ready`: two command templates, run in the skills repo's folder. `working` prints this project's open issues that carry `agent-working`; `ready` prints its issues in **Ready for agent** without `human-only`. One issue per line, the ID first, exit 0. A command that can't reach the board or can't find the project must exit non-zero, or a broken setup looks like an empty queue forever. Placeholders: `{project}`, `{team}`, `{state}` (the board's name for Ready for agent), `{workingLabel}`, `{humanLabel}`, `{root}`. The commands start through `automations/platform.mjs`, so the program named first must be one its `findProgram` finds, for example `node` with the adapter's path.
+- `working` and `ready`: two command templates, run in the skills repo's folder. `working` prints this project's open issues that carry `agent-working`; `ready` prints its issues in **Ready for agent** without `human-only` and not blocked by an issue that is still open (anything but Done or Canceled), since the blocker's work isn't on the default branch yet. One issue per line, the ID first, exit 0. A command that can't reach the board or can't find the project must exit non-zero, or a broken setup looks like an empty queue forever. Placeholders: `{project}`, `{team}`, `{state}` (the board's name for Ready for agent), `{workingLabel}`, `{humanLabel}`, `{root}`. The commands start through `automations/platform.mjs`, so the program named first must be one its `findProgram` finds, for example `node` with the adapter's path.
 - Use the tool's own CLI when it can filter like that. Otherwise write a small adapter with the owner in `<skills>/automations/local/` (never touched by `project-crew`), test both commands by hand, and keep its credentials outside the repo.
 - Or `builtIn`: a precheck `project-crew` ships (below).
 
@@ -51,6 +51,6 @@ Starting points only. Confirm each against the tool in this session before you p
 | `reports` | A document in the project | A linked page, or an issue of its own | A page |
 | `notes` | `>>> Agent notes` … `>>>` | Plain heading | Plain heading |
 | `prLinks` | By branch name, with the git host integration | By issue key in the branch or PR title, with the git host integration | A link field, set by hand |
-| `tooling.precheck` | `{ "builtIn": "linear-api" }`: asks the API with a personal key from `LINEAR_API_KEY` or `~/.project-crew/linear-api-key` | Two commands | Two commands |
+| `tooling.precheck` | `{ "builtIn": "linear-api" }`: asks the API with a personal key from `LINEAR_API_KEY` or `~/.project-crew/linear-api-key`, and passes over an issue whose blocker is still open | Two commands | Two commands |
 
 *Older crews:* a `crew.json` with a `linear` block instead of `board` keeps working as it is (skill `<slug>-linear`, the built-in precheck), unless its `ready-check.mjs` was changed by hand: then agree `tooling.precheck` commands (CHANGELOG 2026-12-21). *Rename note:* changing `board.project` or `board.team` makes old filters return empty; update `crew.json` + run mode C immediately.
