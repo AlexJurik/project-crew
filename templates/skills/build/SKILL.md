@@ -1,6 +1,6 @@
 ---
 name: {{project.slug}}-build
-description: Four-eyes builder worker for {{project.name}}. Crafts clean code and tests in worktrees, opens draft PRs, and resolves review items.
+description: Four-eyes builder worker for {{project.name}}. Crafts clean code and tests in worktrees, opens PRs, and resolves review items.
 ---
 
 # Build a {{project.name}} issue
@@ -16,7 +16,7 @@ Load `{{project.slug}}` first. Do not write to {{board.tool}}. Return decisions,
 - Implement the approved design. If a change to a requirement is needed, pause and start the report with `BLOCKED: <question + recommendation>`. Give the parent **Deviations from acceptance criteria** per Section 5. Report other design adjustments before diverging.
 - Follow `{{project.slug}}` rule 3.4 and repo `AGENTS.md`. Leave touched modules clean and cohesive.
 - Write tests that exercise real behavior and failure/edge cases, not trivial mocks. Tests and type checks must pass before reporting.
-- Open one draft PR per repo (never mark ready or merge). Put verification detail and any UI screenshots in the PR. Leave issue status and linking to the parent.
+- Open one PR per repo, ready for review, never as a draft (mark a linked draft ready). Never merge. Put verification detail and any UI screenshots in the PR. Leave issue status and linking to the parent.
 
 ## Fix requests
 Fix each numbered item in a new commit, rerun checks, push. If you genuinely disagree with an item, explain why instead of changing it. Report per item: fixed (commit) or disputed (why).

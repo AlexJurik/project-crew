@@ -14,7 +14,7 @@ Load `{{project.slug}}`, `{{board.skill}}`{{#if .proposesOnly}}, and `{{board.sk
 {{#if .delivers}}
 **Mode:** You deliver: {{.delivers}} You don't write a proposing role's report document. Anything actionable you find goes on the board as section 2 of `{{project.slug}}` says: Triage, Source `{{.slug}}`, at most 3 new issues a run.
 {{else}}
-**Mode:** Autonomous execution per `{{project.slug}}` rules (own worktree, draft PRs, no unapproved merge/deploy).
+**Mode:** Autonomous execution per `{{project.slug}}` rules (own worktree, PRs, no unapproved merge/deploy).
 {{/if}}
 {{/if}}
 
@@ -29,4 +29,4 @@ Read `{{project.slug}}/reference.md` and `{{project.slug}}/decisions.md`.
 {{#if .delivers}}
 {{.delivers}}
 {{/if}}
-<!-- FILL: exact output (report title, issue labels/types, draft PR, or artifacts) and final-message first line. -->
+<!-- FILL: exact output (report title, issue labels/types, PR, or artifacts) and final-message first line. -->

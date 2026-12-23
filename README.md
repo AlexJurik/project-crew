@@ -63,7 +63,7 @@ The agent discovers your repos, default branches, CI, stack, and local tools, as
                                                   platform.mjs (the machine layer, generated for your machine)
 ```
 
-**The factory loop:** Strategist/specialist agents inspect your real metrics, code, and market → file high-conviction ideas in **Triage** → you approve by moving an issue to **Ready for agent** → the **issue worker** designs, builds, tests, and opens a **draft PR** → you review and merge.
+**The factory loop:** Strategist/specialist agents inspect your real metrics, code, and market → file high-conviction ideas in **Triage** → you approve by moving an issue to **Ready for agent** → the **issue worker** designs, builds, tests, and opens a **PR** (a design below High confidence, or one that changes scope, waits for you in **Needs decision** first) → you review and merge.
 
 ---
 

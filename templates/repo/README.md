@@ -29,4 +29,4 @@ None.
 {{/if}}
 
 ## Changing a skill
-Never edit `{{paths.skills}}` directly. Branch in a worktree under `{{paths.worktrees}}`, open a draft PR, and let {{owner.name}} merge. `automations/sync-skills.mjs` fast-forwards the live checkout before scheduled runs (or run `git -C "{{paths.skills}}" pull --ff-only`). Use `project-crew` to add roles, create custom agents, or upgrade templates.
+Never edit `{{paths.skills}}` directly. Branch in a worktree under `{{paths.worktrees}}`, open a PR, and let {{owner.name}} merge. `automations/sync-skills.mjs` fast-forwards the live checkout before scheduled runs (or run `git -C "{{paths.skills}}" pull --ff-only`). Use `project-crew` to add roles, create custom agents, or upgrade templates.

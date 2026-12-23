@@ -24,9 +24,9 @@ Reach {{board.tool}} with: {{tooling.board}} (`{{project.slug}}/ops.md`). Operat
 | Triage | Any agent | Unreviewed suggestion |
 | Backlog | {{owner.name}} | Accepted, unscheduled |
 | Needs decision | Any agent | Blocked on {{owner.name}} (latest comment = question) |
-| Ready for agent | **{{owner.name}} only** | Issue-worker queue{{#if roles.implementation}} (max {{roles.implementation.maxIssues}} active){{/if}}; also approves a design |
+| Ready for agent | **{{owner.name}} only** | Issue-worker queue{{#if roles.implementation}} (max {{roles.implementation.maxIssues}} active){{/if}}; also approves a design waiting in Needs decision |
 | In Progress | Working agent | Work started |
-| In Review | Working agent | Draft PRs linked or result ready for {{owner.name}} |
+| In Review | Working agent | Open PRs linked or result ready for {{owner.name}} |
 | Done | The PR's merge (where the board follows PRs) or {{owner.name}}, or agent (no-PR work) | Finished |
 | Canceled / Duplicate | {{owner.name}}, or agent for own duplicate | Not doing |
 {{#if board.renamedStates}}

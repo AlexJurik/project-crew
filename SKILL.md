@@ -12,7 +12,7 @@ Use the [writing guide in Section 5](templates/skills/parent/SKILL.md#5-communic
 
 ## Core invariants
 1. **Confirm before mutating external state:** show one clear plan before creating board projects/labels/docs, git remotes, skill links, or workspace files.
-2. **Never overwrite existing files silently:** `render.mjs` skips existing files; once `<skills>/` exists, change it only via worktree branch + draft PR.
+2. **Never overwrite existing files silently:** `render.mjs` skips existing files; once `<skills>/` exists, change it only via worktree branch + PR.
 3. **Never assume tooling, the board tool, or models:** discover what is on the machine (`tooling.mjs discover`), propose defaults, and write only what the owner confirms into `crew.json` → `tooling`, `board` and `agents`. Never hardcode agent/model IDs from memory.
 4. **No machine-specific code ships:** what depends on the operating system (finding, starting and stopping programs) is generated for the project's machine as `<skills>/automations/platform.mjs` ([references/platform.md](references/platform.md)) and recorded as `tooling.platform`.
 5. **Respect existing project setups:** detect default branches, monorepo vs polyrepo layout, CI/tests, existing `AGENTS.md`/instruction files, and which board tool the owner uses and whether the project shares its board with other products (`board.shared`).
@@ -48,12 +48,12 @@ Use the [writing guide in Section 5](templates/skills/parent/SKILL.md#5-communic
 2. Verify current tooling (`tooling.mjs discover` + `tooling.mjs check <crew.json>`). If `crew.json` lacks `tooling`, agree it first (`update.mjs` lists unread legacy fields). If the worktree has no `automations/platform.mjs`, or `tooling.platform.osType` isn't this machine's, generate it ([references/platform.md](references/platform.md)).
 3. Edit `crew.json` (enable/disable built-in roles, add/edit any `custom[]` agent, update schedules/models/tooling/board). Moving to another board tool: check it against [references/board-setup.md](references/board-setup.md), write the new `board` block, `tooling.board` and `tooling.precheck`, and agree with the owner what happens to the open issues (moving them is the owner's call). `update.mjs` renders the board skill new under its new name: carry the hand-written parts over from the old one before removing it. Validate model picks with `node scripts/models.mjs <crew.json>`.
 4. Run `node scripts/update.mjs <worktree>` (preview), then `--write`. Fill new `FILL` sections, resolve any conflicts, run `check.mjs`. Confirm before `git rm` of no-longer-rendered files.
-5. Open a draft PR. After merge: print updated job specs (`automations.mjs <live crew.json>`) for the owner to apply, and sync confirmed board labels and list any new links for the owner.
+5. Open a PR. After merge: print updated job specs (`automations.mjs <live crew.json>`) for the owner to apply, and sync confirmed board labels and list any new links for the owner.
 
 ## Mode C: Upgrade templates
 1. Worktree + branch of `<skills>/`. Review the [changelog](CHANGELOG.md) for upgrade steps. If this skill has Git history and the locked commit is available, check `git -C <this-skill> log --oneline <lock.crewCommit>..HEAD -- templates scripts`.
 2. Ensure `crew.json` has agreed `tooling`, and the worktree a machine layer for this machine: generate `automations/platform.mjs` and record `tooling.platform` when either is missing or the machine changed ([references/platform.md](references/platform.md)). A `tooling.scheduler.builtIn` is refused: re-agree the scheduler as `label`, `runNow` and `history` (and `create` if the owner wants one previewed). If `ready-check.mjs` was changed by hand, move that into `tooling.precheck` commands with an adapter in `automations/local/` first (CHANGELOG 2026-12-21).
-3. Run `node scripts/update.mjs <worktree>`, then `--write`. Resolve any conflicts (keep project facts, take template structure), run `check.mjs` (it lists any conflict marker left behind), and open a draft PR summarizing the changes.
+3. Run `node scripts/update.mjs <worktree>`, then `--write`. Resolve any conflicts (keep project facts, take template structure), run `check.mjs` (it lists any conflict marker left behind), and open a PR summarizing the changes.
 
 ## Mode D: Audit (report only, no fixes)
 Check and report:

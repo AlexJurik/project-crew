@@ -2,6 +2,11 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-23
+
+- A four-eyes design with High confidence and no change to the acceptance criteria is approved automatically: the parent posts the design note and starts the build. Medium or Low confidence, or any scope change, still waits in **Needs decision**. **Upgrade (mode C)** with the usual template update.
+- Agents open PRs ready for review instead of drafts. Merging stays with the owner. **Upgrade (mode C):** the usual template update; also change any "draft PR" wording the crew wrote by hand.
+
 ## 2026-12-22
 
 - The scheduled issue worker passes over a **Ready for agent** issue blocked by an issue that isn't Done or Canceled: the blocker's work isn't on the default branch yet, so the worker would start what it can't finish. The built-in `linear-api` precheck asks each candidate's blockers and logs `waiting: <issue> waits on <blocker>`; `references/board-setup.md` asks the same of an agreed `ready` command; and the issue skill's queue run skips such an issue. **Upgrade (mode C):** the usual template update replaces `board-linear-api.mjs` and `ready-check.mjs` and updates the issue skill. A crew with agreed precheck commands checks that its `ready` command leaves blocked issues out, and changes its adapter in `automations/local/` if it doesn't.

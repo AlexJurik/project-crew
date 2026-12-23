@@ -523,6 +523,8 @@ function checkCommunication(shaped) {
   const gate = issue.match(/```markdown\n(\[parent\] Design note[\s\S]*?)\n```/)?.[1];
   assert(gate && gate.split(/\s+/).length <= 150 && !gate.includes("Agent notes") && ["Why", "How", "Trade-off", "Confidence", "Validation"].every((item) => gate.includes(item)), "design approval fits the budget and stands alone");
   assert(gate.includes("Deviations from acceptance criteria") && gate.includes("AC4") && gate.includes("3/4 criteria covered by the plan"), "design counts the proposed deferral against the original scope");
+  assert(issue.includes("**High and no deviations from acceptance criteria:** the design is approved") && issue.includes("**Medium, Low, unrated, or any deviation from acceptance criteria:**"), "a high-confidence design goes straight to build and any other waits for a decision");
+  assert(shaped.read("build").includes("never as a draft") && ![parent, issue, board, shaped.read("build")].some((text) => /draft PR/i.test(text)), "agents open PRs ready for review");
   const review = shaped.read("review");
   checkCriterionExample(review, review, "review");
   assert(review.includes("| Failed |") && review.includes("| Unverified |") && review.includes("`CHANGES`, 1/3 verified"), "the review example distinguishes failures from missing checks");

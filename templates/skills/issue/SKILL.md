@@ -5,7 +5,7 @@ description: Execute one {{project.name}} {{board.tool}} issue ({{#if fourEyes.o
 
 # Working a {{project.name}} issue
 
-Load `{{project.slug}}` and `{{board.skill}}` first. Only the parent writes to {{board.tool}}. Prefix comments `[parent]`. Apply the board skill’s **Before posting** check. Keep claims, plans, sizing, worker activity and fix rounds private. Post only a decision request, material blocker or one handoff.
+Load `{{project.slug}}` and `{{board.skill}}` first. Only the parent writes to {{board.tool}}. Prefix comments `[parent]`. Apply the board skill’s **Before posting** check. Keep claims, plans, sizing, worker activity and fix rounds private. Post only {{#if fourEyes.on}}a design note, {{/if}}a decision request, material blocker or one handoff.
 
 ## 1. Choose & claim
 1. Use the ID named by {{owner.name}} in this session. For an authorized queue run, query only IDs, state, labels, priority, creation time, blocking issues and transition metadata in project `{{board.project}}`. Exclude `human-only` and any issue blocked by an issue that isn't Done or Canceled: the blocker's work isn't on the default branch yet. Verify that {{owner.name}} moved the issue to **Ready for agent** using authenticated history and a trusted owner identity. If approval is ambiguous or unavailable, stop and request an explicit ID. Select one verified issue by priority then oldest first. None → "Nothing ready."
@@ -31,9 +31,9 @@ This crew runs in one-agent mode (Section 3). If labelled `four-eyes`, note that
 3. Run tests & type checks. For visible UI, attach 375 px & 1280 px light/dark screenshots to the PR (with {{tooling.browser}}) and stop local servers by PID only (`{{project.slug}}/reference.md`).
 4. Review your own diff critically for correctness, edge cases, and `clean-code`. Record one result per criterion with evidence per Section 5 of `{{project.slug}}`. Fix failures and recheck affected criteria.
 {{#if fourEyes.on}}
-5. Open draft PR and hand back (Section 5). If larger than expected, stop implementation and switch to four eyes from design before handoff.
+5. Open a PR (ready for review, not a draft) and hand back (Section 5). If larger than expected, stop implementation and switch to four eyes from design before handoff.
 {{else}}
-5. Open draft PR and hand back (Section 4). If larger than expected, note it and suggest a split.
+5. Open a PR (ready for review, not a draft) and hand back (Section 4). If larger than expected, note it and suggest a split.
 {{/if}}
 
 {{#if fourEyes.on}}
@@ -64,7 +64,13 @@ Every call prints JSON `{ status, id, report, fallback?, note? }`:
 
 **Sequence:**
 1. **Design** (skip if approved) → collect the recommendation and implementation details privately.
-2. **Gate** — Post one self-contained approval request (≤ 150 words). Keep decisions and constraints the next builder must honor in the note. Link a durable design document when necessary and available. Never paste the worker report or append Agent notes. Move to **Needs decision**, remove `agent-working` and stop.
+2. **Gate** — Post one self-contained design note (≤ 150 words), then follow its confidence:
+   - **High and no deviations from acceptance criteria:** the design is approved. Open the note with `[parent] Design note v<n>. Approved automatically: <user outcome>.`, keep **In Progress** and `agent-working`, and go to Build without waiting.
+   - **Medium, Low, unrated, or any deviation from acceptance criteria:** open the note with the approval question as below, move to **Needs decision**, remove `agent-working` and stop.
+
+   Check the rating against Section 5 of `{{project.slug}}`. Lower it if the report leaves a material unknown, and never raise it. Keep decisions and constraints the next builder must honor in the note. Link a durable design document when necessary and available. Never paste the worker report or append Agent notes.
+
+Example that needs a decision
 
 ```markdown
 [parent] Design note v1. Approve manual retry now and defer automatic retry?
@@ -79,7 +85,7 @@ Every call prints JSON `{ status, id, report, fallback?, note? }`:
 Confirm the AC4 change directly, then move to Ready for agent. For changes, comment first, then move it back.
 ```
 
-3. **Build:** brief the builder with the issue, approved version, constraints and branch. Include available private implementation details. After a restart, recover missing technical details from current code and tests. Ask for a decision if an approved choice is unclear. Keep the builder `id`. Link draft PRs silently. Keep **In Progress** until the reviewer returns `APPROVE`.
+3. **Build:** brief the builder with the issue, approved version, constraints and branch. Include available private implementation details. After a restart, recover missing technical details from current code and tests. Ask for a decision if an approved choice is unclear. Keep the builder `id`. Link PRs silently. Keep **In Progress** until the reviewer returns `APPROVE`.
 4. **Review & test:** brief issue, design note, PRs, worktrees, builder report → keep reviewer `id`.
 5. **Fix rounds (max 2):** on CHANGES, `continue` builder with a round file headed `{{board.idShape}} review round <n>`, then `continue` reviewer with builder's reply. Still CHANGES after round 2 or disagreement → **Needs decision** with one question, the trade-off and a recommendation, remove `agent-working`, stop.
 

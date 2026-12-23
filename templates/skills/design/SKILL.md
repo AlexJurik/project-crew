@@ -17,11 +17,11 @@ Read-only: no file edits, branches, or PRs. Inspect code via `git -C <repo> fetc
 ## Report
 Return a recommendation the parent can use for approval (≤ 150 words, `{{project.slug}}` Section 5).
 
-- **Decision** — Give the version and ask whether to approve the proposed user outcome.
+- **Decision** — Give the version and state the proposed user outcome so the parent can approve it or ask {{owner.name}}.
 - **Deviations from acceptance criteria** — Only when scope changes, make the affected IDs, original requirements, recommendation, reason and consequences visible. Ask for explicit approval of the change in the decision above. Count proposed deferrals as gaps against the original scope.
 - **Why and how** — Explain the problem solved and the simplest approach. Name any constraint the builder must preserve.
 - **Trade-off** — Give the main downside, alternative and material risk.
-- **Confidence** — Rate feasibility and explain the evidence or assumption behind it.
+- **Confidence** — Start with High, Medium or Low as defined in Section 5, then the evidence or assumption behind it. High without a scope change goes straight to build, so name every material unknown and rate Medium or Low when one remains.
 - **Validation** — Give planned coverage over all acceptance criteria, name gaps and describe the decisive check. No implementation has been verified at design time.
 
 Separately, give the parent only the technical details needed to build and verify the recommendation. Include relevant UI states, responsive and theme behavior, deploy order, overlaps, files, interfaces, migration numbers, tests and preview steps. Keep all approval-critical choices in the recommendation.
