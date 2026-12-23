@@ -12,7 +12,7 @@ project-crew ships no code for a particular operating system. The few things tha
 2. Write `<skills>/automations/platform.mjs` to the contract below. Use Node built-ins only (`node:child_process`, `node:fs`, `node:path`, `node:os`); import nothing else, and do nothing at module top level but declare. Write no comments in it: name its functions and constants so they say what they do and why, and record the machine it was written for and how it works in `tooling.platform` (step 4).
 3. Run `node <this-skill>/scripts/platform-check.mjs <skills>/automations/platform.mjs` and fix the module until every line is `ok`. Never change the check to pass it.
 4. Record it in `crew.json` → `tooling.platform`: `{ "osType": "<os.type() on this machine>", "about": "<one line: how it finds, starts and stops programs here>" }`. `about` is printed in `ops.md` under the machine.
-5. Commit it to the skills repo with the rest, through a branch and a draft PR, so a human reviews it.
+5. Commit it to the skills repo with the rest, through a branch and a PR, so a human reviews it.
 
 ## The contract
 Exactly these four named exports. Nothing else is exported or needed.
