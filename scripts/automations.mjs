@@ -34,7 +34,7 @@ function jobSpec(crew, job) {
     newWorktreeFrom: job.newWorktreeFrom,
     prompt: promptFor(crew, job),
     precheck: job.precheck,
-    command: job.run,
+    ...(crew.usesJobRunner ? { command: job.run } : {}),
   };
 }
 
@@ -72,7 +72,7 @@ function describeByHand(crew, job) {
   const spec = jobSpec(crew, job);
   return [
     `schedule: ${spec.schedule}${spec.cron && spec.cron !== spec.schedule ? `  (cron: ${spec.cron})` : ""}, ${spec.timezone}`,
-    `command (local schedulers): ${spec.command}  (in ${spec.workingDirectory})`,
+    ...(spec.command ? [`command (local schedulers): ${spec.command}  (in ${spec.workingDirectory})`] : []),
     ...(spec.newWorktreeFrom ? [`folder (schedulers that start an agent themselves): a new worktree of ${spec.workingDirectory} per run, from ${spec.newWorktreeFrom}`] : []),
     "prompt (schedulers that start an agent themselves):",
     ...spec.prompt.split("\n").map((line) => `  ${line}`),

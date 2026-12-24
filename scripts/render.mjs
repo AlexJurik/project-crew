@@ -7,6 +7,8 @@ import { hasPlatform, PLATFORM_NEXT } from "./platform-check.mjs";
 import { render } from "./template.mjs";
 
 const TEMPLATES = path.join(CREW_ROOT, "templates");
+const SKILL_DESCRIPTION = /^(---\nname: .*\ndescription: )([\s\S]*?)(?=\n---\n)/;
+const YAML_READS_AS_SYNTAX = /:\s|:$|\s#|\n|^[\s\-?:,[\]{}#&*!|>'"%@`]/;
 
 function parseArgs(argv) {
   const args = { config: undefined, out: undefined, force: false, labels: false };
@@ -25,10 +27,14 @@ function targetPath(file, crew, out) {
   return path.join(file.workspace ? crew.project.root : crew.skillsRepo.path, file.out);
 }
 
+function quoteDescriptionWhereYamlNeedsIt(text) {
+  return text.replace(SKILL_DESCRIPTION, (whole, before, description) => (YAML_READS_AS_SYNTAX.test(description) ? before + JSON.stringify(description) : whole));
+}
+
 export function renderFile(file, crew) {
   if (file.inline !== undefined) return file.inline;
   const source = readFileSync(path.join(TEMPLATES, file.template), "utf8");
-  return file.copy ? source : render(source, crew, file.item);
+  return file.copy ? source : quoteDescriptionWhereYamlNeedsIt(render(source, crew, file.item));
 }
 
 function writeFile(target, content, force) {

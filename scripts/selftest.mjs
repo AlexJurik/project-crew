@@ -232,15 +232,15 @@ function checkWorkspaces(crew, root) {
   assert(placed.read("ops").includes("skill `" + crew.project.slug + "-daily-digest`, in `app`."), "ops.md names the repo a job runs in");
   const nowhere = renderVariant({ ...crew, custom: crew.custom.map(({ workspace, ...role }) => role) }, root, "no-workspace");
   assert(placed.read("ops").includes("unless a job says otherwise") && !nowhere.read("ops").includes("unless a job says otherwise"), "ops.md says \"unless a job says otherwise\" only when a job has a workspace");
-  const config = path.join(root, "workspace.json");
-  const jobs = JSON.parse(run("automations.mjs", [config, "--json"])).jobs;
+  renderVariant(withPlace({ repo: "app" }), root, "workspace-by-hand");
+  const jobs = JSON.parse(run("automations.mjs", [path.join(root, "workspace-by-hand.json"), "--json"])).jobs;
   const digest = jobs.find((job) => job.skill === `${crew.project.slug}-daily-digest`);
   const notes = jobs.find((job) => job.skill === `${crew.project.slug}-release-notes`);
   const marketing = jobs.find((job) => job.skill === `${crew.project.slug}-marketing`);
   assert(digest.workingDirectory === `${rootPath}/app` && digest.newWorktreeFrom === null && digest.command.endsWith(`--workdir "${rootPath}/app"`), "a job in a repo: its spec and command name the repo, with no new worktree");
   assert(notes.workingDirectory === `${rootPath}/site` && notes.newWorktreeFrom === "origin/main" && notes.command.endsWith(`--workdir "${rootPath}/site" --new-worktree-from origin/main`), "a job in a new worktree: its spec and command carry the ref");
   assert(marketing.workingDirectory === rootPath && marketing.newWorktreeFrom === null && !marketing.command.includes("--workdir"), "a job without a workspace runs in project.root, as before");
-  const plan = run("automations.mjs", [config]);
+  const plan = run("automations.mjs", [path.join(root, "workspace.json")]);
   assert(plan.includes(`my-scheduler add "${notes.name}" --cwd ${rootPath}/site --worktree-from origin/main`), "an agreed create command gets {workdir} and {newWorktreeFrom}");
   assert(plan.includes(`my-scheduler add "${digest.name}" --cwd ${rootPath}/app\n`), "an agreed create command drops the {newWorktreeFrom} group without a new worktree");
   assert(plan.includes("in a new site worktree per run from origin/main"), "the plan names a job's new worktree");
@@ -423,12 +423,30 @@ function checkStarterRoles(crew, root) {
   assert(shaped.read("daily-digest").includes("You deliver: A digest") && shaped.read("scaling").includes("Propose only"), "starter roles propose, the digest delivers");
 }
 
+function descriptionsIn(dir) {
+  return [...markdownFiles(dir)].filter((file) => path.basename(file) === "SKILL.md").map((file) => readFileSync(file, "utf8").match(/^description: (.*)$/m)[1]);
+}
+
+function checkDescriptionsAreValidYaml(crew, root) {
+  const purpose = 'Two jobs: reads "C:\\new" and issue #7 #urgent.';
+  const support = (config) => config.custom.find((role) => role.slug === "support");
+  const withPurpose = renderVariant(crew, root, "yaml-purpose", (config) => { support(config).purpose = purpose; return config; });
+  const written = withPurpose.read("support").match(/^description: (.*)$/m)[1];
+  assert(JSON.parse(written) === `Support triage for ${crew.project.name}. ${purpose}`, "a purpose with a colon, quotes, a backslash and # is quoted in the skill's description");
+  const name = "Bright: desk #1";
+  const quoted = descriptionsIn(renderVariant(crew, root, "yaml-name", (config) => ({ ...config, project: { ...config.project, name } })).out);
+  assert(quoted.length > 5 && quoted.every((text) => JSON.parse(text).includes(name)), "a project name with a colon and # is quoted in every skill's description");
+  assert(descriptionsIn(renderVariant(crew, root, "yaml-plain").out).every((text) => !text.startsWith('"')), "a description YAML reads as it is stays unquoted");
+}
+
 function checkJobRunnerIsOptional(crew, root) {
   const withCreate = (name, create) => renderVariant(crew, root, name, (config) => ({ ...config, tooling: { ...config.tooling, scheduler: { label: "my-scheduler", create } } }));
   const runner = "automations/run-job.mjs";
   const startsAgents = withCreate("starts-agents", ["my-scheduler", "add", "{prompt}"]);
   assert(!startsAgents.has(runner), "a scheduler that starts the agent itself needs no run-job.mjs");
   assert(![...markdownFiles(startsAgents.out)].some((file) => readFileSync(file, "utf8").includes("run-job.mjs")), "without run-job.mjs no skill tells an agent to run it");
+  const agentPlan = (...args) => run("automations.mjs", [path.join(root, "starts-agents.json"), ...args]);
+  assert(![agentPlan("--json"), agentPlan("--scheduler", "by hand")].some((plan) => plan.includes("run-job.mjs")) && JSON.parse(agentPlan("--json")).jobs.every((job) => job.prompt), "without run-job.mjs a job's spec has its prompt and no command");
   assert(withCreate("starts-commands", ["my-scheduler", "add", "{command}"]).has(runner), "a scheduler that starts a command gets run-job.mjs");
 }
 
@@ -968,12 +986,23 @@ function checkCrewOwnedFilesFollowCrewJson(crew, root) {
   const reference = path.join(skills, slug, "reference.md");
   const support = path.join(skills, `${slug}-support`, "SKILL.md");
   const read = (file) => readFileSync(file, "utf8");
-  for (const file of [reference, support]) writeFileSync(file, read(file).replace(/^<!-- FILL: .* -->$/gm, HAND_WRITTEN));
+  const lockFile = path.join(skills, "crew.lock.json");
+  const lock = JSON.parse(read(lockFile));
+  const olderTemplate = (text) => text.replace(/^# .*$/m, "# An older title");
+  const keyOf = (file) => path.relative(skills, file).replaceAll("\\", "/");
+  for (const file of [reference, support]) {
+    writeFileSync(file, olderTemplate(read(file)).replace(/^<!-- FILL: .* -->$/gm, HAND_WRITTEN));
+    lock.baseFiles[keyOf(file)] = olderTemplate(lock.baseFiles[keyOf(file)]);
+  }
+  writeFileSync(reference, read(reference).replaceAll("\n", "\r\n"));
+  const recordLastRender = (change) => writeFileSync(lockFile, JSON.stringify({ ...lock, crewCommit: COMMIT_THAT_IS_GONE_FROM_GIT, ...change }));
+  recordLastRender({});
+  const before = [reference, support].map(read);
   const statuses = (args) => {
     const lines = run("update.mjs", [skills, ...args]).split("\n");
     return [reference, support].map((file) => lines.find((line) => line.endsWith(` ${file}`)).replace(file, "").trim()).join(", ");
   };
-  assert(statuses([]) === "yours, yours", "with the same crew.json, update leaves the crew's own files as they are");
+  assert(statuses(["--write"]) === "yours, yours" && [reference, support].map(read).join() === before.join(), "with newer templates and the same crew.json, update leaves the crew's own files byte for byte");
 
   config.repos.push({ folder: "mobile", github: "sam-example/brightdesk-mobile", what: "The phone app", area: "mobile" });
   config.board.skill = "tracker";
@@ -982,11 +1011,14 @@ function checkCrewOwnedFilesFollowCrewJson(crew, root) {
   assert(statuses(["--write"]) === "merged, merged", "a changed crew.json is merged into the crew's own files");
   assert(read(reference).includes("| `mobile` |") && read(support).includes(`\`${slug}-tracker\``) && read(support).includes("**Mode:** Autonomous execution"), "a new repo, a renamed board skill and a role that now builds reach the crew's own files");
   assert([reference, support].every((file) => read(file).includes(HAND_WRITTEN)), "the merge keeps the crew's own words");
+  assert(!/(?<!\r)\n/.test(read(reference)) && !read(support).includes("\r"), "the merge keeps each file's line endings");
 
-  const lockFile = path.join(skills, "crew.lock.json");
-  const lock = JSON.parse(read(lockFile));
-  writeFileSync(lockFile, JSON.stringify({ ...lock, crew: { ...lock.crew, tooling: undefined } }));
+  recordLastRender({ crew: { ...lock.crew, tooling: undefined } });
   assert(statuses([]) === "yours, yours", "when last time's crew.json can't be rendered, update leaves the crew's own files as they are");
+  recordLastRender({ crew: undefined });
+  assert(statuses([]) === "yours, yours", "when last time's crew.json isn't recorded anywhere, update leaves the crew's own files as they are");
+  recordLastRender({ crew: undefined, baseFiles: undefined });
+  assert(statuses([]) === "yours, yours", "without any record of the last render, update still runs");
 }
 
 function commentsIn(file) {
@@ -1124,6 +1156,7 @@ async function checkShapes(crew, root) {
   checkRunJobWithoutMachine(crew, root);
   checkPriority(crew, root);
   checkStarterRoles(crew, root);
+  checkDescriptionsAreValidYaml(crew, root);
   checkJobRunnerIsOptional(crew, root);
   checkBrowserIsOptional(crew, root);
   checkPrecheckWithoutMachine(crew, root);

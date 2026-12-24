@@ -29,10 +29,13 @@ function configCommittedAtHead(repo) {
   return JSON.parse(git(["-C", repo, "show", "HEAD:crew.json"], { stdio: ["ignore", "pipe", "pipe"] }));
 }
 
-function lastRenderedConfig(args, lock) {
-  if (args.baseConfig) return readCrewConfig(args.baseConfig);
-  const configRecordedByLock = lock.crew;
-  return configRecordedByLock ?? configCommittedAtHead(args.repo);
+function lastConfigReader(args, lock) {
+  const givenOrRecordedByLock = args.baseConfig ? readCrewConfig(args.baseConfig) : lock.crew;
+  return () => givenOrRecordedByLock ?? configCommittedAtHead(args.repo);
+}
+
+function firstLine(error) {
+  return (error.stderr || error.message).trim().split("\n")[0];
 }
 
 function checkOutScriptsAndTemplates(commit, dir) {
@@ -78,32 +81,41 @@ function trustedSnapshotOfLastRender(lock, args) {
   return new Map(Object.entries(lock.baseFiles));
 }
 
-function repeatLastRender(config, lock, tmp) {
+function repeatLastRender(readLastConfig, lock, tmp) {
   const configFile = path.join(tmp, "base-crew.json");
   const out = path.join(tmp, "last-render");
-  writeFileSync(configFile, JSON.stringify(config, null, 2));
   try {
+    writeFileSync(configFile, JSON.stringify(readLastConfig(), null, 2));
     const crewRoot = projectCrewAsOfCommit(lock.crewCommit, tmp);
     execFileSync(process.execPath, [path.join(crewRoot, "scripts", "render.mjs"), configFile, "--out", out], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   } catch (error) {
-    console.log(`warning: last time's render can't be repeated (${(error.stderr || error.message).trim().split("\n")[0]}); changed files are left to compare by hand`);
+    console.log(`warning: last time's render can't be repeated (${firstLine(error)}); changed files are left to compare by hand`);
     return new Map();
   }
   return new Map([...walk(out)].map((file) => [path.relative(out, file).replaceAll("\\", "/"), readFileSync(file, "utf8")]));
 }
 
-function crewOwnedFilesOfLastConfig(config) {
+function crewOwnedFilesOfLastConfig(readLastConfig) {
   try {
-    const lastCrew = crewFromConfig(config);
+    const lastCrew = crewFromConfig(readLastConfig());
     return new Map(plannedFiles(lastCrew).filter((file) => file.crewOwned).map((file) => [lockFileKey(file), renderFile(file, lastCrew)]));
   } catch (error) {
-    console.log(`warning: last time's crew.json can't be rendered (${error.message.split("\n")[0]}); compare the crew's own files with crew.json by hand`);
+    console.log(`warning: last time's crew.json can't be rendered (${firstLine(error)}); compare the crew's own files with crew.json by hand`);
     return new Map();
   }
 }
 
 function targetFor(file, crew, repo) {
   return path.join(file.workspace ? crew.project.root : repo, file.out);
+}
+
+function usualLineEnd(text) {
+  const count = (lineEnd) => text.split(lineEnd).length - 1;
+  return count("\r\n") * 2 > count("\n") ? "\r\n" : "\n";
+}
+
+function withLineEnd(text, lineEnd) {
+  return text.replaceAll("\r\n", "\n").replaceAll("\n", lineEnd);
 }
 
 function mergeThreeWay(tmp, ours, base, theirs) {
@@ -129,9 +141,10 @@ function planFile(file, context) {
   const ours = readFileSync(target, "utf8");
   if (baseText === undefined) return { target: `${target}.crew-new`, status: "no base, compare by hand", text: theirs };
   if (baseText === theirs) return { target, status: "unchanged" };
-  const merged = mergeThreeWay(tmp, ours, baseText, theirs);
-  if (merged.text === ours) return { target, status: "unchanged" };
-  return { target, status: merged.conflicts ? `merged, ${merged.conflicts} conflict(s)` : "merged", text: merged.text };
+  const [oursToMerge, baseToMerge, theirsToMerge] = [ours, baseText, theirs].map((text) => withLineEnd(text, "\n"));
+  const merged = mergeThreeWay(tmp, oursToMerge, baseToMerge, theirsToMerge);
+  if (merged.text === oursToMerge) return { target, status: "unchanged" };
+  return { target, status: merged.conflicts ? `merged, ${merged.conflicts} conflict(s)` : "merged", text: withLineEnd(merged.text, usualLineEnd(ours)) };
 }
 
 function targetOutsideTheLiveProjectRoot(file, plan, args) {
@@ -181,9 +194,9 @@ function main() {
     const crewFile = path.join(args.repo, "crew.json");
     const { config, crew: newCrew } = loadNewCrew(crewFile);
     const lock = readLock(args.repo);
-    const lastConfig = lastRenderedConfig(args, lock);
-    const base = trustedSnapshotOfLastRender(lock, args) ?? repeatLastRender(lastConfig, lock, tmp);
-    const ownBase = crewOwnedFilesOfLastConfig(lastConfig);
+    const readLastConfig = lastConfigReader(args, lock);
+    const base = trustedSnapshotOfLastRender(lock, args) ?? repeatLastRender(readLastConfig, lock, tmp);
+    const ownBase = crewOwnedFilesOfLastConfig(readLastConfig);
     const files = plannedFiles(newCrew);
     const context = { newCrew, base, ownBase, repo: args.repo, tmp };
     const newBaseFiles = {};

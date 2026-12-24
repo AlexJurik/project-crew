@@ -59,7 +59,7 @@ Follow the [writing guide](templates/skills/parent/writing.md) in your own messa
 ## Mode D: Audit (report only, no fixes)
 Check and report:
 - `node <skills>/automations/sync-skills.mjs` (checkouts clean on default branch).
-- `check.mjs` clean and `update.mjs` (dry-run) shows all unchanged.
+- `check.mjs` clean and `update.mjs` (dry-run) shows every file unchanged or yours.
 - `platform-check.mjs <skills>/automations/platform.mjs` all `ok`, and `tooling.platform.osType` is this machine's.
 - `tooling.mjs check <crew.json>` and `models.mjs <crew.json>` all `ok`.
 - Every skill folder linked in every `tooling.skillDirs` entry.

@@ -12,7 +12,7 @@ Changes are grouped by commit date, newest first. Follow the commit links for im
 - The starter roles share one template, filled in for the project at setup. `roles.<key>.purpose` says what a role is for.
 - How to write for the owner moves from Section 5 of the parent skill to `writing.md`. **Upgrade (mode C):** put the crew's own writing rules from Section 5 in the new file.
 - Shared skills point to `reference.md` for how to run, verify and prove a change. **Upgrade (mode C):** state there what proof a change needs (screenshot sizes, themes), and name the crew's code-style skill in rule 3.4.
-- `run-job.mjs` is rendered, and named in `ops.md`, only when jobs start through it.
+- `run-job.mjs` is rendered, and named in `ops.md` and the job specs, only when jobs start through it.
 - `tooling.browser` is optional: leave it out when the project has no UI.
 - Proposing roles back outside claims with a link and date, and send an exploitable security flaw to **Needs decision** without exploit steps.
 - Agents pull issues by priority, then oldest, and set a missing priority by type. **Upgrade (mode C):** check that the agents' board access may set priorities.
