@@ -417,6 +417,8 @@ function checkBuiltInPrecheck(crew, root) {
 
 const STAND_IN_BLOCKERS = {
   "BR-7": [],
+  "BR-10": [],
+  "BR-11": [],
   "BR-8": [{ type: "blocks", issue: { identifier: "BR-2", state: { type: "started" } } }],
   "BR-9": [
     { type: "blocks", issue: { identifier: "BR-3", state: { type: "completed" } } },
@@ -425,11 +427,20 @@ const STAND_IN_BLOCKERS = {
   ],
 };
 
+const STAND_IN_QUEUE = [
+  ["BR-7", { priority: 0, createdAt: "2026-01-01T00:00:00.000Z" }],
+  ["BR-8", { priority: 1 }],
+  ["BR-11", { priority: 2, createdAt: "2026-01-04T00:00:00.000Z" }],
+  ["BR-10", { priority: 4, createdAt: "2026-01-02T00:00:00.000Z" }],
+  ["BR-9", { priority: 2, createdAt: "2026-01-03T00:00:00.000Z" }],
+  ["BR-6", { priority: 1, labels: ["human-only"] }],
+];
+
 function standInLinearAnswer({ query, variables }) {
   if (query.includes("inverseRelations")) return { issue: { inverseRelations: { nodes: STAND_IN_BLOCKERS[variables.id] } } };
-  const node = (identifier, labels = []) => ({ identifier, labels: { nodes: labels.map((name) => ({ name })) } });
+  const node = (identifier, { priority = 0, createdAt = "2026-01-01T00:00:00.000Z", labels = [] } = {}) => ({ identifier, priority, createdAt, labels: { nodes: labels.map((name) => ({ name })) } });
   if (variables.filter.labels) return { issues: { nodes: [] } };
-  if (variables.filter.state) return { issues: { nodes: [node("BR-7"), node("BR-8"), node("BR-9"), node("BR-6", ["human-only"])] } };
+  if (variables.filter.state) return { issues: { nodes: STAND_IN_QUEUE.map(([identifier, fields]) => node(identifier, fields)) } };
   return { issues: { nodes: [node("BR-1")] } };
 }
 
@@ -446,7 +457,8 @@ async function checkBuiltInPrecheckBlockers() {
   try {
     const builtIn = await import(pathToFileURL(path.join(HERE, "..", "templates", "repo", "automations", "board-linear-api.mjs")).href);
     const result = await builtIn.lists({ team: "BR", project: "BRIGHT", readyState: "Ready for agent", workingLabel: "agent-working", humanLabel: "human-only" });
-    assert(result.ready.join(" ") === "BR-7 BR-9", "the built-in precheck passes over an issue blocked by an open issue, and not one whose blockers are done, canceled or only related");
+    assert(result.ready.join(" ") === "BR-9 BR-11 BR-10 BR-7", "the built-in precheck lists ready issues by priority, then oldest, with no priority last");
+    assert(result.ready.includes("BR-9") && !result.ready.includes("BR-8"), "the built-in precheck passes over an issue blocked by an open issue, and not one whose blockers are done, canceled or only related");
     assert(result.waiting.join("; ") === "BR-8 waits on BR-2" && !askedForBlockersOf.includes("BR-6"), "the built-in precheck names what a blocked issue waits on and asks no blockers of a human-only issue");
   } finally {
     globalThis.fetch = realFetch;

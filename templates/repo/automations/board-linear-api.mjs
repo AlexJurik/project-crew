@@ -4,10 +4,11 @@ import path from "node:path";
 
 const LINEAR_API = "https://api.linear.app/graphql";
 const KEY_FILE = path.join(os.homedir(), ".project-crew", "linear-api-key");
-const ISSUES_QUERY = "query Issues($filter: IssueFilter, $first: Int) { issues(filter: $filter, first: $first) { nodes { identifier labels { nodes { name } } } } }";
+const ISSUES_QUERY = "query Issues($filter: IssueFilter, $first: Int) { issues(filter: $filter, first: $first) { nodes { identifier priority createdAt labels { nodes { name } } } } }";
 const BLOCKERS_QUERY = "query Blockers($id: String!) { issue(id: $id) { inverseRelations { nodes { type issue { identifier state { type } } } } } }";
 const RELATION_STORED_ON_THE_BLOCKING_ISSUE = "blocks";
 const STATE_TYPES_THAT_NO_LONGER_BLOCK = ["completed", "canceled", "duplicate"];
+const NO_PRIORITY = 0;
 const DEFAULT_LIMIT = 50;
 
 function apiKey() {
@@ -37,7 +38,21 @@ async function linearQuery(query, variables) {
 
 async function listIssues(settings, { limit = DEFAULT_LIMIT, ...criteria }) {
   const data = await linearQuery(ISSUES_QUERY, { filter: issueFilter(settings, criteria), first: limit });
-  return data.issues.nodes.map((issue) => ({ identifier: issue.identifier, labels: issue.labels.nodes.map((label) => label.name) }));
+  return data.issues.nodes.map((issue) => ({
+    identifier: issue.identifier,
+    priority: issue.priority,
+    createdAt: issue.createdAt,
+    labels: issue.labels.nodes.map((label) => label.name),
+  }));
+}
+
+function rankWithNoPriorityLast(issue) {
+  return issue.priority === NO_PRIORITY ? Infinity : issue.priority;
+}
+
+function byPriorityThenOldest(a, b) {
+  const [rankA, rankB] = [rankWithNoPriorityLast(a), rankWithNoPriorityLast(b)];
+  return rankA === rankB ? Date.parse(a.createdAt) - Date.parse(b.createdAt) : rankA - rankB;
 }
 
 function blocksAndIsStillOpen(relation) {
@@ -71,7 +86,7 @@ export async function lists(settings) {
     listIssues(settings, { open: true, label: settings.workingLabel }),
     listIssues(settings, { state: settings.readyState }),
   ]);
-  const notHumanOnly = queue.filter((issue) => !issue.labels.includes(settings.humanLabel));
+  const notHumanOnly = queue.filter((issue) => !issue.labels.includes(settings.humanLabel)).sort(byPriorityThenOldest);
   const checked = await Promise.all(notHumanOnly.map(withOpenBlockers));
   return {
     working: working.map((issue) => issue.identifier),
