@@ -426,8 +426,19 @@ function checkStarterRoles(crew, root) {
 function checkJobRunnerIsOptional(crew, root) {
   const withCreate = (name, create) => renderVariant(crew, root, name, (config) => ({ ...config, tooling: { ...config.tooling, scheduler: { label: "my-scheduler", create } } }));
   const runner = "automations/run-job.mjs";
-  assert(!withCreate("starts-agents", ["my-scheduler", "add", "{prompt}"]).has(runner), "a scheduler that starts the agent itself needs no run-job.mjs");
+  const startsAgents = withCreate("starts-agents", ["my-scheduler", "add", "{prompt}"]);
+  assert(!startsAgents.has(runner), "a scheduler that starts the agent itself needs no run-job.mjs");
+  assert(![...markdownFiles(startsAgents.out)].some((file) => readFileSync(file, "utf8").includes("run-job.mjs")), "without run-job.mjs no skill tells an agent to run it");
   assert(withCreate("starts-commands", ["my-scheduler", "add", "{command}"]).has(runner), "a scheduler that starts a command gets run-job.mjs");
+}
+
+function checkBrowserIsOptional(crew, root) {
+  const { browser, ...tooling } = crew.tooling;
+  const agreed = renderVariant(crew, root, "browser");
+  const none = renderVariant({ ...crew, tooling }, root, "no-browser");
+  const filesNamingIt = ["issue", "review", "ops", ""];
+  assert(filesNamingIt.every((file) => agreed.read(file).includes(browser)), "an agreed screenshot tool is named wherever proof is asked for");
+  assert(!checkFindings(none.out).some((line) => line.includes("tooling.browser")) && filesNamingIt.every((file) => !/browser/i.test(none.read(file))), "a crew without a screenshot tool has nothing to fill in for it");
 }
 
 function checkPrecheckWithoutMachine(crew, root) {
@@ -943,6 +954,41 @@ function checkUncommittedSnapshot(crew, skills, parent) {
   assert(readFileSync(parent, "utf8").includes(HAND_WRITTEN), "update keeps hand-written text a snapshot of uncommitted templates would have undone");
 }
 
+function checkCrewOwnedFilesFollowCrewJson(crew, root) {
+  const slug = crew.project.slug;
+  const config = clone(crew);
+  config.project.root = path.join(root, "crew-owned");
+  const skills = path.join(config.project.root, "skills");
+  config.skillsRepo.path = skills;
+  const crewFile = path.join(skills, "crew.json");
+  mkdirSync(path.join(skills, "automations"), { recursive: true });
+  writeFileSync(path.join(skills, "automations", "platform.mjs"), STUB_PLATFORM);
+  writeFileSync(crewFile, JSON.stringify(config));
+  run("render.mjs", [crewFile]);
+  const reference = path.join(skills, slug, "reference.md");
+  const support = path.join(skills, `${slug}-support`, "SKILL.md");
+  const read = (file) => readFileSync(file, "utf8");
+  for (const file of [reference, support]) writeFileSync(file, read(file).replace(/^<!-- FILL: .* -->$/gm, HAND_WRITTEN));
+  const statuses = (args) => {
+    const lines = run("update.mjs", [skills, ...args]).split("\n");
+    return [reference, support].map((file) => lines.find((line) => line.endsWith(` ${file}`)).replace(file, "").trim()).join(", ");
+  };
+  assert(statuses([]) === "yours, yours", "with the same crew.json, update leaves the crew's own files as they are");
+
+  config.repos.push({ folder: "mobile", github: "sam-example/brightdesk-mobile", what: "The phone app", area: "mobile" });
+  config.board.skill = "tracker";
+  config.custom.find((role) => role.slug === "support").proposesOnly = false;
+  writeFileSync(crewFile, JSON.stringify(config));
+  assert(statuses(["--write"]) === "merged, merged", "a changed crew.json is merged into the crew's own files");
+  assert(read(reference).includes("| `mobile` |") && read(support).includes(`\`${slug}-tracker\``) && read(support).includes("**Mode:** Autonomous execution"), "a new repo, a renamed board skill and a role that now builds reach the crew's own files");
+  assert([reference, support].every((file) => read(file).includes(HAND_WRITTEN)), "the merge keeps the crew's own words");
+
+  const lockFile = path.join(skills, "crew.lock.json");
+  const lock = JSON.parse(read(lockFile));
+  writeFileSync(lockFile, JSON.stringify({ ...lock, crew: { ...lock.crew, tooling: undefined } }));
+  assert(statuses([]) === "yours, yours", "when last time's crew.json can't be rendered, update leaves the crew's own files as they are");
+}
+
 function commentsIn(file) {
   return readFileSync(file, "utf8").split(/\r?\n/)
     .map((line, index) => ({ line, where: `${path.relative(path.join(HERE, ".."), file)}:${index + 1}` }))
@@ -1079,6 +1125,7 @@ async function checkShapes(crew, root) {
   checkPriority(crew, root);
   checkStarterRoles(crew, root);
   checkJobRunnerIsOptional(crew, root);
+  checkBrowserIsOptional(crew, root);
   checkPrecheckWithoutMachine(crew, root);
   checkPackageCli(crew, root);
   checkNeutral(root);
@@ -1153,6 +1200,7 @@ async function main() {
     assert(report.includes(`new                        ${path.join(skills, `${crew.project.slug}-sales`, "SKILL.md")}`), "update writes the new role's skill");
     assert(readFileSync(lockPath, "utf8").includes("FILL") && !checkFindings(skills).some((line) => line.includes("crew.lock.json")), "after an upgrade, check.mjs reports nothing in crew.lock.json");
     checkUncommittedSnapshot(crew, skills, parent);
+    checkCrewOwnedFilesFollowCrewJson(crew, root);
 
     checkJobAgents(crew, root);
     checkExtraSources(crew, root);

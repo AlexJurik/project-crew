@@ -36,7 +36,8 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `tooling.agents.<id>` | ≥1 | `{ run: [...], prompt?: "stdin"|"file", report?: "stdout"|"file", models?: [...] }`. `run` placeholders: `{model}`, `{effort}`, `{args}`, `{promptFile}`, `{reportFile}` |
 | `tooling.workers` | with `implementation` | `{ shape: "run"|"background"|"none", start?, status?, send?, wakesParent? }`. `background` requires `start` & `status`; `wakesParent` only valid with `background` |
 | `tooling.scheduler` | with scheduled jobs | `{ label, create?, list?, runNow?, history? }` for whatever scheduler the owner uses (create is preview-only) |
-| `tooling.browser`, `.board` | no* | Screenshot tool & how agents reach the board (`.linear` is `.board`'s older name) |
+| `tooling.browser` | no | Screenshot tool, if there is a UI |
+| `tooling.board` | no* | How agents reach the board (`tooling.linear` is its older name) |
 | `tooling.precheck` | with a scheduled issue worker | `{ working: [...], ready: [...] }` (two command templates that list issue IDs, one per line; commands start through `automations/platform.mjs`). Placeholders: `{project}`, `{team}`, `{state}`, `{workingLabel}`, `{humanLabel}`, `{root}` ([board-setup.md](board-setup.md)) |
 | `tooling.gitHost` | no | Git host CLI (default `"gh"`, e.g. `"glab"`) |
 | `tooling.skillDirs[]` | no | Directories where skill folders are linked |

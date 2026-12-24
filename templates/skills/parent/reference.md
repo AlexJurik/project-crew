@@ -34,7 +34,9 @@ Runtime facts kept in one place. Setup, schedules, and tooling templates live in
 
 ## {{board.tool}} & tools
 - **{{board.tool}}:** {{#if board.workspace}}Workspace {{board.workspace}}, {{/if}}{{#if board.team}}{{#if board.shared}}shared {{/if}}team `{{board.team}}`, {{/if}}project `{{board.project}}`{{#if board.url}} ({{board.url}}){{/if}}. Board guide: "How this board works".{{#if board.prLinks}} {{board.prLinks}}{{/if}}
+{{#if tooling.browser}}
 - **Browser:** {{tooling.browser}}.
+{{/if}}
 - **Git host CLI:** `{{tooling.gitHost}}`.
 
 ## Known quirks

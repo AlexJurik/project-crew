@@ -29,7 +29,7 @@ This crew runs in one-agent mode (Section 3). If labelled `four-eyes`, note that
 ## 3. One agent
 1. Plan the approach, files and tests privately.
 2. Build in your own worktree on the issue's branch (the name the board gives it, else one that starts with the issue ID; or the rebased linked PR branch) per `{{project.slug}}` rules 3.3–3.4.
-3. Run tests & type checks. For visible changes, attach the proof `{{project.slug}}/reference.md` asks for to the PR (with {{tooling.browser}}). Stop only what you started.
+3. Run tests & type checks. For visible changes, attach the proof `{{project.slug}}/reference.md` asks for to the PR{{#if tooling.browser}} (with {{tooling.browser}}){{/if}}. Stop only what you started.
 4. Review your own diff critically for correctness, edge cases, and clean code. Record one result per criterion with evidence per Section 5 of `{{project.slug}}`. Fix failures and recheck affected criteria.
 {{#if fourEyes.on}}
 5. Open a PR (ready for review, not a draft) and hand back (Section 5). If larger than expected, stop implementation and switch to four eyes from design before handoff.

@@ -17,7 +17,7 @@ Read the issue (all comments), design note, and each PR diff (`{{tooling.gitHost
 
 ## Real verification
 1. Run tests & type checks in the builder's worktrees (never edit; if a run dirties tracked files, `git -C <wt> checkout -- .` and note it).
-2. Test each AC end-to-end from the builder's worktree (`{{project.slug}}/reference.md`). For visible changes, capture the proof it asks for with {{tooling.browser}} and return the paths or links to the parent. Stop only what you started.
+2. Test each AC end-to-end from the builder's worktree (`{{project.slug}}/reference.md`). For visible changes, capture the proof it asks for{{#if tooling.browser}} with {{tooling.browser}}{{/if}} and return the paths or links to the parent. Stop only what you started.
 3. State honestly what couldn't be tested locally. <!-- FILL: what can't be tested locally (hardware, outside services), or delete this comment. -->
 
 ## Report

@@ -389,7 +389,7 @@ function validateLabels(crew) {
 }
 
 const PROJECT_TEXT_LEFT_TO_FILL_WHEN_MISSING = ["summary", "customers", "goal"];
-const TOOLING_TEXT_LEFT_TO_FILL_WHEN_MISSING = ["os", "browser", "board"];
+const TOOLING_TEXT_LEFT_TO_FILL_WHEN_MISSING = ["os", "board"];
 
 function fillMarker(key) {
   return `<!-- FILL: ${key} -->`;
@@ -588,11 +588,18 @@ function agentFlags(job) {
 
 function describeScheduler(crew) {
   const agreed = crew.tooling.scheduler ?? {};
-  const runJobByHand = `\`node "${crew.paths.skills}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`;
-  const runJobLogs = `the logs in \`~/.project-crew/logs/${crew.project.slug}/<skill>/\``;
-  if (!crew.automations.length && !crew.tooling.scheduler) return { label: "nobody", adapter: "by hand", runNow: "ask an agent to load the role's skill", history: "none" };
-  const adapter = agreed.create ? "agreed" : "by hand";
-  return { label: agreed.label ?? "nobody (jobs are run by hand)", adapter, runNow: agreed.runNow ?? runJobByHand, history: agreed.history ?? runJobLogs };
+  const throughJobRunner = {
+    runNow: `\`node "${crew.paths.skills}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`,
+    history: `the logs in \`~/.project-crew/logs/${crew.project.slug}/<skill>/\``,
+  };
+  const throughAnAgent = { runNow: "ask an agent to load the role's skill", history: "not recorded" };
+  const usual = crew.usesJobRunner ? throughJobRunner : throughAnAgent;
+  return {
+    label: agreed.label ?? "nobody (jobs are run by hand)",
+    adapter: agreed.create ? "agreed" : "by hand",
+    runNow: agreed.runNow ?? usual.runNow,
+    history: agreed.history ?? usual.history,
+  };
 }
 
 function buildSourceLabels(crew) {

@@ -59,10 +59,6 @@ function* walk(dir) {
   }
 }
 
-function fileKey(out, workspace) {
-  return `${workspace ? `${WORKSPACE}/` : ""}${out.replaceAll("\\", "/")}`;
-}
-
 function snapshotHoldsTextNoCommitHas(lock) {
   return typeof lock.crewCommit === "string" && lock.crewCommit.endsWith("+uncommitted");
 }
@@ -96,6 +92,16 @@ function repeatLastRender(config, lock, tmp) {
   return new Map([...walk(out)].map((file) => [path.relative(out, file).replaceAll("\\", "/"), readFileSync(file, "utf8")]));
 }
 
+function crewOwnedFilesOfLastConfig(config) {
+  try {
+    const lastCrew = crewFromConfig(config);
+    return new Map(plannedFiles(lastCrew).filter((file) => file.crewOwned).map((file) => [lockFileKey(file), renderFile(file, lastCrew)]));
+  } catch (error) {
+    console.log(`warning: last time's crew.json can't be rendered (${error.message.split("\n")[0]}); compare the crew's own files with crew.json by hand`);
+    return new Map();
+  }
+}
+
 function targetFor(file, crew, repo) {
   return path.join(file.workspace ? crew.project.root : repo, file.out);
 }
@@ -114,13 +120,13 @@ function mergeThreeWay(tmp, ours, base, theirs) {
 }
 
 function planFile(file, context) {
-  const { newCrew, base, repo, tmp } = context;
+  const { newCrew, base, ownBase, repo, tmp } = context;
   const target = targetFor(file, newCrew, repo);
   const theirs = renderFile(file, newCrew);
   if (!existsSync(target)) return { target, status: "new", text: theirs };
-  if (file.crewOwned) return { target, status: "yours" };
+  const baseText = (file.crewOwned ? ownBase : base).get(lockFileKey(file));
+  if (file.crewOwned && (baseText === undefined || baseText === theirs)) return { target, status: "yours" };
   const ours = readFileSync(target, "utf8");
-  const baseText = base.get(fileKey(file.out, file.workspace));
   if (baseText === undefined) return { target: `${target}.crew-new`, status: "no base, compare by hand", text: theirs };
   if (baseText === theirs) return { target, status: "unchanged" };
   const merged = mergeThreeWay(tmp, ours, baseText, theirs);
@@ -159,7 +165,7 @@ function reportAndWrite(file, plan, args) {
 }
 
 function listFilesNoLongerRendered(files, { newCrew, base, repo }) {
-  const stillRendered = new Set(files.map((file) => fileKey(file.out, file.workspace)));
+  const stillRendered = new Set(files.map(lockFileKey));
   for (const key of base.keys()) {
     if (stillRendered.has(key)) continue;
     const where = key.startsWith(`${WORKSPACE}/`) ? path.join(newCrew.project.root, key.slice(WORKSPACE.length + 1)) : path.join(repo, key);
@@ -175,9 +181,11 @@ function main() {
     const crewFile = path.join(args.repo, "crew.json");
     const { config, crew: newCrew } = loadNewCrew(crewFile);
     const lock = readLock(args.repo);
-    const base = trustedSnapshotOfLastRender(lock, args) ?? repeatLastRender(lastRenderedConfig(args, lock), lock, tmp);
+    const lastConfig = lastRenderedConfig(args, lock);
+    const base = trustedSnapshotOfLastRender(lock, args) ?? repeatLastRender(lastConfig, lock, tmp);
+    const ownBase = crewOwnedFilesOfLastConfig(lastConfig);
     const files = plannedFiles(newCrew);
-    const context = { newCrew, base, repo: args.repo, tmp };
+    const context = { newCrew, base, ownBase, repo: args.repo, tmp };
     const newBaseFiles = {};
 
     for (const file of files) {
