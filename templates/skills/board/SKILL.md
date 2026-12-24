@@ -15,7 +15,7 @@ Parent: `{{project.slug}}` (*when* to log). This skill says *how*. Board: projec
 
 {{/if}}
 ## Tools
-Reach {{board.tool}} with: {{tooling.board}} (`{{project.slug}}/ops.md`). Operations in project `{{board.project}}`: find (filtered by project/state), read (issue + all comments), create (with state/labels), comment, move, link PR, and add/remove labels (where setting labels replaces the whole list, send the full list). Write long bodies to a temp file outside repos when the tool accepts a file.
+Reach {{board.tool}} with: {{tooling.board}} (`{{project.slug}}/ops.md`). Operations in project `{{board.project}}`: find (filtered by project/state), read (issue + all comments), create (with state/labels), comment, move, set priority, link PR, and add/remove labels (where setting labels replaces the whole list, send the full list). Write long bodies to a temp file outside repos when the tool accepts a file.
 
 ## States
 
@@ -45,6 +45,29 @@ Every issue gets:
   - `{{.name}}`: {{.what}}.
 {{/each}}
 - **Optional:** `human-only` ({{owner.name}}-only ops: deploys, migrations, billing, merges, sign-ins){{#if roles.implementation}}, `agent-working` (issue-worker lock, max {{roles.implementation.maxIssues}} open in `{{board.project}}`), `four-eyes` (force design/build/review){{/if}}.
+
+## Priority
+Applies where the board has priorities; without them, pull oldest first. If the board uses its own scale, map these levels to it.
+
+| Priority | When to pull |
+|---|---|
+| Urgent | Before everything else |
+| High | First when nothing is Urgent |
+| Medium | Only when no Urgent or High issue is in the list |
+| Low | Only when no Urgent, High or Medium issue is in the list |
+| None | Set one first, then pull by it |
+
+The list is the issues you may work on now: approved, not `human-only`, not blocked. Within the same priority, pull the oldest first. An issue {{owner.name}} names in the session comes before the list.
+
+**Setting it:** give a priority to every issue you create and every issue without one that you consider pulling. Choose by Type, and take the higher level when more users, money or data are affected:
+
+| Work | Priority |
+|---|---|
+| `Bug`, incident, security | Urgent when it is happening now, exposes or loses data, or blocks a core flow; otherwise High |
+| `Feature`, `Improvement` | High when it clearly moves the project's goal; otherwise Medium |
+| `refactor`, `content`, `research`, `chore` | Medium when other work or a date depends on it; otherwise Low |
+
+Never change a priority that is already set. If the evidence says it should differ, recommend that in a comment. Setting a priority never approves an issue.
 
 ## Duplicate check
 Before creating, search `{{board.project}}` open issues and issues closed in the last 60 days using 2–3 distinctive words. Match found → comment instead. Link related and blocking issues.

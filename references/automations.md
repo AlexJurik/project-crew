@@ -12,7 +12,7 @@ node <this-skill>/scripts/automations.mjs <skills>/crew.json --json  # machine-r
 
 project-crew ships no scheduler of its own. The agreed `tooling.scheduler.create` command is previewed only; for any other scheduler, write its registration on the fly from the `--json` specs (`schedule`, `cron`, `timezone`, `command`, `workingDirectory`). The owner reviews the command, working directory and time zone and handles registration separately. The planner has no write mode and doesn't list registered jobs: in mode D, use the agreed `list` or `history`.
 
-*Note:* many schedulers use the machine's local time (the planner notes when `project.timezone` differs). Precheck (`ready-check.mjs`) asks the board the way `tooling.precheck` says: two agreed commands, started through the machine layer, or a built-in ([board-setup.md](board-setup.md)). Never commit its credentials.
+*Note:* many schedulers use the machine's local time (the planner notes when `project.timezone` differs). Precheck (`ready-check.mjs`) asks the board with the two commands agreed in `tooling.precheck`, started through the machine layer ([board-setup.md](board-setup.md)). Never commit its credentials.
 
 ## Runtime scripts (`<skills>/automations/`)
 - `platform.mjs`: the machine layer, generated for this machine ([platform.md](platform.md)). Every script below that starts a program loads it in its `main()` and refuses one written for another `osType`.

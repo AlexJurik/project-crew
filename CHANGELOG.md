@@ -2,6 +2,11 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-24
+
+- Agents pull issues by priority where the board has one: Urgent, then High, Medium only when nothing higher is in the list, Low only when nothing else is, oldest first within the same priority. Agents set a priority on issues they create and on ready issues that have none, by type: bugs, incidents and security Urgent or High; features and improvements High or Medium; the rest Medium or Low. They never change one that is set. **Upgrade (mode C):** the usual template update; check that the agents' board access may set priorities. A crew with an agreed `ready` command can sort its output the same way; the worker applies the order either way.
+- project-crew ships no code for a particular board tool. The built-in `linear-api` precheck (`board-linear-api.mjs`) is gone and `tooling.precheck.builtIn` is refused: every scheduled issue worker asks its board through two agreed commands. The example crew uses a made-up board tool. A `crew.json` with the older `linear` block is still read. **Upgrade (mode C):** a crew on the built-in agrees `working` and `ready` commands first (`references/board-setup.md` section 5), with a small adapter in `automations/local/` when the tool has no fitting CLI, then deletes `automations/board-linear-api.mjs`. A crew that already has agreed commands does nothing.
+
 ## 2026-12-23
 
 - A four-eyes design with High confidence and no change to the acceptance criteria is approved automatically: the parent posts the design note and starts the build. Medium or Low confidence, or any scope change, still waits in **Needs decision**. **Upgrade (mode C)** with the usual template update.

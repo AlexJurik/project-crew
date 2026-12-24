@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { boardOf, HUMAN_LABEL, PRECHECK_EXIT, precheckOf, READY_STATE, stateName, WORKING_LABEL } from "./board.mjs";
 import { commandRunner, expand, loadPlatform, PLACEHOLDERS } from "./command-template.mjs";
 import { syncSkills } from "./sync-skills.mjs";
@@ -65,16 +65,9 @@ async function loadMachine() {
   }
 }
 
-async function fromBuiltIn(settings) {
-  const file = path.join(HERE, `board-${settings.precheck.way}.mjs`);
-  if (!existsSync(file)) throw new Error(`The built-in precheck "${settings.precheck.way}" isn't in this skills repo (${path.basename(file)}): run project-crew's update`);
-  return (await import(pathToFileURL(file).href)).lists(settings);
-}
-
 function boardLists(settings) {
-  if (settings.precheck.way === "commands") return fromCommands(settings);
   if (settings.precheck.way === "none") throw new Error("No precheck is agreed (tooling.precheck in crew.json): agree with the owner how to ask the board what is ready (project-crew, mode B)");
-  return fromBuiltIn(settings);
+  return fromCommands(settings);
 }
 
 function skip(reason) {
@@ -84,10 +77,9 @@ function skip(reason) {
 
 async function main() {
   const settings = readCrew();
-  const { working, ready, waiting = [] } = await boardLists(settings);
+  const { working, ready } = await boardLists(settings);
   const everyIssueSlotIsTaken = working.length >= settings.maxIssues;
   if (everyIssueSlotIsTaken) return skip(`${working.join(", ")} already being worked`);
-  if (waiting.length) console.log(`waiting: ${waiting.join("; ")}`);
   if (!ready.length) return skip("nothing ready");
   console.log(await syncSkills());
   console.log(`ready: ${ready.join(", ")}`);
