@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { boardOf, PRECHECK_BUILT_IN, precheckOf, READY_STATE, STATES, stateName } from "../templates/repo/automations/board.mjs";
+import { boardOf, precheckOf, READY_STATE, STATES, stateName } from "../templates/repo/automations/board.mjs";
 import { PLACEHOLDERS, unknownPlaceholders } from "../templates/repo/automations/command-template.mjs";
 import { agentChoice, chosenAgents } from "../templates/repo/automations/worker-launch.mjs";
 
@@ -69,7 +69,6 @@ const ALWAYS = [
 const IMPLEMENTATION_EXTRA = [
   { template: "repo/automations/ready-check.mjs", out: () => "automations/ready-check.mjs", copy: true },
 ];
-const builtInPrecheckFile = (name) => ({ template: `repo/automations/board-${name}.mjs`, out: () => `automations/board-${name}.mjs`, copy: true });
 const WORKER_FILES = [
   { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
   { template: "repo/automations/worker-run.mjs", out: () => "automations/worker-run.mjs", copy: true },
@@ -207,16 +206,9 @@ function validateBoardSkill(config) {
   if (taken.includes(suffix)) throw new Error(`board.skill "${suffix}" is a role's skill name: pick another`);
 }
 
-function validateBuiltInPrecheck(config, precheck) {
-  const hasCommandsToo = precheck.working !== undefined || precheck.ready !== undefined;
-  if (hasCommandsToo) throw new Error("tooling.precheck takes commands (working, ready) or builtIn, not both");
-  if (!PRECHECK_BUILT_IN.includes(precheck.builtIn)) throw new Error(`tooling.precheck.builtIn must be one of: ${PRECHECK_BUILT_IN.join(", ")}`);
-  if (!boardOf(config).team) throw new Error(`tooling.precheck.builtIn "${precheck.builtIn}" needs board.team`);
-}
-
-function validateAgreedPrecheck(config, precheck) {
-  if (!precheck || typeof precheck !== "object" || Array.isArray(precheck)) throw new Error("tooling.precheck must be { \"working\": […], \"ready\": […] } or { \"builtIn\": … }");
-  if (precheck.builtIn !== undefined) return validateBuiltInPrecheck(config, precheck);
+function validateAgreedPrecheck(precheck) {
+  if (!precheck || typeof precheck !== "object" || Array.isArray(precheck)) throw new Error("tooling.precheck must be { \"working\": […], \"ready\": […] }");
+  if (precheck.builtIn !== undefined) throw new Error("tooling.precheck.builtIn is gone: project-crew ships no code for a particular board tool. Agree two commands (working, ready) with the owner (references/board-setup.md, section 5), then delete builtIn");
   for (const kind of ["working", "ready"]) checkTemplate(precheck[kind], "precheck", `tooling.precheck.${kind}`);
 }
 
@@ -229,7 +221,7 @@ function requirePrecheckForScheduledIssueWorker(config) {
 }
 
 function validatePrecheck(config) {
-  if (config.tooling.precheck !== undefined) validateAgreedPrecheck(config, config.tooling.precheck);
+  if (config.tooling.precheck !== undefined) validateAgreedPrecheck(config.tooling.precheck);
   requirePrecheckForScheduledIssueWorker(config);
 }
 
@@ -436,7 +428,6 @@ function describeBoard(config) {
 function describePrecheck(config) {
   const precheck = precheckOf(config);
   if (precheck.way === "commands") return { ...precheck, text: `asks the board with the agreed commands (working: \`${templateText(precheck.working)}\`; ready: \`${templateText(precheck.ready)}\`)` };
-  if (precheck.way === "linear-api") return { ...precheck, text: "uses `LINEAR_API_KEY` or `~/.project-crew/linear-api-key`" };
   return { ...precheck, text: "none agreed (the issue worker runs on demand)" };
 }
 
@@ -599,7 +590,7 @@ function buildLabels(crew) {
 export function plannedFiles(crew) {
   const files = [...ALWAYS];
   if (crew.roles.implementation.enabled) {
-    files.push(...IMPLEMENTATION_EXTRA, ...(PRECHECK_BUILT_IN.includes(crew.precheck.way) ? [builtInPrecheckFile(crew.precheck.way)] : []), ...(crew.fourEyes.on ? WORKER_FILES : []));
+    files.push(...IMPLEMENTATION_EXTRA, ...(crew.fourEyes.on ? WORKER_FILES : []));
   }
   for (const role of ROLES.filter((entry) => crew.roles[entry.key].enabled)) {
     for (const suffix of roleSkills(crew, role)) {

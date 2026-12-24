@@ -229,7 +229,7 @@ async function check(file, { dryRun }) {
   line("info", "board", `${crew.board.tool}, project ${crew.board.project}${crew.board.team ? `, team ${crew.board.team}` : ""} (skill ${crew.board.skill})`);
   const precheck = config.tooling.precheck ?? {};
   for (const kind of ["working", "ready"]) failures += checkTemplate(probe, `tooling.precheck.${kind}`, { template: precheck[kind], kind: "precheck" });
-  if (crew.precheck.way !== "commands") line("info", "tooling.precheck", crew.precheck.way === "none" ? "none agreed (the issue worker runs on demand)" : `built-in ${crew.precheck.way}`);
+  if (crew.precheck.way === "none") line("info", "tooling.precheck", "none agreed (the issue worker runs on demand)");
   const agreed = { ...config.tooling, board: boardReach(config.tooling) };
   for (const key of ["os", "browser", "board", "gitHost"]) line(agreed[key] ? "info" : "FILL", `tooling.${key}`, agreed[key] ?? "not agreed yet");
   line("info", "tooling.skillDirs", (config.tooling.skillDirs ?? []).join(", ") || "none");

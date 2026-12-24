@@ -2,7 +2,6 @@ export const STATES = ["Triage", "Backlog", "Needs decision", "Ready for agent",
 export const READY_STATE = "Ready for agent";
 export const WORKING_LABEL = "agent-working";
 export const HUMAN_LABEL = "human-only";
-export const PRECHECK_BUILT_IN = ["linear-api"];
 export const PRECHECK_EXIT = { workReady: 0, skip: 1, error: 2 };
 
 const DEFAULTS = { team: "", issueKey: "", shared: false, workspace: "", url: "", skill: "board", prLinks: "" };
@@ -60,9 +59,6 @@ export function stateName(board, state) {
 
 export function precheckOf(config) {
   const agreed = config.tooling?.precheck;
-  const hasOlderLinearBlock = !config.board && config.linear;
   if (agreed?.working || agreed?.ready) return { way: "commands", working: agreed.working, ready: agreed.ready };
-  if (agreed?.builtIn) return { way: agreed.builtIn };
-  if (hasOlderLinearBlock) return { way: "linear-api" };
   return { way: "none" };
 }

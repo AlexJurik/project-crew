@@ -34,17 +34,17 @@
     }
   ],
   "board": {
-    "tool": "Linear",
+    "tool": "Boardly",
     "workspace": "Sam's workspace",
     "team": "SAM",
     "issueKey": "SAM",
     "project": "Brightdesk",
     "shared": true,
     "url": "",
-    "reports": "Linear document in project `Brightdesk`",
+    "reports": "Boardly document in project `Brightdesk`",
     "notes": {
-      "open": ">>> Agent notes",
-      "close": ">>>"
+      "open": "<details><summary>Agent notes</summary>",
+      "close": "</details>"
     },
     "prLinks": "Branches with the issue ID auto-link PRs.",
     "extraAreas": [
@@ -186,9 +186,10 @@
       "history": "the scheduler's own list of the project-crew jobs, and the logs in `~/.project-crew/logs/brightdesk/<skill>/`"
     },
     "browser": "the headless browser tool Sam agreed (`browser-tool`), with its screenshot command",
-    "board": "the Linear MCP server (`list_issues`, `get_issue`, `save_issue`, `save_comment`, `save_document`)",
+    "board": "the Boardly tool Sam agreed (`boardly`): list, read, create, comment, move, label",
     "precheck": {
-      "builtIn": "linear-api"
+      "working": ["node", "automations/local/board-precheck.mjs", "working", "{project}", "{workingLabel}"],
+      "ready": ["node", "automations/local/board-precheck.mjs", "ready", "{project}", "{state}", "{humanLabel}"]
     },
     "skillDirs": [
       "C:/Users/sam/.agent-a/skills",
