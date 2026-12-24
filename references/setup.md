@@ -3,8 +3,8 @@
 Lead with what discovery found—never ask what you can read. Use multiple-choice or compact tables with `(Recommended)` first and room for custom answers.
 
 ## 1. Recon first
-Run `node <this-skill>/scripts/tooling.mjs discover <workspace> --json` and inspect each repo (stack, test/lint/build/deploy scripts, CI, default branch, existing `AGENTS.md`/rules, data sources).
-`discover` reports only neutral facts about the machine. Find the scheduler, the git host CLI and the agent CLIs with your own shell, and note how the agent CLIs are installed (you need that for the machine layer, section 4).
+Run `node <this-skill>/scripts/tooling.mjs discover <workspace> --json` and inspect each repo (stack, test/lint/build/deploy scripts, CI, default branch, existing `AGENTS.md`/rules, data sources), sibling `crew.json` files, and the reachable MCPs and CLIs.
+`discover` reports only neutral facts about the machine. Find the scheduler, the git host CLI and the agent CLIs with your own shell, and note how the agent CLIs are installed (you need that for the [machine layer](platform.md)).
 For any coding agent CLI you see on `PATH`, read its `--help` yourself to draft its `tooling.agents.<id>` template (`run`, `prompt`, `report`, `models`)—never make the owner write JSON templates from scratch.
 
 ## 2. Built-in roles & unlimited custom agents
@@ -39,7 +39,7 @@ Present ONE pre-filled table covering:
 - Project summary, who it serves, goal, timezone (markets and languages when they matter), owner name, `slug`, `skillsRepo.path`
 - Discovered repos, default branches, git host CLI (`gh`/`glab`)
 - The board: which tool (ask; recommend the one the session's connected tools and sibling crews point to, never assume one), the project's place on it, and whether that place is shared with other products ([board-setup.md](board-setup.md))
-- Discovered device tooling: OS, scheduler (whichever the owner uses, or by hand), agent CLI command templates, worker shape (`run` / `background` / `none`), browser tool, how agents reach the board, `skillDirs`, `instructionFiles`, unattended permissions strategy (allow-list in agent settings recommended over skip-permissions flags)
+- Discovered device tooling: OS, scheduler (whichever the owner uses, or by hand), agent CLI command templates, worker shape (`run` / `background` / `none`), a screenshot tool if there is a UI, how agents reach the board, `skillDirs`, `instructionFiles`, unattended permissions strategy (allow-list in agent settings recommended over skip-permissions flags)
 
 Ask the owner to: (a) correct any row, (b) pick built-in roles + describe any custom agents they want, and (c) confirm private GitHub/remote repo for `skills/`.
 
@@ -48,15 +48,15 @@ Ask the owner to: (a) correct any row, (b) pick built-in roles + describe any cu
 2. **Role inputs** (only for chosen roles & only what discovery missed): its read-only sources, limits (legal, spend), core flows (for four-eyes sizing), working hours.
 3. **Product guardrails:** "never get wrong" facts (rule 3.7), owner-only prod commands (rule 3.5), durable taste/rejection principles (`decisions.md`), how the owner wants to be written to (`writing.md`), code-style rules, known quirks.
 
-## 4. Generate the machine layer
-After the interview, write `<skills>/automations/platform.mjs` for this machine, following [platform.md](platform.md): run `node <this-skill>/scripts/platform-check.mjs <skills>/automations/platform.mjs` until every line is `ok`, and record `tooling.platform` (`osType`, `about`) in `crew.json`.
-
-Then run `node <this-skill>/scripts/tooling.mjs check <crew.json>` before showing the final execution plan.
-
-## 5. Write the roles
+## 4. Write the roles
 Fill each role skill from the project itself:
 - **Read first:** the real files, queries and tools, tested once.
-- **Judge:** what good looks like here. A library cares about its API and adoption, an app about its daily flows, an internal tool about the people using it.
+- **Judge:** what good looks like here. A library cares about its API and adoption, an app about its daily flows, an internal tool about the people using it. Useful questions:
+  - Product owner: where do people give up, what do they ask for, what do alternatives do better?
+  - Scaling: what breaks first at ten times the load, and what slows every change?
+  - Marketing: how do people find it today?
+  - Sales: who fits best, and where does interest stall?
+  - Digest: which two numbers matter, against the day before and the last 7 days?
 - **Deliver:** what the owner will actually read.
 
 Keep each role under a page. Leave out anything an agent would do anyway.

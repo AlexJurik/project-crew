@@ -13,6 +13,8 @@ Shared rules for proposing roles.
 3. **Follow the strongest signal, not a checklist:** prioritize by **impact** on the goal ({{project.goal}}), **confidence** (real numbers, users' words, verified facts), and **effort** (after checking code). Add evidence to an open Urgent or High issue before proposing something new beside it.
 4. **Bold Bet allowance:** up to 1 of your proposals may be a creative, step-change bet (any area) that goes beyond incremental tweaks—label it **Bold Bet** and include a cheap validation step or clear falsification criteria.
 5. **High bar:** 0–1 strong, evidence-backed issues beat 3 weak ones. Filing zero new issues is valid when nothing clears the bar.
+6. Check that the product doesn't already do it. Give outside claims a link and date. With small numbers, use counts.
+7. An exploitable security flaw goes to **Needs decision** as Urgent, without exploit steps. If outsiders can read the board, tell {{owner.name}} only in the final message.
 
 ## Report ({{board.reports}}, every run)
 Title: `<Role> <YYYY-MM-DD>`. Apply `{{project.slug}}/writing.md` before saving. Keep the **entire visible summary within 150 words**, including tables and any role-specific sections.

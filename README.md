@@ -2,8 +2,6 @@
 
 Turn any established software project into a human-in-the-loop **software factory** using whatever coding agents, schedulers, and tools are already on your machine, on the board you already use (Linear, Jira, Notion, or another).
 
-**Agent-agnostic & zero-clone install:** `project-crew` works with the coding agents, models, scheduler and board tool you choose, and can be installed directly as an open agent skill package or CLI without cloning git.
-
 ---
 
 ## Quick Start (No Git Clone Needed)
