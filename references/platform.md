@@ -1,6 +1,6 @@
 # The machine layer: `automations/platform.mjs`
 
-project-crew ships no code for a particular operating system. The few things that depend on the machine (finding a program, starting it with its arguments intact, stopping it with everything it started, and writing a launcher like the ones the agent CLIs use) live in one module per crew: `<skills>/automations/platform.mjs`. **You write it**, for the machine the crew runs on, when you set the crew up (mode A), and again in modes B and C when it is missing or the machine changed. Everything else in the crew stays the same on every machine.
+The few things that depend on the machine (finding a program, starting it with its arguments intact, stopping it with everything it started, and writing a launcher like the ones the agent CLIs use) live in one module per crew: `<skills>/automations/platform.mjs`. **You write it**, for the machine the crew runs on, when you set the crew up (mode A), and again in modes B and C when it is missing or the machine changed. Everything else in the crew stays the same on every machine.
 
 ## When to write it
 - **Mode A**, after the interview: write it, check it, record it (below), then run `tooling.mjs check`.
@@ -28,7 +28,7 @@ Exactly these four named exports. Nothing else is exported or needed.
 `platform-check.mjs` writes its launchers with `writeLauncher` in a folder whose path has a space, puts that folder first on `PATH`, and checks:
 - the four exports;
 - `findProgram` finds a launcher by bare name and by path, and gives `undefined` for a program that isn't there;
-- these arguments arrive unchanged, through a launcher started by bare name and by full path: `a b`, the empty string, `%PATH%`, `JA-1 %PATH% build`, `50%`, `$HOME`, `a&b`, `x|y`, `<`, `>`, `^`;
+- these arguments arrive unchanged, through a launcher started by bare name and by full path: `a b`, the empty string, `%PATH%`, `KEY-1 %PATH% build`, `50%`, `$HOME`, `a&b`, `x|y`, `<`, `>`, `^`;
 - stdin reaches the program and its exit code comes back;
 - a program that isn't there fails (an `error` event or a non-zero exit), instead of hanging;
 - `stop` ends the program and a process it started within 5 s, and the child reports its end;

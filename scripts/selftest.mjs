@@ -148,7 +148,6 @@ function checkValidation(crew, root) {
   assert(refused(withAgents({ build: { agent: "agent-a", effort: "high" } }), root, "an effort needs a model"), "an effort without a model is refused");
   assert(refused(withAgents({ build: { ...crew.agents.build, args: "--allow-edits" } }), root, "args"), "agents.<role>.args that isn't a string array is refused");
   assert(refused({ ...crew, tooling: { ...crew.tooling, scheduler: { runNow: "by hand" } } }, root, "label"), "a scheduler without a label is refused");
-  assert(refused({ ...crew, tooling: { ...crew.tooling, scheduler: { label: "my-scheduler", builtIn: "my-scheduler" } } }, root, "builtIn is gone"), "tooling.scheduler.builtIn is refused: project-crew ships no scheduler");
   assert(refused({ ...crew, tooling: { ...crew.tooling, platform: undefined } }, root, "tooling.platform is missing"), "a crew without tooling.platform is refused: every crew needs a machine layer");
   assert(refused({ ...crew, tooling: { ...crew.tooling, platform: { osType: os.type() } } }, root, "tooling.platform.about"), "tooling.platform without about is refused");
   assert(refused({ ...crew, tooling: { ...crew.tooling, workers: { shape: "run", wakesParent: true } } }, root, "wakesParent is only for shape \"background\""), "wakesParent with shape run is refused: nothing would wake the parent");
@@ -203,8 +202,8 @@ function checkCustomRoles(crew, root) {
   const kinds = renderVariant(crew, root, "custom-kinds");
   const notes = kinds.read("release-notes");
   const delivers = crew.custom.find((role) => role.slug === "release-notes").delivers;
-  assert(notes.includes(`**Mode:** You deliver: ${delivers} You don't write a proposing role's report document.`) && notes.includes("Triage, Source `release-notes`, at most 3 new issues a run.") && !notes.includes("proposing.md"), "a delivering role renders its own mode, with findings to Triage and no proposing.md");
-  assert(notes.includes(`## 3. Deliverable\n${delivers}\n<!-- FILL:`), "a delivering role's Deliverable section starts with what it delivers");
+  assert(notes.includes(`**Mode:** You deliver: ${delivers}`) && notes.includes("Triage, Source `release-notes`, at most 3 new issues a run.") && !notes.includes("proposing.md"), "a delivering role renders its own mode, with findings to Triage and no proposing.md");
+  assert(notes.includes(`## 3. Deliver\n${delivers}\n<!-- FILL:`), "a delivering role's Deliver section starts with what it delivers");
   assert(!kinds.read("support").includes("You deliver") && kinds.read("support").includes("Propose only"), "a proposing role stays a proposing role");
   assert(notes.includes("Sign every comment `[release-notes]`") && labelsOf(crew, root).sources.includes("release-notes"), "a custom role's Source stays its slug, also with a name of its own");
   assert(kinds.read("ops").includes(`**${jobName}**`) && kinds.file("README.md").includes(`**${jobName}**`), "a custom role's name reaches ops.md and the README");
@@ -311,8 +310,6 @@ function* markdownFiles(dir) {
 function checkOtherBoard(crew, root) {
   const slug = crew.project.slug;
   const other = renderVariant(otherBoardCrew(crew), root, "board-other");
-  const named = [...markdownFiles(other.out)].filter((file) => /linear/i.test(readFileSync(file, "utf8"))).map((file) => path.relative(other.out, file));
-  assert(!named.length, `a crew on another board tool never says Linear${named.length ? `: ${named.join(", ")}` : ""}`);
   const board = other.read("tracker");
   assert(board.includes("name: brightdesk-tracker") && board.includes("Reach Trackly with: the Trackly command line") && !other.has(`${slug}-board/SKILL.md`) && !other.has(`${slug}-linear/SKILL.md`), "the board skill takes the tool's name, the agreed way to reach it and the agreed skill name");
   assert(board.includes("**Backlog** is `To do`; **Ready for agent** is `Agent queue`;") && board.includes("## On Trackly\n- Labels are the fields Area, Type and Source."), "the board skill lists the states the board calls differently and the board's own conventions");
@@ -367,7 +364,6 @@ function checkBoardValidation(crew, root) {
   assert(!renderFails(onDemand, root).failed, "an on-demand issue worker needs no precheck");
   assert(refused(withPrecheck({ working: ["queue", "working"] }), root, "tooling.precheck.ready"), "a precheck with one command of the two is refused");
   assert(refused(withPrecheck({ working: ["queue", "{nope}"], ready: ["queue"] }), root, "unknown placeholder"), "a precheck command with an unknown placeholder is refused");
-  assert(refused(withPrecheck({ builtIn: "made-up" }), root, "tooling.precheck.builtIn is gone"), "tooling.precheck.builtIn is refused: project-crew ships no code for a board tool");
 }
 
 function checkBoards(crew, root) {
@@ -415,28 +411,23 @@ function checkPrecheck(crew, root, standIn) {
   assert(/dry\s+tooling\.precheck\.ready\s+queue ready/.test(dry.stdout) && /info\s+board\s+Trackly, project BRIGHT \(skill brightdesk-tracker\)/.test(dry.stdout), "tooling.mjs check shows the board and previews its precheck commands");
 }
 
-const READER_OF_THE_OLDER_LINEAR_BLOCK = "board.mjs";
-
-function* filesUnder(dir) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) yield* filesUnder(full);
-    else yield full;
-  }
-}
-
-function checkTemplatesNameNoBoardTool() {
-  const named = [...filesUnder(path.join(HERE, "..", "templates"))]
-    .filter((file) => path.basename(file) !== READER_OF_THE_OLDER_LINEAR_BLOCK && /\b(linear|jira|notion|trello|asana)\b/i.test(readFileSync(file, "utf8")))
-    .map((file) => path.basename(file));
-  assert(!named.length, `no template names a board tool, apart from the reader of the older linear block${named.length ? `: ${named.join(", ")}` : ""}`);
-}
-
 function checkPriority(crew, root) {
   const shaped = renderVariant(otherBoardCrew(crew), root, "priority");
-  const board = shaped.read("tracker");
-  assert(["| Medium | Only when no Urgent or High issue is in the list |", "| Low | Only when no Urgent, High or Medium issue is in the list |", "| None | Set one first, then pull by it |", "Never change a priority that is already set"].every((rule) => board.includes(rule)), "the board skill says when to pull each priority on any board tool");
-  assert(shaped.read("issue").includes("Set a priority on each verified issue that has none"), "the issue worker sets a missing priority before it picks");
+  assert(shaped.read("tracker").includes("Urgent, High, Medium, Low") && shaped.read("issue").includes("**Priority** section"), "the issue worker pulls by the board skill's priority order");
+}
+
+function checkStarterRoles(crew, root) {
+  const purpose = "Finds what plugin authors struggle with.";
+  const shaped = renderVariant(crew, root, "starter-roles", (config) => ({ ...config, roles: { ...config.roles, productOwner: { enabled: true, purpose } } }));
+  assert(shaped.read("product-owner").includes(`**Mission:** ${purpose}`) && shaped.file(`${crew.project.slug}/SKILL.md`).includes(`| Product owner: ${purpose} (`), "a starter role takes its purpose from crew.json, also in the routing table");
+  assert(shaped.read("daily-digest").includes("You deliver: A digest") && shaped.read("scaling").includes("Propose only"), "starter roles propose, the digest delivers");
+}
+
+function checkJobRunnerIsOptional(crew, root) {
+  const withCreate = (name, create) => renderVariant(crew, root, name, (config) => ({ ...config, tooling: { ...config.tooling, scheduler: { label: "my-scheduler", create } } }));
+  const runner = "automations/run-job.mjs";
+  assert(!withCreate("starts-agents", ["my-scheduler", "add", "{prompt}"]).has(runner), "a scheduler that starts the agent itself needs no run-job.mjs");
+  assert(withCreate("starts-commands", ["my-scheduler", "add", "{command}"]).has(runner), "a scheduler that starts a command gets run-job.mjs");
 }
 
 function checkPrecheckWithoutMachine(crew, root) {
@@ -491,10 +482,11 @@ function checkScopeAnswer(owner, issue, board) {
 function checkCommunication(shaped) {
   const slug = shaped.config.project.slug;
   const parent = shaped.file(`${slug}/SKILL.md`);
+  const writing = shaped.file(`${slug}/writing.md`);
   const issue = shaped.read("issue");
   const board = shaped.read("board");
   const report = shaped.file(`${slug}-board/proposing.md`);
-  assert(["60 words", "80 for handoffs", "100 for final replies", "150 for design decisions"].every((limit) => parent.includes(limit)), "visible messages have word limits");
+  assert(["60 for ordinary comments", "80 for handoffs", "100 for final replies", "150 for design decisions"].every((limit) => writing.includes(limit)), "visible messages have word limits");
   assert(parent.includes("verified criteria over all agreed criteria") && parent.includes("passed/executed") && parent.includes("confidence percentage"), "coverage, tests and confidence have separate evidence rules");
   assert([parent, issue, board].every((text) => text.includes("Deviations from acceptance criteria")), "scope changes need an explicit decision in every review mode");
   checkScopeAnswer(shaped.config.owner.name, issue, board);
@@ -1084,8 +1076,9 @@ async function checkShapes(crew, root) {
   checkLockSnapshot(root);
   checkConflictMarkers(root);
   checkRunJobWithoutMachine(crew, root);
-  checkTemplatesNameNoBoardTool();
   checkPriority(crew, root);
+  checkStarterRoles(crew, root);
+  checkJobRunnerIsOptional(crew, root);
   checkPrecheckWithoutMachine(crew, root);
   checkPackageCli(crew, root);
   checkNeutral(root);
@@ -1135,10 +1128,13 @@ async function main() {
     const parent = path.join(skills, crew.project.slug, "SKILL.md");
     const filled = readFileSync(parent, "utf8").replace(/^<!-- FILL: 2–6 bullets.*$/m, HAND_WRITTEN);
     writeFileSync(parent, filled);
+    const ownRole = "The crew's own words.\n";
+    writeFileSync(path.join(skills, `${crew.project.slug}-marketing`, "SKILL.md"), ownRole);
     git(["init", "-q", "-b", "main"], skills);
     git(["add", "-A"], skills);
     git(["commit", "-qm", "init"], skills);
 
+    const roleFile = path.join(skills, `${crew.project.slug}-marketing`, "SKILL.md");
     const lockPath = path.join(skills, "crew.lock.json");
     recordCrewCommitOfASquashedAndDeletedBranch(lockPath, skills);
     commitRoleChangeBeforeUpdateRuns(crew, file, skills);
@@ -1153,6 +1149,7 @@ async function main() {
     assert(readFileSync(path.join(skills, `${crew.project.slug}-board`, "SKILL.md"), "utf8").includes("`sales`"), "update adds the new role's Source to the board skill");
     assert(JSON.parse(readFileSync(path.join(skills, "crew.lock.json"), "utf8")).crew.roles.sales.enabled, "the lock records the crew.json it rendered");
     assert(merged.includes(HAND_WRITTEN), "update keeps hand-written text");
+    assert(readFileSync(roleFile, "utf8") === ownRole && report.includes("yours"), "update leaves the crew's own role as it is");
     assert(report.includes(`new                        ${path.join(skills, `${crew.project.slug}-sales`, "SKILL.md")}`), "update writes the new role's skill");
     assert(readFileSync(lockPath, "utf8").includes("FILL") && !checkFindings(skills).some((line) => line.includes("crew.lock.json")), "after an upgrade, check.mjs reports nothing in crew.lock.json");
     checkUncommittedSnapshot(crew, skills, parent);

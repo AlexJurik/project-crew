@@ -4,10 +4,15 @@ Runtime facts kept in one place. Setup, schedules, and tooling templates live in
 
 ## Product
 - **What:** {{project.summary}}
-- **Customers:** {{project.customers}}.
+- **Who it serves:** {{project.customers}}.
 - **Goal:** {{project.goal}}
-- **Markets & languages:** {{project.markets}}. Languages: {{project.languages}}.
-<!-- FILL: plans and prices, the main features, and where the product's own words live (site copy, glossary). Keep it to what an agent must look up. -->
+{{#if project.markets}}
+- **Markets:** {{project.markets}}.
+{{/if}}
+{{#if project.languages}}
+- **Languages:** {{project.languages}}.
+{{/if}}
+<!-- FILL: the main features and where they are described. Keep it to what an agent must look up. -->
 
 ## Repos (`{{paths.root}}`)
 
@@ -21,11 +26,11 @@ Runtime facts kept in one place. Setup, schedules, and tooling templates live in
 
 <!-- FILL: other folders under the root an agent may meet (local-only folders with no remote, a root that is not a repo), or delete this comment. -->
 
-## Local preview
-<!-- FILL: how to run each repo locally (commands, ports, env files a new worktree lacks, test accounts or demo modes), and how to stop a server you started without touching processes other sessions run (by its own PID, never by name). -->
+## Run & verify
+<!-- FILL: how to run and check each repo locally (commands, ports, local config a new worktree lacks, test accounts), what proof a change needs (screenshots at which sizes, a device, sample output), and how to stop only what you started. -->
 
 ## Read-only data sources
-<!-- FILL: each source with how to reach it read-only: production database (command, read-only user), analytics (tool and project id, what it covers and since when), SEO tool, payments dashboard. Say what each does NOT cover. -->
+<!-- FILL: each source, how to reach it read-only, and what it does NOT cover. "None" is fine. -->
 
 ## {{board.tool}} & tools
 - **{{board.tool}}:** {{#if board.workspace}}Workspace {{board.workspace}}, {{/if}}{{#if board.team}}{{#if board.shared}}shared {{/if}}team `{{board.team}}`, {{/if}}project `{{board.project}}`{{#if board.url}} ({{board.url}}){{/if}}. Board guide: "How this board works".{{#if board.prLinks}} {{board.prLinks}}{{/if}}

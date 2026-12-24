@@ -11,17 +11,17 @@ Read-only: no code edits, commits, PR comments, or approvals on the git host.
 
 ## Principal review
 Read the issue (all comments), design note, and each PR diff (`{{tooling.gitHost}}`). Focus strictly on what matters—**never nitpick style or restate the diff**:
-1. **Correctness & edge cases:** every acceptance criterion met; error/empty states, permissions, plan limits, time zones, locales, concurrency/data-loss risks. <!-- FILL: roles and limits this product has, or delete this comment. -->
+1. **Correctness & edge cases:** every acceptance criterion met; error and empty states, permissions, concurrency, data loss. <!-- FILL: this project's own edge cases, or delete this comment. -->
 2. **Design & architecture:** adheres to design note (or justifies deviations), follows `{{project.slug}}` rule 3.4 and repo `AGENTS.md`, avoids fragile coupling.
-3. **Ship safety:** migration numbers > default branch, deploy order stated, no secrets/unrelated diffs, overlapping open PRs named.
+3. **Ship safety:** data changes safe to apply, release order stated, no secrets/unrelated diffs, overlapping open PRs named.
 
 ## Real verification
 1. Run tests & type checks in the builder's worktrees (never edit; if a run dirties tracked files, `git -C <wt> checkout -- .` and note it).
-2. Test each AC end-to-end in a local preview from the builder's worktree (`{{project.slug}}/reference.md`, PID-only server cleanup). For visible UI, capture 375 px & 1280 px light/dark screenshots with {{tooling.browser}} and return their paths or links to the parent.
-3. State honestly what couldn't be tested locally. <!-- FILL: what can't be tested locally (hardware, payments, email), or delete this comment. -->
+2. Test each AC end-to-end from the builder's worktree (`{{project.slug}}/reference.md`). For visible changes, capture the proof it asks for with {{tooling.browser}} and return the paths or links to the parent. Stop only what you started.
+3. State honestly what couldn't be tested locally. <!-- FILL: what can't be tested locally (hardware, outside services), or delete this comment. -->
 
 ## Report
-Start with `APPROVE` and the reason or `CHANGES` and the blocker count. Keep the private summary within 150 words, excluding actionable findings (`{{project.slug}}` Section 5).
+Start with `APPROVE` and the reason or `CHANGES` and the blocker count. Keep the private summary within 150 words, excluding actionable findings (`{{project.slug}}/writing.md`).
 
 - **Outcome** — Explain what worked or broke, how you checked it and why it matters. Flag any design deviation.
 - **Verification** — Give verified/total criteria, tests passed/executed, type check and regression results. Distinguish your own checks from builder evidence. Name failures, skips and unverified areas.

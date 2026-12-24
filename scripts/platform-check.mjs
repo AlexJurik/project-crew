@@ -6,7 +6,7 @@ import { commandRunner, importPlatform, isAlive, PLATFORM_EXPORTS, removeTempDir
 
 export const PLATFORM_NEXT = "generate automations/platform.mjs for this machine (project-crew references/platform.md), check it with scripts/platform-check.mjs and record tooling.platform in crew.json";
 
-export const SHELL_SENSITIVE_ARGUMENTS = ["a b", "", "%PATH%", "JA-1 %PATH% build", "50%", "$HOME", "a&b", "x|y", "<", ">", "^"];
+export const SHELL_SENSITIVE_ARGUMENTS = ["a b", "", "%PATH%", "KEY-1 %PATH% build", "50%", "$HOME", "a&b", "x|y", "<", ">", "^"];
 const RUN_TIMEOUT_MS = 30_000;
 const START_TIMEOUT_MS = 10_000;
 const STOP_TIMEOUT_MS = 5_000;

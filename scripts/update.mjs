@@ -118,6 +118,7 @@ function planFile(file, context) {
   const target = targetFor(file, newCrew, repo);
   const theirs = renderFile(file, newCrew);
   if (!existsSync(target)) return { target, status: "new", text: theirs };
+  if (file.crewOwned) return { target, status: "yours" };
   const ours = readFileSync(target, "utf8");
   const baseText = base.get(fileKey(file.out, file.workspace));
   if (baseText === undefined) return { target: `${target}.crew-new`, status: "no base, compare by hand", text: theirs };

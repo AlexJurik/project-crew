@@ -15,7 +15,7 @@ Read-only: no file edits, branches, or PRs. Inspect code via `git -C <repo> fetc
 3. For visible UI: respect the product's design system and UX craft. <!-- FILL: design system in a line (fonts, tokens, components) and design skills for new layouts, or delete this comment. -->
 
 ## Report
-Return a recommendation the parent can use for approval (≤ 150 words, `{{project.slug}}` Section 5).
+Return a recommendation the parent can use for approval (≤ 150 words, `{{project.slug}}/writing.md`).
 
 - **Decision** — Give the version and state the proposed user outcome so the parent can approve it or ask {{owner.name}}.
 - **Deviations from acceptance criteria** — Only when scope changes, make the affected IDs, original requirements, recommendation, reason and consequences visible. Ask for explicit approval of the change in the decision above. Count proposed deferrals as gaps against the original scope.
@@ -24,4 +24,4 @@ Return a recommendation the parent can use for approval (≤ 150 words, `{{proje
 - **Confidence** — Start with High, Medium or Low as defined in Section 5, then the evidence or assumption behind it. High without a scope change goes straight to build, so name every material unknown and rate Medium or Low when one remains.
 - **Validation** — Give planned coverage over all acceptance criteria, name gaps and describe the decisive check. No implementation has been verified at design time.
 
-Separately, give the parent only the technical details needed to build and verify the recommendation. Include relevant UI states, responsive and theme behavior, deploy order, overlaps, files, interfaces, migration numbers, tests and preview steps. Keep all approval-critical choices in the recommendation.
+Separately, give the parent only the technical details needed to build and verify the recommendation. Include relevant UI states, release order, overlaps, files, interfaces, data changes, tests and how to verify them. Keep all approval-critical choices in the recommendation.
