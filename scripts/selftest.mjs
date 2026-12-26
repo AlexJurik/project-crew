@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -569,10 +569,15 @@ function checkCommunication(shaped) {
   }
 }
 
+function checkRunnerOutageRule(issue) {
+  assert(issue.includes("a `note` that the runner can't be reached: run `wait <id>` again now, and never start another worker"), "the issue worker waits for a runner that can't be reached instead of starting a second worker");
+}
+
 function checkRunShape(crew, root) {
   const shaped = renderVariant(fixtureCrew(crew), root, "shape-run");
   const issue = shaped.read("issue");
   assert(issue.includes('worker.mjs" run') && issue.includes('worker.mjs" wait') && issue.includes('worker.mjs" continue') && issue.includes("run `wait <id>` again, nothing in between"), "shape run: the issue worker starts, waits for and continues workers with worker.mjs");
+  checkRunnerOutageRule(issue);
   assert(issue.includes("(with my-browser-tool)") && shaped.read("review").includes("with my-browser-tool"), "shape run: screenshots use the agreed browser");
   assert(issue.includes("plus the label line from the Section 4 example") && issue.includes("Add `scope-approved` to defer AC4 or `scope-rejected` to keep it"), "shape run: the scope reminder reuses the design note's label line");
   checkCommunication(shaped);
@@ -598,6 +603,7 @@ function checkBackgroundShape(crew, root) {
   const issue = shaped.read("issue");
   checkCommunication(shaped);
   assert(issue.includes("end your turn; you are woken when the worker reports") && !issue.includes("nothing in between"), "shape background with wakesParent: the parent ends its turn");
+  checkRunnerOutageRule(issue);
   assert(shaped.read("ops").includes("The runner's commands: start `runner start {briefFile} {title}`"), "ops.md lists the runner's agreed commands");
   return shaped;
 }
@@ -640,14 +646,17 @@ setTimeout(() => {
 }, Number(process.env.STANDIN_SLEEP_MS ?? 0));
 `;
 
-const STAND_IN_BACKGROUND_RUNNER_PROGRAM = `import { appendFileSync, existsSync, readFileSync } from "node:fs";
+const RUNNER_IS_RESTARTING = "The stand-in runner is restarting";
+const STAND_IN_BACKGROUND_RUNNER_PROGRAM = `import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 const [command, ...rest] = process.argv.slice(2);
 appendFileSync(process.env.RUNNER_CALLS, [command, ...rest].join(" ") + "\\n");
 if (command === "start") { console.log("starting"); console.log("runner-7"); process.exit(0); }
 if (command === "send") process.exit(0);
-const state = existsSync(process.env.RUNNER_STATE) ? readFileSync(process.env.RUNNER_STATE, "utf8").trim() : "running";
+const [state, nextState] = (existsSync(process.env.RUNNER_STATE) ? readFileSync(process.env.RUNNER_STATE, "utf8").trim() : "running").split(" then ");
+if (nextState) writeFileSync(process.env.RUNNER_STATE, nextState);
 if (state === "running") process.exit(5);
 if (state === "broken") process.exit(3);
+if (state === "unavailable") { console.log("${RUNNER_IS_RESTARTING}"); process.exit(7); }
 console.log("REPORT from the runner");
 `;
 
@@ -679,6 +688,12 @@ function standIns(root, platform) {
 
 function runScript(file, args, env) {
   return spawnSync(process.execPath, [file, ...args], { encoding: "utf8", env, timeout: 60_000 });
+}
+
+function runScriptAlongside(file, args, env) {
+  return new Promise((resolve) => {
+    execFile(process.execPath, [file, ...args], { encoding: "utf8", env, timeout: 60_000 }, (error, stdout) => resolve({ status: error ? error.code : 0, stdout }));
+  });
 }
 
 function launchCrew(crew, root, name, agents, tooling = {}) {
@@ -768,7 +783,7 @@ function checkRunWorkers(crew, root, standIn) {
   assert(start("agent-a", { CREW_JOB_DEADLINE: new Date(Date.now() - 1000).toISOString() }).status === 6, "start refuses when the scheduled run is out of time");
 }
 
-function checkBackgroundWorkers(crew, root, standIn) {
+async function checkBackgroundWorkers(crew, root, standIn) {
   const workers = { shape: "background", start: ["runner", "start", "{briefFile}", "{title}"], status: ["runner", "status", "{runnerId}"], send: ["runner", "send", "{runnerId}", "{briefFile}"], wakesParent: true };
   const shaped = launchCrew(crew, root, "workers-background", {}, { workers });
   const script = path.join(shaped.out, "automations", "worker-run.mjs");
@@ -795,7 +810,46 @@ function checkBackgroundWorkers(crew, root, standIn) {
   assert(next === "SAM-2/design-2" && standIn.runnerCalls().some((call) => call.startsWith("send runner-7 ")), "continue sends the round to the same worker through the send command");
   setState("broken");
   assert(runScript(script, ["wait", next], env).status === 1, "a failing status command makes wait exit 1");
+  const statusFile = (workerId) => path.join(env.CREW_WORKERS_DIR, crew.project.slug, workerId, "status.json");
+  const savedState = (workerId) => JSON.parse(readFileSync(statusFile(workerId), "utf8")).state;
+  assert(savedState(next) === "failed", "a worker whose status command fails is saved as failed");
   checkLateBackgroundLook(script, brief, env, setState);
+  checkUnavailableRunner({ script, brief, env, setState, savedState });
+  await checkRunnerComesBackDuringOneWait({ script, brief, env, root });
+}
+
+function saysTheRunnerIsUnavailable(text) {
+  return text.includes(`The runner can't be reached: ${RUNNER_IS_RESTARTING}.`) && text.includes("run wait again") && !text.includes("end your turn");
+}
+
+function checkUnavailableRunner({ script, brief, env, setState, savedState }) {
+  const start = (role, extraEnv = {}) => runScript(script, ["start", "--issue", "SAM-5", "--role", role, "--agent", "agent-a", "--brief", brief], { ...env, ...extraEnv }).stdout.trim();
+  const look = (id) => runScript(script, ["wait", id, "--minutes", "0.01"], env);
+  setState("unavailable");
+  const id = start("build");
+  const waiting = look(id);
+  assert(waiting.status === 5 && saysTheRunnerIsUnavailable(waiting.stdout), "a runner that can't be reached makes wait exit 5 with the reason, and says to run wait again");
+  assert(savedState(id) === "background", "a runner that can't be reached leaves the worker's saved status alone");
+  const unified = runScript(path.join(path.dirname(script), "worker.mjs"), ["wait", id, "--minutes", "0.01"], env);
+  const answer = JSON.parse(unified.stdout);
+  assert(unified.status === 0 && answer.status === "waiting" && saysTheRunnerIsUnavailable(answer.note), "worker.mjs answers waiting, with the reason in its note, while the runner can't be reached");
+  const pastItsLimit = start("review", { CREW_WORKER_TIMEOUT_MINUTES: "0.00001" });
+  assert(look(pastItsLimit).status === 5, "a worker past its time limit is still waiting while the runner can't be reached");
+  setState("done");
+  const done = look(id);
+  assert(done.status === 0 && done.stdout.includes("REPORT from the runner"), "once the runner is back, waiting for the same worker returns its report");
+}
+
+async function checkRunnerComesBackDuringOneWait({ script, brief, env, root }) {
+  const waitThrough = (role, states) => {
+    const own = { ...env, RUNNER_STATE: path.join(root, `runner-state-${role}.txt`) };
+    const id = runScript(script, ["start", "--issue", "SAM-6", "--role", role, "--agent", "agent-a", "--brief", brief], own).stdout.trim();
+    writeFileSync(own.RUNNER_STATE, states);
+    return runScriptAlongside(script, ["wait", id], own);
+  };
+  const [done, running] = await Promise.all([waitThrough("build", "unavailable then done"), waitThrough("review", "unavailable then running")]);
+  assert(done.status === 0 && done.stdout.includes("REPORT from the runner"), "one wait asks again until the runner is back, and returns the report");
+  assert(running.status === 5 && running.stdout.includes("end your turn"), "a runner that comes back while the worker still runs sends the parent back to end its turn");
 }
 
 function checkLateBackgroundLook(script, brief, env, setState) {
@@ -1156,7 +1210,7 @@ async function checkCommands(crew, root) {
   const standIn = standIns(root, platform);
   checkLaunch(crew, root, standIn);
   checkRunWorkers(crew, root, standIn);
-  checkBackgroundWorkers(crew, root, standIn);
+  await checkBackgroundWorkers(crew, root, standIn);
   checkRunJob(crew, root, standIn);
   checkRunJobWorkspace(crew, root, standIn);
   checkPrecheck(crew, root, standIn);

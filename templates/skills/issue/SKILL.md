@@ -59,6 +59,7 @@ Every call prints JSON `{ status, id, report, fallback?, note? }`:
 {{else}}
 - `waiting`: run `wait <id>` again, nothing in between.
 {{/if}}
+- `waiting` with a `note` that the runner can't be reached: run `wait <id>` again now, and never start another worker. After three such answers in a row, handle it like `blocked`.
 - `fallback` (`--strict-model`): ask {{owner.name}} which model to use.
 - `blocked` or `out_of_time`: move to **Needs decision** with one question and a recommendation, remove `agent-working`, stop.
 - `failed`: retry once with the same brief; fails again → **Needs decision** with one question and a recommendation, remove `agent-working`, stop.
