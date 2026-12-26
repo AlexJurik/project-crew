@@ -14,13 +14,16 @@ const MINUTES_A_WORKER_NEEDS_AT_LEAST = 15;
 const SHELL_CALL_LIMIT_OF_AN_AGENT_MINUTES = 10;
 const DEFAULT_WAIT_MINUTES = SHELL_CALL_LIMIT_OF_AN_AGENT_MINUTES - 1;
 const LOOK_ONCE_MINUTES = 0;
+const RUNNER_TIMEOUT_MINUTES = 2;
+const WAIT_FOR_AN_UNAVAILABLE_RUNNER_MINUTES = DEFAULT_WAIT_MINUTES - RUNNER_TIMEOUT_MINUTES;
 const POLL_MS = 2_000;
 const RUNNER_POLL_MS = 15_000;
-const RUNNER_TIMEOUT_MS = 2 * 60_000;
+const RUNNER_TIMEOUT_MS = RUNNER_TIMEOUT_MINUTES * 60_000;
 const SUPERVISOR_START_GRACE_MS = 60_000;
 export const WORKER_EXIT = { done: 0, failed: 1, usage: 2, running: 5, noTime: 6 };
 const RUNNER_SAYS_DONE = 0;
 const RUNNER_SAYS_NOT_YET = WORKER_EXIT.running;
+const RUNNER_SAYS_UNAVAILABLE = 7;
 const STILL_RUNNING = "Still running: run wait again.";
 const WAKES_PARENT = "Not done: end your turn; you are woken when the worker reports, then run wait again.";
 
@@ -164,9 +167,14 @@ async function askRunnerEvenPastTheTimeLimit(crew, status) {
   return runRunner(crew, argv);
 }
 
+function whyRunnerIsUnavailable(answer) {
+  return lastLine(answer.stdout) || lastLine(answer.stderr) || `the status command gave no answer in ${RUNNER_TIMEOUT_MINUTES} minutes`;
+}
+
 async function checkBackground(crew, dir, status) {
   const answer = await askRunnerEvenPastTheTimeLimit(crew, status);
   if (answer.code === RUNNER_SAYS_DONE) return saveReport(dir, status, answer.stdout);
+  if (answer.code === RUNNER_SAYS_UNAVAILABLE || answer.timedOut) return { ...status, runnerUnavailable: whyRunnerIsUnavailable(answer) };
   if (answer.code !== RUNNER_SAYS_NOT_YET) return saveFailedStatusCheck(dir, status, answer);
   return pastLimit(status) ? { ...status, state: "timeout" } : status;
 }
@@ -290,19 +298,27 @@ async function wait(options, machine) {
   }
   const wakesParent = Boolean(workersTooling(crew).wakesParent);
   const minutes = options.minutes ?? (wakesParent ? LOOK_ONCE_MINUTES : DEFAULT_WAIT_MINUTES);
-  const until = Date.now() + Number(minutes) * 60_000;
+  const startedWaiting = Date.now();
+  const until = startedWaiting + Number(minutes) * 60_000;
+  const untilRunnerIsBack = startedWaiting + Number(options.minutes ?? WAIT_FOR_AN_UNAVAILABLE_RUNNER_MINUTES) * 60_000;
+  const timeLeftToWait = ({ runnerUnavailable }) => (runnerUnavailable ? untilRunnerIsBack : until) - Date.now();
   let status = await currentState(crew, dir);
-  while (NOT_DONE.includes(status.state) && Date.now() < until) {
-    await sleep(Math.min(status.state === "background" ? RUNNER_POLL_MS : POLL_MS, Math.max(0, until - Date.now())));
+  while (NOT_DONE.includes(status.state) && timeLeftToWait(status) > 0) {
+    await sleep(Math.min(status.state === "background" ? RUNNER_POLL_MS : POLL_MS, Math.max(0, timeLeftToWait(status))));
     status = await currentState(crew, dir);
   }
   return report(dir, id, status, wakesParent);
 }
 
+function nextStep({ runnerUnavailable }, wakesParent) {
+  if (runnerUnavailable) return `The runner can't be reached: ${runnerUnavailable}. The worker may still be running: start no new one, run wait again.`;
+  return wakesParent ? WAKES_PARENT : STILL_RUNNING;
+}
+
 function report(dir, id, status, wakesParent) {
   if (NOT_DONE.includes(status.state)) {
     console.log(`Worker ${id} isn't done (started ${status.startedAt}, limit ${Math.round(status.timeoutMinutes)} minutes).`);
-    console.log(wakesParent ? WAKES_PARENT : STILL_RUNNING);
+    console.log(nextStep(status, wakesParent));
     return WORKER_EXIT.running;
   }
   if (status.state === "done") {
