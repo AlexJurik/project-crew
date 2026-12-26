@@ -481,6 +481,13 @@ function checkCriterionExample(text, summary, label) {
   assert(summary.includes(`${verified}/${rows.length}`), `${label} counts only verified criteria and retains all agreed criteria in the denominator`);
 }
 
+function checkScopeAnswer(owner, issue, board) {
+  assert([issue, board].every((text) => text.includes("`scope-approved`") && text.includes("`scope-rejected`")), "the owner can answer a scope question with a label");
+  assert(board.includes(`**${owner} only**: answers the latest scope question`) && board.includes(`${owner} confirms a change of scope in the session or with`), "only the owner adds a scope label");
+  assert(issue.includes("the issue history shows the trusted owner identity added it after that request") && issue.includes("remove the label, so the next question needs a new answer"), "a scope label counts once, and only when the history shows the owner added it");
+  assert(issue.includes("If no `[parent] Reminder` follows it either, post one") && issue.includes("If a reminder already follows it, leave the issue alone on a queue run"), "the issue worker reminds about an open scope question once");
+}
+
 function checkCommunication(shaped) {
   const slug = shaped.config.project.slug;
   const parent = shaped.file(`${slug}/SKILL.md`);
@@ -489,7 +496,8 @@ function checkCommunication(shaped) {
   const report = shaped.file(`${slug}-board/proposing.md`);
   assert(["60 words", "80 for handoffs", "100 for final replies", "150 for design decisions"].every((limit) => parent.includes(limit)), "visible messages have word limits");
   assert(parent.includes("verified criteria over all agreed criteria") && parent.includes("passed/executed") && parent.includes("confidence percentage"), "coverage, tests and confidence have separate evidence rules");
-  assert([parent, issue, board].every((text) => text.includes("Deviations from acceptance criteria")) && issue.includes("before changing the criteria or denominator"), "scope changes need an explicit decision in every review mode");
+  assert([parent, issue, board].every((text) => text.includes("Deviations from acceptance criteria")), "scope changes need an explicit decision in every review mode");
+  checkScopeAnswer(shaped.config.owner.name, issue, board);
   const measurement = board.match(/## Success measurement\n([\s\S]*?)\n\n/)?.[1];
   assert(measurement && ["Baseline", "Primary metric", "Secondary metrics", "Evaluation"].every((field) => measurement.includes(field)) && board.includes("only for a measurable product goal"), "product goals have an optional measurement plan");
   assert(report.includes("compare due outcomes with baseline") && issue.includes("Pending product impact does not delay delivery"), "follow-up measures impact independently of delivery");
@@ -524,6 +532,7 @@ function checkRunShape(crew, root) {
   const issue = shaped.read("issue");
   assert(issue.includes('worker.mjs" run') && issue.includes('worker.mjs" wait') && issue.includes('worker.mjs" continue') && issue.includes("run `wait <id>` again, nothing in between"), "shape run: the issue worker starts, waits for and continues workers with worker.mjs");
   assert(issue.includes("(with my-browser-tool)") && shaped.read("review").includes("with my-browser-tool"), "shape run: screenshots use the agreed browser");
+  assert(issue.includes("plus the label line from the Section 4 example") && issue.includes("Add `scope-approved` to defer AC4 or `scope-rejected` to keep it"), "shape run: the scope reminder reuses the design note's label line");
   checkCommunication(shaped);
   assert(issue.includes("until the reviewer returns `APPROVE`") && !issue.includes("APPROVE by <agent/model>"), "approval is required without exposing worker metadata");
   assert(issue.includes("[parent] Design note") && issue.includes("[design] Design note") && issue.includes("approved version") && !issue.includes(crew.board.notes.open), "the parent reuses approved choices and recognizes older approvals without posting worker notes");
@@ -556,6 +565,7 @@ function checkNoneShape(crew, root) {
   const issue = shaped.read("issue");
   checkCommunication(shaped);
   assert(issue.includes("one-agent mode") && !issue.includes("## 4. Four eyes"), "shape none: one-agent mode, no four-eyes section");
+  assert(issue.includes("plus a line asking for `scope-approved` or `scope-rejected`") && !issue.includes("Section 4 example"), "shape none: the scope reminder names the labels itself");
   assert(issue.includes("self-review") && !issue.includes("APPROVE"), "shape none: the hand-back offers only a self-review, with no APPROVE");
   assert(["design", "build", "review"].every((role) => !shaped.has(`${crew.project.slug}-${role}/SKILL.md`)) && !shaped.has("automations/worker-run.mjs"), "shape none: no design, build or review skill and no worker scripts");
   return shaped;

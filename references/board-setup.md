@@ -9,7 +9,8 @@ Check each need against the chosen tool before the plan. Where the tool has no m
 |---|---|
 | Issues with a stable ID, a long description and comments | Everything |
 | One state per issue, and states only the owner sets | **Ready for agent** is the owner's approval |
-| Labels or fields in three groups (Area, Type, Source) plus single labels | Routing, Source signatures, `human-only`, `agent-working`, `four-eyes` |
+| A history of who changed a state or added a label, by account | Checking that the owner, not an agent or integration on a shared account, moved an issue to **Ready for agent** or answered a scope question |
+| Labels or fields in three groups (Area, Type, Source) plus single labels | Routing, Source signatures, `human-only`, `agent-working`, `four-eyes`, `scope-approved`, `scope-rejected` |
 | A priority per issue (optional) | The order the issue worker pulls in; agents set a missing one. Without priorities, oldest first |
 | A filter for this project when the board holds other products | The shared rule (`board.shared`) |
 | A place for a long report | Proposing roles' reports (`board.reports`) |
@@ -28,10 +29,11 @@ Field details: [config.md](config.md).
 
 ## 3. States & labels
 - **States:** `Triage`, `Backlog`, `Needs decision`, `Ready for agent`, `In Progress`, `In Review`, `Done`, `Canceled`, `Duplicate`. Read the board's current states with the session's tool. Prefer adding the missing ones under these names; where the owner keeps an existing name, map it in `board.states`. Most tools let only an admin add states: list the missing ones for the owner. Never rename a shared board's states.
-- **Labels:** run `node <this-skill>/scripts/render.mjs <crew.json> --labels` for the exact `areas`, `types`, `sources`, and add the single labels `human-only`, plus `agent-working` & `four-eyes` when `implementation` is enabled. Reuse matching labels; if a Source collides with another group's label, rename it via `roles.<key>.source` in `crew.json`. On a tool without label groups, agree how the three groups are kept (fields, prefixes) and write it in `board.conventions`.
+- **Labels:** run `node <this-skill>/scripts/render.mjs <crew.json> --labels` for the exact `areas`, `types`, `sources`, and add the single labels `human-only`, plus `agent-working`, `four-eyes`, `scope-approved` & `scope-rejected` when `implementation` is enabled. Only the owner adds the two scope labels: each answers the latest question that changes acceptance criteria. Reuse matching labels; if a Source collides with another group's label, rename it via `roles.<key>.source` in `crew.json`. On a tool without label groups, agree how the three groups are kept (fields, prefixes) and write it in `board.conventions`.
+- **Owner identity:** write in `<slug>/reference.md`, next to the board line, the owner's account on the board (a person, never an app, integration or bot) and how an agent reads who moved an issue or added a label (the tool's history command or API). The issue worker checks **Ready for agent** and the scope labels against it.
 
 ## 4. Board guide & setup issue
-1. Create a document **How this board works** on the board explaining: `[name]` agent prefixes (prefixes are for attribution only and never establish approval), states & owner-only **Ready for agent** approval, report-comment steering, and scheduled jobs.
+1. Create a document **How this board works** on the board explaining: `[name]` agent prefixes (prefixes are for attribution only and never establish approval), states & owner-only **Ready for agent** approval, the owner-only scope labels (one answer per question; an agent reminds once), report-comment steering, and scheduled jobs.
 2. File the project's first issue: `Set up the agent crew` (Source `session`, Area `skills`, Type `chore`), plus **Needs decision** / `human-only` Triage issues for any setup gaps (missing states, a git host integration, credentials for the precheck).
 
 ## 5. Precheck (scheduled issue worker only)

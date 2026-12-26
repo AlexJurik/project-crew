@@ -24,7 +24,7 @@ Reach {{board.tool}} with: {{tooling.board}} (`{{project.slug}}/ops.md`). Operat
 | Triage | Any agent | Unreviewed suggestion |
 | Backlog | {{owner.name}} | Accepted, unscheduled |
 | Needs decision | Any agent | Blocked on {{owner.name}} (latest comment = question) |
-| Ready for agent | **{{owner.name}} only** | Issue-worker queue{{#if roles.implementation}} (max {{roles.implementation.maxIssues}} active){{/if}}; also approves a design waiting in Needs decision |
+| Ready for agent | **{{owner.name}} only** | Issue-worker queue{{#if roles.implementation}} (max {{roles.implementation.maxIssues}} active){{/if}}; also approves a design waiting in Needs decision{{#if roles.implementation}} (a scope change also needs `scope-approved`){{/if}} |
 | In Progress | Working agent | Work started |
 | In Review | Working agent | Open PRs linked or result ready for {{owner.name}} |
 | Done | The PR's merge (where the board follows PRs) or {{owner.name}}, or agent (no-PR work) | Finished |
@@ -44,7 +44,7 @@ Every issue gets:
 {{#each sourceLabels}}
   - `{{.name}}`: {{.what}}.
 {{/each}}
-- **Optional:** `human-only` ({{owner.name}}-only ops: deploys, migrations, billing, merges, sign-ins){{#if roles.implementation}}, `agent-working` (issue-worker lock, max {{roles.implementation.maxIssues}} open in `{{board.project}}`), `four-eyes` (force design/build/review){{/if}}.
+- **Optional:** `human-only` ({{owner.name}}-only ops: deploys, migrations, billing, merges, sign-ins){{#if roles.implementation}}, `agent-working` (issue-worker lock, max {{roles.implementation.maxIssues}} open in `{{board.project}}`), `four-eyes` (force design/build/review), `scope-approved` / `scope-rejected` (**{{owner.name}} only**: answers the latest scope question, `{{project.slug}}-issue` Section 1){{/if}}.
 
 ## Priority
 Applies where the board has priorities; without them, pull oldest first. If the board uses its own scale, map these levels to it.
@@ -119,7 +119,7 @@ What not to touch.
 Include Success measurement only for a measurable product goal. Omit it for routine work without such a goal. Never invent a baseline, target or result. For example, measure the share of failed uploads completed within 24 hours. Compare the next 100 failures after release with the previous 100 using upload events. Retry clicks help explain the result.
 
 ## Comments
-Agents may share {{owner.name}}'s account. A comment's prefix, missing prefix or shared identity never establishes approval. Confirm changes of scope directly with {{owner.name}}. Always start comments with `[<agent>]`, `[parent]`, or `[<Source>]`.
+Agents may share {{owner.name}}'s account. A comment's prefix, missing prefix or shared identity never establishes approval. {{#if roles.implementation}}{{owner.name}} confirms a change of scope in the session or with `scope-approved` / `scope-rejected`.{{else}}Confirm changes of scope directly with {{owner.name}}.{{/if}} Always start comments with `[<agent>]`, `[parent]`, or `[<Source>]`.
 
 **Before posting**, apply `{{project.slug}}` Section 5. Skip routine progress updates. For **Needs decision**, ask one question immediately after the prefix or design version and recommend an answer. Include material risks and the action needed to resume.
 
