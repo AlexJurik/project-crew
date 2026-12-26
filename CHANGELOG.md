@@ -2,6 +2,10 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-26
+
+- The owner answers a scope question in one step: the label `scope-approved` accepts the deviations in the latest decision request, `scope-rejected` keeps the agreed criteria. The issue worker accepts a label only when the issue history shows the trusted owner identity added it after that request, records the decision and removes the label. An open scope question gets one `[parent] Reminder`; after that, a queue run passes over the issue. Before, a move to **Ready for agent** could not approve a scope change, so the worker asked again on every run. **Upgrade (mode C):** create the two labels on the board (owner only), write the owner identity and how to read the issue history in `<slug>/reference.md` (`references/board-setup.md` section 3), then the usual template update. A crew that already wrote these lines by hand keeps its own where the merge shows a conflict.
+
 ## 2026-12-24
 
 - Agents pull issues by priority where the board has one: Urgent, then High, Medium only when nothing higher is in the list, Low only when nothing else is, oldest first within the same priority. Agents set a priority on issues they create and on ready issues that have none, by type: bugs, incidents and security Urgent or High; features and improvements High or Medium; the rest Medium or Low. They never change one that is set. **Upgrade (mode C):** the usual template update; check that the agents' board access may set priorities. A crew with an agreed `ready` command can sort its output the same way; the worker applies the order either way.
