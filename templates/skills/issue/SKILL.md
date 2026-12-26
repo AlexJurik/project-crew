@@ -49,7 +49,7 @@ Parent writes no code or design. In each temp-file brief, explain why the issue 
 
 **Run workers with one script** (`{{project.slug}}/ops.md` for details; never pick models manually):
 - Start & wait: `node "{{paths.skills}}/automations/worker.mjs" run --issue {{board.idShape}} --role <design|build|review> --brief <file>` (interactive sessions may add `--strict-model` to confirm fallbacks before starting; 10-min shell timeout).
-- Continue waiting: `node "{{paths.skills}}/automations/worker.mjs" wait <id>`
+- Continue waiting: `node "{{paths.skills}}/automations/worker.mjs" wait <id>` (10-min shell timeout)
 - Fix/re-review round: `node "{{paths.skills}}/automations/worker.mjs" continue <id> --brief <round-file>`
 
 Every call prints JSON `{ status, id, report, fallback?, note? }`:
