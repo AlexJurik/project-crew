@@ -20,7 +20,7 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `board.workspace`, `.url`, `.extraAreas[]`, `.extraSources[]` | no | Shown in the reference; extra Area labels; Sources of jobs made by hand (`{ name, what }`; Area & Source names may not collide) |
 | `linear` | — | The `board` block's older name (`team`, `project`, `teamMode`, `workspace`, `projectUrl`, `extraAreas[]`, `extraSources[]`). Still read: such a crew keeps `<slug>-linear`. Not together with `board` |
 | `agents.{design,build,review,automation}` | as needed | `{ agent, model?, effort?, args? }` (`agent` must exist in `tooling.agents`; `effort` requires `model`; `args` = string array) |
-| `roles.<key>` | no | `true` or `{ enabled, schedule?, source?, agent?, maxIssues?, workspace? }` |
+| `roles.<key>` | no | `true` or `{ enabled, purpose?, schedule?, source?, agent?, maxIssues?, workspace? }` |
 | `custom[]` | no | Unlimited custom agents: `{ slug, title, name?, purpose, delivers?, schedule?, proposesOnly?, agent?, workspace? }` |
 | `custom[].name` | no | The job's full name, used as written. Default `<project.name> <title lower-cased>`. Two jobs (built-in or custom) whose names differ only in case are refused |
 | `custom[].delivers` | no | One sentence ending with a full stop: what a run leaves behind besides proposals and PRs. A role proposes (`proposesOnly: true`), delivers (`delivers`) or builds (neither); `delivers` with `proposesOnly: true` is refused |
@@ -35,9 +35,10 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `tooling.platform` | yes | `{ osType, about }`: the machine layer `automations/platform.mjs` was generated for (`os.type()` there) and one line on how it finds, starts and stops programs ([platform.md](platform.md)). Every script that starts a command refuses a layer written for another `osType` |
 | `tooling.agents.<id>` | ≥1 | `{ run: [...], prompt?: "stdin"|"file", report?: "stdout"|"file", models?: [...] }`. `run` placeholders: `{model}`, `{effort}`, `{args}`, `{promptFile}`, `{reportFile}` |
 | `tooling.workers` | with `implementation` | `{ shape: "run"|"background"|"none", start?, status?, send?, wakesParent? }`. `background` requires `start` & `status`; `wakesParent` only valid with `background` |
-| `tooling.scheduler` | with scheduled jobs | `{ label, create?, list?, runNow?, history? }` for whatever scheduler the owner uses (create is preview-only, legacy list is ignored). project-crew ships no scheduler: `builtIn` is refused |
-| `tooling.browser`, `.board` | no* | Screenshot tool & how agents reach the board (`.linear` is `.board`'s older name) |
-| `tooling.precheck` | with a scheduled issue worker | `{ working: [...], ready: [...] }` (two command templates that list issue IDs, one per line; commands start through `automations/platform.mjs`). project-crew ships none: `builtIn` is refused. Placeholders: `{project}`, `{team}`, `{state}`, `{workingLabel}`, `{humanLabel}`, `{root}` ([board-setup.md](board-setup.md)) |
+| `tooling.scheduler` | with scheduled jobs | `{ label, create?, list?, runNow?, history? }` for whatever scheduler the owner uses (create is preview-only) |
+| `tooling.browser` | no | Screenshot tool, if there is a UI |
+| `tooling.board` | no* | How agents reach the board (`tooling.linear` is its older name) |
+| `tooling.precheck` | with a scheduled issue worker | `{ working: [...], ready: [...] }` (two command templates that list issue IDs, one per line; commands start through `automations/platform.mjs`). Placeholders: `{project}`, `{team}`, `{state}`, `{workingLabel}`, `{humanLabel}`, `{root}` ([board-setup.md](board-setup.md)) |
 | `tooling.gitHost` | no | Git host CLI (default `"gh"`, e.g. `"glab"`) |
 | `tooling.skillDirs[]` | no | Directories where skill folders are linked |
 | `tooling.instructionFiles[]` | no | Extra root instruction files besides `AGENTS.md`: `[{ path, text }]` |

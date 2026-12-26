@@ -30,7 +30,9 @@ None.
 {{else}}
 - Four-eyes workers: none (one-agent mode).
 {{/if}}
+{{#if tooling.browser}}
 - Browser: {{tooling.browser}}.
+{{/if}}
 - Git host CLI: `{{tooling.gitHost}}`.
 - {{board.tool}}: {{tooling.board}}.{{#if roles.implementation}} Precheck {{precheck.text}}.{{/if}}
 - Skill folders: {{#each tooling.skillDirs}}`{{.}}` {{/each}}{{#unless tooling.skillDirs}}none agreed{{/unless}}.

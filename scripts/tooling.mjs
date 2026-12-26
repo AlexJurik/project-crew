@@ -231,7 +231,8 @@ async function check(file, { dryRun }) {
   for (const kind of ["working", "ready"]) failures += checkTemplate(probe, `tooling.precheck.${kind}`, { template: precheck[kind], kind: "precheck" });
   if (crew.precheck.way === "none") line("info", "tooling.precheck", "none agreed (the issue worker runs on demand)");
   const agreed = { ...config.tooling, board: boardReach(config.tooling) };
-  for (const key of ["os", "browser", "board", "gitHost"]) line(agreed[key] ? "info" : "FILL", `tooling.${key}`, agreed[key] ?? "not agreed yet");
+  for (const key of ["os", "board", "gitHost"]) line(agreed[key] ? "info" : "FILL", `tooling.${key}`, agreed[key] ?? "not agreed yet");
+  line("info", "tooling.browser", config.tooling.browser ?? "none");
   line("info", "tooling.skillDirs", (config.tooling.skillDirs ?? []).join(", ") || "none");
   line("info", "tooling.instructionFiles", (config.tooling.instructionFiles ?? []).map((entry) => entry.path).join(", ") || "none");
   if (failures) process.exitCode = 1;

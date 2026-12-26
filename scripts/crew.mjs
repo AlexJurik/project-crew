@@ -22,45 +22,50 @@ export const ROLES = [
     key: "productOwner",
     title: "Product owner",
     skills: ["product-owner"],
+    starter: { purpose: "Finds what would make the project more useful to the people it serves.", proposesOnly: true },
     automation: { name: "product owner", skill: "product-owner", source: "product-owner", schedule: "FREQ=WEEKLY;BYDAY=MO;BYHOUR=10;BYMINUTE=0" },
   },
   {
     key: "scaling",
     title: "Scaling and architecture",
     skills: ["scaling"],
+    starter: { purpose: "Finds what breaks, slows down or gets expensive as the project grows.", proposesOnly: true },
     automation: { name: "scaling review", skill: "scaling", source: "scaling", schedule: "FREQ=WEEKLY;BYDAY=WE;BYHOUR=10;BYMINUTE=0" },
   },
   {
     key: "marketing",
     title: "Marketing",
     skills: ["marketing"],
+    starter: { purpose: "Finds how more of the right people discover and choose the project.", proposesOnly: true },
     automation: { name: "marketing", skill: "marketing", source: "marketing", schedule: "FREQ=WEEKLY;BYDAY=TU;BYHOUR=10;BYMINUTE=0" },
   },
   {
     key: "sales",
     title: "Sales",
     skills: ["sales"],
+    starter: { purpose: "Finds what turns interest into customers.", proposesOnly: true },
     automation: { name: "sales", skill: "sales", source: "sales", schedule: "FREQ=WEEKLY;BYDAY=FR;BYHOUR=10;BYMINUTE=0" },
   },
   {
     key: "dailyDigest",
     title: "Daily digest",
     skills: ["daily-digest"],
+    starter: { purpose: "Sums up yesterday's numbers and flags anything unusual.", delivers: "A digest of at most 100 words as the final message." },
     automation: { name: "daily digest", skill: "daily-digest", source: "daily-digest", schedule: "FREQ=DAILY;BYHOUR=8;BYMINUTE=30" },
   },
 ];
 
 const ALWAYS = [
   { template: "skills/parent/SKILL.md", out: (c) => `${c.project.slug}/SKILL.md` },
-  { template: "skills/parent/reference.md", out: (c) => `${c.project.slug}/reference.md` },
+  { template: "skills/parent/reference.md", out: (c) => `${c.project.slug}/reference.md`, crewOwned: true },
   { template: "skills/parent/ops.md", out: (c) => `${c.project.slug}/ops.md` },
-  { template: "skills/parent/decisions.md", out: (c) => `${c.project.slug}/decisions.md` },
+  { template: "skills/parent/decisions.md", out: (c) => `${c.project.slug}/decisions.md`, crewOwned: true },
+  { template: "skills/parent/writing.md", out: (c) => `${c.project.slug}/writing.md`, crewOwned: true },
   { template: "skills/board/SKILL.md", out: (c) => `${c.board.skill}/SKILL.md` },
   { template: "skills/board/proposing.md", out: (c) => `${c.board.skill}/proposing.md` },
   { template: "repo/README.md", out: () => "README.md" },
   { template: "repo/gitattributes", out: () => ".gitattributes", copy: true },
   { template: "repo/automations/sync-skills.mjs", out: () => "automations/sync-skills.mjs", copy: true },
-  { template: "repo/automations/run-job.mjs", out: () => "automations/run-job.mjs", copy: true },
   { template: "repo/automations/command-template.mjs", out: () => "automations/command-template.mjs", copy: true },
   { template: "repo/automations/board.mjs", out: () => "automations/board.mjs", copy: true },
   { template: "workspace/AGENTS.md", out: () => "AGENTS.md", workspace: true },
@@ -69,6 +74,7 @@ const ALWAYS = [
 const IMPLEMENTATION_EXTRA = [
   { template: "repo/automations/ready-check.mjs", out: () => "automations/ready-check.mjs", copy: true },
 ];
+const JOB_RUNNER = { template: "repo/automations/run-job.mjs", out: () => "automations/run-job.mjs", copy: true };
 const WORKER_FILES = [
   { template: "repo/automations/worker-launch.mjs", out: () => "automations/worker-launch.mjs", copy: true },
   { template: "repo/automations/worker-run.mjs", out: () => "automations/worker-run.mjs", copy: true },
@@ -95,7 +101,7 @@ export function crewFromConfig(config, file = "crew.json") {
 }
 
 const WORKSPACE_FIELDS = { repo: true, newWorktreeFrom: true };
-const ROLE_FIELDS = { enabled: true, schedule: true, source: true, agent: true, maxIssues: true, workspace: WORKSPACE_FIELDS };
+const ROLE_FIELDS = { enabled: true, purpose: true, schedule: true, source: true, agent: true, maxIssues: true, workspace: WORKSPACE_FIELDS };
 const AGENT_FIELDS = { agent: true, model: true, effort: true, args: true };
 const BOARD_FIELDS_UNDER_THEIR_OLDER_NAME = { workspace: true, team: true, teamMode: true, project: true, projectUrl: true, extraAreas: true, extraSources: true };
 const FIELDS_THE_SCRIPTS_READ = {
@@ -208,7 +214,6 @@ function validateBoardSkill(config) {
 
 function validateAgreedPrecheck(precheck) {
   if (!precheck || typeof precheck !== "object" || Array.isArray(precheck)) throw new Error("tooling.precheck must be { \"working\": […], \"ready\": […] }");
-  if (precheck.builtIn !== undefined) throw new Error("tooling.precheck.builtIn is gone: project-crew ships no code for a particular board tool. Agree two commands (working, ready) with the owner (references/board-setup.md, section 5), then delete builtIn");
   for (const kind of ["working", "ready"]) checkTemplate(precheck[kind], "precheck", `tooling.precheck.${kind}`);
 }
 
@@ -274,7 +279,6 @@ function validateWorkers(config) {
 
 function validateScheduler(scheduler) {
   if (scheduler === undefined) return;
-  if (scheduler.builtIn !== undefined) throw new Error("tooling.scheduler.builtIn is gone: project-crew ships no scheduler of its own. Agree the scheduler with the owner as label, create?, runNow and history (references/config.md), then delete builtIn");
   if (!scheduler.label) throw new Error("tooling.scheduler.label is required: the scheduler's name as the owner says it");
   optionalTemplate(scheduler.create, "create", "tooling.scheduler.create");
   optionalTemplate(scheduler.list, "list", "tooling.scheduler.list");
@@ -384,8 +388,8 @@ function validateLabels(crew) {
   if (clash.length) throw new Error(`Area and Source labels share a name: ${clash.join(", ")}. Rename the Area in crew.json.`);
 }
 
-const PROJECT_TEXT_LEFT_TO_FILL_WHEN_MISSING = ["summary", "customers", "goal", "markets", "languages"];
-const TOOLING_TEXT_LEFT_TO_FILL_WHEN_MISSING = ["os", "browser", "board"];
+const PROJECT_TEXT_LEFT_TO_FILL_WHEN_MISSING = ["summary", "customers", "goal"];
+const TOOLING_TEXT_LEFT_TO_FILL_WHEN_MISSING = ["os", "board"];
 
 function fillMarker(key) {
   return `<!-- FILL: ${key} -->`;
@@ -488,12 +492,32 @@ function withDerived(config) {
   crew.paths = { skills: forward(base.skillsRepo.path), root: forward(base.project.root), worktrees: forward(base.worktreesDir) };
   crew.enabledRoles = ROLES.filter((role) => roles[role.key].enabled).map((role) => describeRole(crew, role));
   crew.automations = buildAutomations(crew);
+  crew.writtenRoles = [...startersInUse(crew), ...custom.map((role) => ({ ...role, source: role.slug }))];
+  crew.usesJobRunner = usesJobRunner(crew);
   crew.someJobHasWorkspace = crew.automations.some((job) => job.repo);
   crew.sourceLabels = buildSourceLabels(crew);
   crew.labels = buildLabels(crew);
   crew.scheduler = describeScheduler(crew);
   crew.toolingText = describeTooling(crew.tooling);
   return crew;
+}
+
+function startersInUse(crew) {
+  return ROLES.filter((role) => role.starter && crew.roles[role.key].enabled).map((role) => ({
+    ...role.starter,
+    ...(crew.roles[role.key].purpose ? { purpose: crew.roles[role.key].purpose } : {}),
+    title: role.title,
+    skill: `${crew.project.slug}-${role.automation.skill}`,
+    source: crew.roles[role.key].source,
+    schedule: crew.roles[role.key].schedule,
+    automationName: `${crew.project.name} ${role.automation.name}`,
+  }));
+}
+
+function usesJobRunner(crew) {
+  const create = crew.tooling.scheduler?.create;
+  const schedulerStartsTheAgentItself = create && !templateText(create).includes("{command}");
+  return crew.automations.length > 0 && !schedulerStartsTheAgentItself;
 }
 
 function describeFourEyes(config, roles) {
@@ -564,10 +588,18 @@ function agentFlags(job) {
 
 function describeScheduler(crew) {
   const agreed = crew.tooling.scheduler ?? {};
-  const runJobByHand = `\`node "${crew.paths.skills}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`;
-  const runJobLogs = `the logs in \`~/.project-crew/logs/${crew.project.slug}/<skill>/\``;
-  const adapter = agreed.create ? "agreed" : "by hand";
-  return { label: agreed.label ?? "nobody (jobs are run by hand)", adapter, runNow: agreed.runNow ?? runJobByHand, history: agreed.history ?? runJobLogs };
+  const throughJobRunner = {
+    runNow: `\`node "${crew.paths.skills}/automations/run-job.mjs" <skill> --name "<job>"\` (add \`--precheck\` for the issue worker)`,
+    history: `the logs in \`~/.project-crew/logs/${crew.project.slug}/<skill>/\``,
+  };
+  const throughAnAgent = { runNow: "ask an agent to load the role's skill", history: "not recorded" };
+  const usual = crew.usesJobRunner ? throughJobRunner : throughAnAgent;
+  return {
+    label: agreed.label ?? "nobody (jobs are run by hand)",
+    adapter: agreed.create ? "agreed" : "by hand",
+    runNow: agreed.runNow ?? usual.runNow,
+    history: agreed.history ?? usual.history,
+  };
 }
 
 function buildSourceLabels(crew) {
@@ -588,17 +620,17 @@ function buildLabels(crew) {
 }
 
 export function plannedFiles(crew) {
-  const files = [...ALWAYS];
+  const files = [...ALWAYS, ...(crew.usesJobRunner ? [JOB_RUNNER] : [])];
   if (crew.roles.implementation.enabled) {
     files.push(...IMPLEMENTATION_EXTRA, ...(crew.fourEyes.on ? WORKER_FILES : []));
   }
-  for (const role of ROLES.filter((entry) => crew.roles[entry.key].enabled)) {
+  for (const role of ROLES.filter((entry) => !entry.starter && crew.roles[entry.key].enabled)) {
     for (const suffix of roleSkills(crew, role)) {
       files.push({ template: `skills/${suffix}/SKILL.md`, out: (c) => `${c.project.slug}-${suffix}/SKILL.md` });
     }
   }
-  for (const role of crew.custom) {
-    files.push({ template: "skills/custom/SKILL.md", out: () => `${role.skill}/SKILL.md`, item: role });
+  for (const role of crew.writtenRoles) {
+    files.push({ template: "skills/role/SKILL.md", out: () => `${role.skill}/SKILL.md`, item: role, crewOwned: true });
   }
   const planned = files.map((file) => ({ ...file, out: file.out(crew) }));
   return [...planned, ...agreedInstructionFilesWrittenAsTheyAre(crew)];

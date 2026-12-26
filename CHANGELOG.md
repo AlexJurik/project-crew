@@ -8,8 +8,15 @@ Changes are grouped by commit date, newest first. Follow the commit links for im
 
 ## 2026-12-24
 
-- Agents pull issues by priority where the board has one: Urgent, then High, Medium only when nothing higher is in the list, Low only when nothing else is, oldest first within the same priority. Agents set a priority on issues they create and on ready issues that have none, by type: bugs, incidents and security Urgent or High; features and improvements High or Medium; the rest Medium or Low. They never change one that is set. **Upgrade (mode C):** the usual template update; check that the agents' board access may set priorities. A crew with an agreed `ready` command can sort its output the same way; the worker applies the order either way.
-- project-crew ships no code for a particular board tool. The built-in `linear-api` precheck (`board-linear-api.mjs`) is gone and `tooling.precheck.builtIn` is refused: every scheduled issue worker asks its board through two agreed commands. The example crew uses a made-up board tool. A `crew.json` with the older `linear` block is still read. **Upgrade (mode C):** a crew on the built-in agrees `working` and `ready` commands first (`references/board-setup.md` section 5), with a small adapter in `automations/local/` when the tool has no fitting CLI, then deletes `automations/board-linear-api.mjs`. A crew that already has agreed commands does nothing.
+- The crew owns its content: `update.mjs` leaves role skills, `reference.md`, `decisions.md` and `writing.md` as they are and lists them as `yours`. Changes in `crew.json` are merged in.
+- The starter roles share one template, filled in for the project at setup. `roles.<key>.purpose` says what a role is for.
+- How to write for the owner moves from Section 5 of the parent skill to `writing.md`. **Upgrade (mode C):** put the crew's own writing rules from Section 5 in the new file.
+- Shared skills point to `reference.md` for how to run, verify and prove a change. **Upgrade (mode C):** state there what proof a change needs (screenshot sizes, themes), and name the crew's code-style skill in rule 3.4.
+- `run-job.mjs` is rendered, and named in `ops.md` and the job specs, only when jobs start through it.
+- `tooling.browser` is optional: leave it out when the project has no UI.
+- Proposing roles back outside claims with a link and date, and send an exploitable security flaw to **Needs decision** without exploit steps.
+- Agents pull issues by priority, then oldest, and set a missing priority by type. **Upgrade (mode C):** check that the agents' board access may set priorities.
+- The issue worker's precheck runs the two commands in `tooling.precheck` (`working`, `ready`) on every board. **Upgrade (mode C):** agree both commands before `--write` (`references/board-setup.md` section 5).
 
 ## 2026-12-23
 

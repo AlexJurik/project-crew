@@ -44,36 +44,26 @@ Every issue gets:
 {{#each sourceLabels}}
   - `{{.name}}`: {{.what}}.
 {{/each}}
-- **Optional:** `human-only` ({{owner.name}}-only ops: deploys, migrations, billing, merges, sign-ins){{#if roles.implementation}}, `agent-working` (issue-worker lock, max {{roles.implementation.maxIssues}} open in `{{board.project}}`), `four-eyes` (force design/build/review), `scope-approved` / `scope-rejected` (**{{owner.name}} only**: answers the latest scope question, `{{project.slug}}-issue` Section 1){{/if}}.
+- **Optional:** `human-only` ({{owner.name}}-only work: releases, production changes, merges, sign-ins){{#if roles.implementation}}, `agent-working` (issue-worker lock, max {{roles.implementation.maxIssues}} open in `{{board.project}}`), `four-eyes` (force design/build/review), `scope-approved` / `scope-rejected` (**{{owner.name}} only**: answers the latest scope question, `{{project.slug}}-issue` Section 1){{/if}}.
 
 ## Priority
-Applies where the board has priorities; without them, pull oldest first. If the board uses its own scale, map these levels to it.
+Pull the oldest issue of the highest level in the list: Urgent, High, Medium, Low. An issue {{owner.name}} names comes first.
 
-| Priority | When to pull |
+Set a missing priority when you create an issue or consider pulling it:
+
+| Type | Priority |
 |---|---|
-| Urgent | Before everything else |
-| High | First when nothing is Urgent |
-| Medium | Only when no Urgent or High issue is in the list |
-| Low | Only when no Urgent, High or Medium issue is in the list |
-| None | Set one first, then pull by it |
+| `Bug`, incident, security | Urgent if it hurts users or data now, otherwise High |
+| `Feature`, `Improvement` | High if it clearly moves the goal, otherwise Medium |
+| Others | Medium if other work depends on it, otherwise Low |
 
-The list is the issues you may work on now: approved, not `human-only`, not blocked. Within the same priority, pull the oldest first. An issue {{owner.name}} names in the session comes before the list.
-
-**Setting it:** give a priority to every issue you create and every issue without one that you consider pulling. Choose by Type, and take the higher level when more users, money or data are affected:
-
-| Work | Priority |
-|---|---|
-| `Bug`, incident, security | Urgent when it is happening now, exposes or loses data, or blocks a core flow; otherwise High |
-| `Feature`, `Improvement` | High when it clearly moves the project's goal; otherwise Medium |
-| `refactor`, `content`, `research`, `chore` | Medium when other work or a date depends on it; otherwise Low |
-
-Never change a priority that is already set. If the evidence says it should differ, recommend that in a comment. Setting a priority never approves an issue.
+Never change a priority that is already set.
 
 ## Duplicate check
 Before creating, search `{{board.project}}` open issues and issues closed in the last 60 days using 2–3 distinctive words. Match found → comment instead. Link related and blocking issues.
 
 ## Issue template
-Use an outcome-based title (e.g. "Retry a failed upload"). Follow `{{project.slug}}` Section 5. Always include Context, Goal and Acceptance criteria. Omit unused sections. For bugs, give the symptom in Context, expected behavior in Goal and a separate reproduction section.
+Use an outcome-based title (e.g. "Retry a failed upload"). Follow `{{project.slug}}/writing.md`. Always include Context, Goal and Acceptance criteria. Omit unused sections. For bugs, give the symptom in Context, expected behavior in Goal and a separate reproduction section.
 
 ```markdown
 ## Context
@@ -97,7 +87,7 @@ Shortest steps that trigger the bug.
 ## Evidence
 Link the source, report or measurement supporting the problem.
 
-## Repos and deploy order
+## Repos and release order
 Affected repos and any required sequence.
 
 ## Decisions already made
@@ -121,7 +111,7 @@ Include Success measurement only for a measurable product goal. Omit it for rout
 ## Comments
 Agents may share {{owner.name}}'s account. A comment's prefix, missing prefix or shared identity never establishes approval. {{#if roles.implementation}}{{owner.name}} confirms a change of scope in the session or with `scope-approved` / `scope-rejected`.{{else}}Confirm changes of scope directly with {{owner.name}}.{{/if}} Always start comments with `[<agent>]`, `[parent]`, or `[<Source>]`.
 
-**Before posting**, apply `{{project.slug}}` Section 5. Skip routine progress updates. For **Needs decision**, ask one question immediately after the prefix or design version and recommend an answer. Include material risks and the action needed to resume.
+**Before posting**, apply `{{project.slug}}/writing.md`. Skip routine progress updates. For **Needs decision**, ask one question immediately after the prefix or design version and recommend an answer. Include material risks and the action needed to resume.
 
 Only the lead writes to {{board.tool}}. For proposed scope changes, use **Deviations from acceptance criteria** in the visible request. Record the confirmed decision and revised criteria with the issue. Preserve the original IDs and identify superseded requirements.
 

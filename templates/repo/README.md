@@ -2,7 +2,7 @@
 
 Skills and automation scripts for {{project.name}} (live checkout: `{{paths.skills}}`, always on `main`). Managed via `project-crew` (`crew.json`, `crew.lock.json`).
 
-- `{{project.slug}}`: parent skill (routing, universal rules in Section 3, {{board.tool}} logging, scheduled runs) + `reference.md` (runtime facts) + `ops.md` (schedules & tooling) + `decisions.md` (durable preferences & rejections).
+- `{{project.slug}}`: parent skill (routing, universal rules in Section 3, {{board.tool}} logging, scheduled runs) + `reference.md` (runtime facts) + `ops.md` (schedules & tooling) + `decisions.md` (durable preferences & rejections) + `writing.md` (how to write for {{owner.name}}).
 - `{{board.skill}}`: {{board.tool}} board usage (project `{{board.project}}`{{#if board.team}}, team `{{board.team}}`{{/if}}) + `proposing.md` (proposing roles).
 {{#each enabledRoles}}
 - {{.title}}: {{#each .skills}}`{{.}}` {{/each}}
@@ -10,7 +10,7 @@ Skills and automation scripts for {{project.name}} (live checkout: `{{paths.skil
 {{#each custom}}
 - {{.title}}: `{{.skill}}`
 {{/each}}
-- `automations/`: `run-job.mjs`, `command-template.mjs`, `board.mjs`, `sync-skills.mjs`{{#if roles.implementation}}, `ready-check.mjs`{{/if}}{{#if fourEyes.on}}, `worker.mjs`, `worker-launch.mjs`, `worker-run.mjs`{{/if}}, and `platform.mjs`: this machine's layer (finding, starting and stopping programs), generated for it by `project-crew` and recorded in `crew.json` → `tooling.platform`. `automations/local/` holds custom adapters untouched by `project-crew`.
+- `automations/`: {{#if usesJobRunner}}`run-job.mjs`, {{/if}}`command-template.mjs`, `board.mjs`, `sync-skills.mjs`{{#if roles.implementation}}, `ready-check.mjs`{{/if}}{{#if fourEyes.on}}, `worker.mjs`, `worker-launch.mjs`, `worker-run.mjs`{{/if}}, and `platform.mjs`: this machine's layer (finding, starting and stopping programs), generated for it by `project-crew` and recorded in `crew.json` → `tooling.platform`. `automations/local/` holds custom adapters untouched by `project-crew`.
 
 <!-- FILL: skills and files this project keeps by hand, outside project-crew (workflows, prompts, data files), or delete this comment. -->
 
