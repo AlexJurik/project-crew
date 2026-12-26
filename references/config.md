@@ -20,7 +20,7 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `board.workspace`, `.url`, `.extraAreas[]`, `.extraSources[]` | no | Shown in the reference; extra Area labels; Sources of jobs made by hand (`{ name, what }`; Area & Source names may not collide) |
 | `linear` | — | The `board` block's older name (`team`, `project`, `teamMode`, `workspace`, `projectUrl`, `extraAreas[]`, `extraSources[]`). Still read: such a crew keeps `<slug>-linear`. Not together with `board` |
 | `agents.{design,build,review,automation}` | as needed | `{ agent, model?, effort?, args? }` (`agent` must exist in `tooling.agents`; `effort` requires `model`; `args` = string array) |
-| `roles.<key>` | no | `true` or `{ enabled, purpose?, schedule?, source?, agent?, maxIssues?, workspace? }` |
+| `roles.<key>` | no | `true` or `{ enabled, purpose?, schedule?, source?, agent?, maxIssues?, workspace? }`. `roles.unslopUi` takes only `true` or `{ enabled }`, because it never runs on a schedule |
 | `custom[]` | no | Unlimited custom agents: `{ slug, title, name?, purpose, delivers?, schedule?, proposesOnly?, agent?, workspace? }` |
 | `custom[].name` | no | The job's full name, used as written. Default `<project.name> <title lower-cased>`. Two jobs (built-in or custom) whose names differ only in case are refused |
 | `custom[].delivers` | no | One sentence ending with a full stop: what a run leaves behind besides proposals and PRs. A role proposes (`proposesOnly: true`), delivers (`delivers`) or builds (neither); `delivers` with `proposesOnly: true` is refused |

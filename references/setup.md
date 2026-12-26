@@ -20,8 +20,9 @@ Every crew gets `<slug>` (parent + `reference.md` + `ops.md` + `decisions.md` + 
 | `marketing` | `-marketing` | How more of the right people find it | Tue 10:00 | `marketing` |
 | `sales` | `-sales` | What turns interest into customers | Fri 10:00 | `sales` |
 | `dailyDigest` | `-daily-digest` | Yesterday's numbers and anything unusual | Daily 08:30 | `daily-digest` |
+| `unslopUi` | `-unslop-ui` | UI rules for agents that design, build, review or audit screens. Offer it when a repo has a user interface | None | — |
 
-The last five are starters: set `roles.<key>.purpose` to say what the role is for in this project. Offer only the ones that fit it.
+`productOwner`, `scaling`, `marketing`, `sales` and `dailyDigest` are starters: set `roles.<key>.purpose` to say what the role is for in this project. Offer only the ones that fit it.
 
 **Custom agents (`custom[]`):** The owner can add **any** specialist agent—not limited to the table above. For each custom agent ask only:
 - `slug` & `title` (e.g. `support-triage`, `docs-keeper`, `qa-scout`, `security-auditor`)

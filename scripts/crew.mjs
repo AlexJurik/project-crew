@@ -53,6 +53,11 @@ export const ROLES = [
     starter: { purpose: "Sums up yesterday's numbers and flags anything unusual.", delivers: "A digest of at most 100 words as the final message." },
     automation: { name: "daily digest", skill: "daily-digest", source: "daily-digest", schedule: "FREQ=DAILY;BYHOUR=8;BYMINUTE=30" },
   },
+  {
+    key: "unslopUi",
+    title: "Unslop UI",
+    skills: ["unslop-ui"],
+  },
 ];
 
 const ALWAYS = [
@@ -154,6 +159,7 @@ function validate(config, file) {
   validatePrecheck(config);
   validateWorkers(config);
   validateChoices(config);
+  validateUnscheduledRoles(config.roles ?? {});
   validateCustomRoles(config.custom ?? []);
   validateWorkspaces(config);
 }
@@ -346,6 +352,13 @@ export function jobAgentOverrides(config) {
     .filter((role) => role.agent)
     .map((role) => [`custom ${role.slug}.agent`, agentChoice(role.agent)]);
   return [...roles, ...custom];
+}
+
+function validateUnscheduledRoles(roles) {
+  for (const { key } of ROLES.filter((role) => !role.automation)) {
+    const jobSettings = Object.keys(roles[key] ?? {}).filter((field) => field !== "enabled");
+    if (jobSettings.length) throw new Error(`roles.${key} can't be scheduled. It takes only "enabled" (remove ${jobSettings.join(", ")})`);
+  }
 }
 
 function validateCustomRoles(custom) {

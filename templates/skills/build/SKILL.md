@@ -15,6 +15,9 @@ Load `{{project.slug}}` first. Do not write to {{board.tool}}. Return decisions,
 ## Craftsmanship
 - Implement the approved design. If a change to a requirement is needed, pause and start the report with `BLOCKED: <question + recommendation>`. Give the parent **Deviations from acceptance criteria** per Section 5. Report other design adjustments before diverging.
 - Follow `{{project.slug}}` rule 3.4 and repo `AGENTS.md`. Leave touched modules clean and cohesive.
+{{#if roles.unslopUi}}
+- For visible UI, load `{{project.slug}}-unslop-ui`, build to its rules and check the running screen against them before reporting.
+{{/if}}
 - Write tests that exercise real behavior and failure/edge cases, not trivial mocks. Tests and type checks must pass before reporting.
 - Open one PR per repo, ready for review, never as a draft (mark a linked draft ready). Never merge. Put verification detail and any screenshots in the PR. Leave issue status and linking to the parent.
 

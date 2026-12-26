@@ -27,6 +27,9 @@ Load every matching skill before starting:
 {{#if roles.prHygiene}}
 | Open PR health / PR hygiene | `{{project.slug}}-pr-hygiene` |
 {{/if}}
+{{#if roles.unslopUi}}
+| Build, review or audit a visible screen / "looks AI-made" | `{{project.slug}}-unslop-ui` |
+{{/if}}
 {{#each writtenRoles}}
 | {{.title}}: {{.purpose}}{{#if .schedule}} ("{{.automationName}}" run){{/if}} | `{{.skill}}` |
 {{/each}}

@@ -5,6 +5,7 @@ Changes are grouped by commit date, newest first. Follow the commit links for im
 ## 2026-12-26
 
 - The owner answers a scope question in one step: the label `scope-approved` accepts the deviations in the latest decision request, `scope-rejected` keeps the agreed criteria. The issue worker accepts a label only when the issue history shows the trusted owner identity added it after that request, records the decision and removes the label. An open scope question gets one `[parent] Reminder`; after that, a queue run passes over the issue. Before, a move to **Ready for agent** could not approve a scope change, so the worker asked again on every run. **Upgrade (mode C):** create the two labels on the board (owner only), write the owner identity and how to read the issue history in `<slug>/reference.md` (`references/board-setup.md` section 3), then the usual template update. A crew that already wrote these lines by hand keeps its own where the merge shows a conflict.
+- New optional role `unslopUi`: a `<slug>-unslop-ui` skill with UI rules and steps for building, reviewing and auditing a screen. The rules cover extra text, badges, dialogs, layout and loading. The parent skill points UI work to it, and the design, build and review workers load it. It can't be scheduled. **Upgrade (mode C):** nothing changes until the crew sets `roles.unslopUi` to `true` (mode B); then fill the product's exceptions in the new skill.
 
 ## 2026-12-24
 

@@ -14,6 +14,9 @@ Read the issue (all comments), design note, and each PR diff (`{{tooling.gitHost
 1. **Correctness & edge cases:** every acceptance criterion met; error and empty states, permissions, concurrency, data loss. <!-- FILL: this project's own edge cases, or delete this comment. -->
 2. **Design & architecture:** adheres to design note (or justifies deviations), follows `{{project.slug}}` rule 3.4 and repo `AGENTS.md`, avoids fragile coupling.
 3. **Ship safety:** data changes safe to apply, release order stated, no secrets/unrelated diffs, overlapping open PRs named.
+{{#if roles.unslopUi}}
+4. **Visible UI:** load `{{project.slug}}-unslop-ui` and apply its Section 4. Report each broken rule by its ID.
+{{/if}}
 
 ## Real verification
 1. Run tests & type checks in the builder's worktrees (never edit; if a run dirties tracked files, `git -C <wt> checkout -- .` and note it).
