@@ -69,7 +69,7 @@ The agent discovers your repos, default branches, CI, stack, and local tools, as
 
 Start with only the roles you will actually read, or **define any custom agent you want** (`custom[]` in `crew.json`):
 
-- **Built-in roles (optional):** `implementation` (one-agent or four-eyes design/build/review) and `prHygiene`, plus starters written for your project at setup: `productOwner`, `scaling`, `marketing`, `sales`, `dailyDigest`.
+- **Built-in roles (optional):** `implementation` (one-agent or four-eyes design/build/review) and `prHygiene`, plus starters written for your project at setup: `productOwner`, `scaling`, `marketing`, `sales`, `dailyDigest`. `unslopUi` adds UI rules for agents that build, review or audit screens.
 - **Custom agents (unlimited):** Create any specialist—proposing-only (`proposesOnly: true`), delivering (`delivers`: a report or a published draft, with findings to Triage) or autonomous execution (neither), scheduled on any cron/RRULE or run on demand, with its own job name, model override and workspace (a repo, or a fresh worktree of it each run). Examples: *Support Triage*, *Docs & Changelog Keeper*, *Security Auditor*, *Release Coordinator*, *QA Regression Scout*, *Localization Editor*.
 
 ---

@@ -459,6 +459,27 @@ function checkBrowserIsOptional(crew, root) {
   assert(!checkFindings(none.out).some((line) => line.includes("tooling.browser")) && filesNamingIt.every((file) => !/browser/i.test(none.read(file))), "a crew without a screenshot tool has nothing to fill in for it");
 }
 
+function filesOf(shaped) {
+  return Object.fromEntries([...markdownFiles(shaped.out)].map((file) => [path.relative(shaped.out, file), readFileSync(file, "utf8")]));
+}
+
+function checkUnslopUi(crew, root) {
+  const skill = `${crew.project.slug}-unslop-ui`;
+  const withRole = (unslopUi) => (config) => ({ ...config, roles: { ...config.roles, unslopUi } });
+  const on = renderVariant(crew, root, "unslop-ui-on", withRole(true));
+  assert(on.has(`${skill}/SKILL.md`) && on.read("unslop-ui").includes(`name: ${skill}`), "the unslopUi role renders its skill");
+  assert(on.file(`${crew.project.slug}/SKILL.md`).includes(`| \`${skill}\` |`), "the parent skill routes UI work to the unslop UI skill");
+  assert(["design", "build", "review"].every((worker) => on.read(worker).includes(`load \`${skill}\``)), "the design, build and review workers load the unslop UI skill");
+  assert(!neutralHits(on.out).length, "the unslop UI skill names no vendor");
+  assert(!labelsOf(on.config, root).sources.some((source) => source.includes("unslop")), "the unslop UI skill adds no Source label");
+
+  const unset = filesOf(renderVariant(crew, root, "unslop-ui-unset"));
+  const off = filesOf(renderVariant(crew, root, "unslop-ui-off", withRole({ enabled: false })));
+  assert(!Object.keys(unset).some((file) => file.includes("unslop-ui")) && !Object.values(unset).some((text) => text.includes("unslop-ui")), "a crew without unslopUi gets no trace of it");
+  assert(JSON.stringify(off) === JSON.stringify(unset), "unslopUi turned off renders the same as leaving it out");
+  assert(refused(withRole({ enabled: true, schedule: "0 8 * * *" })(crew), root, "can't be scheduled"), "a schedule on unslopUi is refused");
+}
+
 function checkPrecheckWithoutMachine(crew, root) {
   const other = renderVariant(otherBoardCrew(fixtureCrew(crew)), root, "precheck-other-machine", (config) => ({ ...config, tooling: { ...config.tooling, platform: { osType: "OtherOS", about: "made up" } } }));
   const result = readyCheck(other.out, process.env);
@@ -1159,6 +1180,7 @@ async function checkShapes(crew, root) {
   checkDescriptionsAreValidYaml(crew, root);
   checkJobRunnerIsOptional(crew, root);
   checkBrowserIsOptional(crew, root);
+  checkUnslopUi(crew, root);
   checkPrecheckWithoutMachine(crew, root);
   checkPackageCli(crew, root);
   checkNeutral(root);
