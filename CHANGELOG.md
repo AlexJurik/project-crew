@@ -2,6 +2,10 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-27
+
+- The `unslopUi` skill takes in rules from [deslop-ui](https://github.com/gwevans/skills): real data only (W7), upgrade offers (L6), page width (Y6), padding and scrollbars (Y7), logos (C4) and charts (C5). Several existing rules say more; their IDs are the same. **Upgrade (mode C):** the usual template update.
+
 ## 2026-12-26
 
 - The owner answers a scope question in one step: the label `scope-approved` accepts the deviations in the latest decision request, `scope-rejected` keeps the agreed criteria. The issue worker accepts a label only when the issue history shows the trusted owner identity added it after that request, records the decision and removes the label. An open scope question gets one `[parent] Reminder`; after that, a queue run passes over the issue. Before, a move to **Ready for agent** could not approve a scope change, so the worker asked again on every run. **Upgrade (mode C):** create the two labels on the board (owner only), write the owner identity and how to read the issue history in `<slug>/reference.md` (`references/board-setup.md` section 3), then the usual template update. A crew that already wrote these lines by hand keeps its own where the merge shows a conflict.
