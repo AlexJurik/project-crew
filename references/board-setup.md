@@ -14,6 +14,7 @@ Check each need against the chosen tool before the plan. Where the tool has no m
 | A priority per issue (optional) | The order the issue worker pulls in |
 | A filter for this project when the board holds other products | The shared rule (`board.shared`) |
 | A place for a long report | Proposing roles' reports (`board.reports`) |
+| Images that show in a comment, uploaded by an agent (if there is a UI) | Before and after screenshots in the handoff |
 | Links between issues, and from an issue to its PR | Duplicates, follow-ups, hand-off |
 | A way for agents to read and write it | `tooling.board`; two list commands for a scheduled issue worker |
 

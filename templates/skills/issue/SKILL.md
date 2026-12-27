@@ -29,7 +29,7 @@ This crew runs in one-agent mode (Section 3). If labelled `four-eyes`, note that
 ## 3. One agent
 1. Plan the approach, files and tests privately.
 2. Build in your own worktree on the issue's branch (the name the board gives it, else one that starts with the issue ID; or the rebased linked PR branch) per `{{project.slug}}` rules 3.3–3.4.
-3. Run tests & type checks. For visible changes, attach the proof `{{project.slug}}/reference.md` asks for to the PR{{#if tooling.browser}} (with {{tooling.browser}}){{/if}}. Stop only what you started.
+3. Run tests & type checks. For visible changes, capture the proof `{{project.slug}}/reference.md` asks for{{#if tooling.browser}} (with {{tooling.browser}}){{/if}}, on the default branch (before) and on yours (after), for the handoff. Stop only what you started.
 4. Review your own diff critically for correctness, edge cases, and clean code. Record one result per criterion with evidence per Section 5 of `{{project.slug}}`. Fix failures and recheck affected criteria.
 {{#if fourEyes.on}}
 5. Open a PR (ready for review, not a draft) and hand back (Section 5). If larger than expected, stop implementation and switch to four eyes from design before handoff.
@@ -97,7 +97,7 @@ Require self-review for one agent or a final `APPROVE` for four eyes. Label the 
 {{else}}
 Complete self-review and label the result “Self-reviewed”.
 {{/if}}
-Before handoff, reconcile the final review against every agreed ID. Resolve missing or duplicate rows, record unavailable checks as Unverified with reasons, and calculate verified/total from the final rows. Never hand back a failed criterion as ready. Fix it or report the blocker. Include the results or a direct link as shown in `{{board.skill}}`.
+Before handoff, reconcile the final review against every agreed ID. Resolve missing or duplicate rows, record unavailable checks as Unverified with reasons, and calculate verified/total from the final rows. Never hand back a failed criterion as ready. Fix it or report the blocker. Include the results or a direct link as shown in `{{board.skill}}`. For a visible change, upload the before and after screenshots to the issue and link the issue from the PR.
 
 Move to **In Review** (or **Done** if no PR), remove `agent-working` and post one handoff. For no PR, lead with the completed outcome and omit PR fields. If the issue has Success measurement, include its evaluation point and current status. Pending product impact does not delay delivery. Keep any action for {{owner.name}} visible.
 

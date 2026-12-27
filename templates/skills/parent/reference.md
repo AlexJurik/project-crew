@@ -27,7 +27,7 @@ Runtime facts kept in one place. Setup, schedules, and tooling templates live in
 <!-- FILL: other folders under the root an agent may meet (local-only folders with no remote, a root that is not a repo), or delete this comment. -->
 
 ## Run & verify
-<!-- FILL: how to run and check each repo locally (commands, ports, local config a new worktree lacks, test accounts), what proof a change needs (screenshots at which sizes, a device, sample output), and how to stop only what you started. -->
+<!-- FILL: how to run and check each repo locally (commands, ports, local config a new worktree lacks, test accounts), what proof a change needs (screenshots at which sizes, a device, sample output), how an agent uploads an image so it shows in an issue comment, and how to stop only what you started. -->
 
 ## Read-only data sources
 <!-- FILL: each source, how to reach it read-only, and what it does NOT cover. "None" is fine. -->
