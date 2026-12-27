@@ -76,4 +76,4 @@ Don't change anything until {{owner.name}} approves the plan.
 - If no rule covers your comment, mark it as a suggestion.
 - Check that every control still has a name for screen readers and every error says what to do next.
 
-Based on [deslop-ui](https://github.com/gwevans/skills) by Grant Evans (MIT License) and posts by [gokhan](https://x.com/gkurttech/status/2136014514784989589) and [grant](https://x.com/gwevans6/status/2135441238375489556).
+Based on [deslop-ui](https://github.com/gwevans/skills) by Grant Evans (MIT License).
