@@ -34,7 +34,7 @@ Single config at `<skills>/crew.json` (example: [../templates/crew.example.json]
 | `tooling.os` | no* | Machine label, as the owner says it (e.g. `"Sam's work laptop"`) |
 | `tooling.platform` | yes | `{ osType, about }`: the machine layer `automations/platform.mjs` was generated for (`os.type()` there) and one line on how it finds, starts and stops programs ([platform.md](platform.md)). Every script that starts a command refuses a layer written for another `osType` |
 | `tooling.agents.<id>` | ≥1 | `{ run: [...], prompt?: "stdin"|"file", report?: "stdout"|"file", models?: [...] }`. `run` placeholders: `{model}`, `{effort}`, `{args}`, `{promptFile}`, `{reportFile}` |
-| `tooling.workers` | with `implementation` | `{ shape: "run"|"background"|"none", start?, status?, send?, wakesParent? }`. `background` requires `start` & `status`; `wakesParent` only valid with `background` |
+| `tooling.workers` | with `implementation` | `{ shape: "run"|"background"|"none", start?, status?, send?, wakesParent? }`. `background` requires `start` & `status`; `wakesParent` only valid with `background`. The `status` command's exit codes: [automations.md](automations.md) |
 | `tooling.scheduler` | with scheduled jobs | `{ label, create?, list?, runNow?, history? }` for whatever scheduler the owner uses (create is preview-only) |
 | `tooling.browser` | no | Screenshot tool, if there is a UI |
 | `tooling.board` | no* | How agents reach the board (`tooling.linear` is its older name) |
