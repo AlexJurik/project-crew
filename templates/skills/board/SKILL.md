@@ -119,6 +119,8 @@ In one handoff (summary ≤ 80 words), give the outcome, approach and approved d
 
 Include one result per criterion inline or link directly to the complete results in the PR or other durable evidence {{owner.name}} can open. If no link is available, put the rows below the summary. Keep failures and gaps in the summary even when linked. For measurable product goals, show the outcome or “Pending” and the evaluation point.
 
+For a visible change, put before and after screenshots below the summary, uploaded to the issue so they show in the comment (`{{project.slug}}/reference.md`). Label each pair with its screen and size. Both show the same screen, size, theme and test data. For a new screen, show only after.
+
 Example handoff
 
 ```markdown

@@ -553,6 +553,7 @@ function checkCommunication(shaped) {
   assert(example.includes(fourEyes ? "Independent review approved" : "Self-reviewed"), "the example reflects the crew's review mode");
   assert(example.includes("#verification") && example.includes("Pending") && example.includes("AC4") && issue.includes("one result per criterion"), "the handoff links results, identifies deferred work and keeps product impact pending");
   checkCriterionExample(board, example, "handoff");
+  assert(board.includes("before and after screenshots below the summary, uploaded to the issue") && issue.includes("upload the before and after screenshots to the issue"), "the handoff shows before and after screenshots in the issue");
   if (!fourEyes) return;
   const gate = issue.match(/```markdown\n(\[parent\] Design note[\s\S]*?)\n```/)?.[1];
   assert(gate && gate.split(/\s+/).length <= 150 && !gate.includes("Agent notes") && ["Why", "How", "Trade-off", "Confidence", "Validation"].every((item) => gate.includes(item)), "design approval fits the budget and stands alone");
@@ -574,6 +575,7 @@ function checkRunShape(crew, root) {
   const issue = shaped.read("issue");
   assert(issue.includes('worker.mjs" run') && issue.includes('worker.mjs" wait') && issue.includes('worker.mjs" continue') && issue.includes("run `wait <id>` again, nothing in between"), "shape run: the issue worker starts, waits for and continues workers with worker.mjs");
   assert(issue.includes("(with my-browser-tool)") && shaped.read("review").includes("with my-browser-tool"), "shape run: screenshots use the agreed browser");
+  assert(["build", "review"].every((role) => shaped.read(role).includes("return the file paths to the parent")), "shape run: workers return their screenshots to the parent");
   assert(issue.includes("plus the label line from the Section 4 example") && issue.includes("Add `scope-approved` to defer AC4 or `scope-rejected` to keep it"), "shape run: the scope reminder reuses the design note's label line");
   checkCommunication(shaped);
   assert(issue.includes("until the reviewer returns `APPROVE`") && !issue.includes("APPROVE by <agent/model>"), "approval is required without exposing worker metadata");

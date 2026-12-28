@@ -20,7 +20,7 @@ Read the issue (all comments), design note, and each PR diff (`{{tooling.gitHost
 
 ## Real verification
 1. Run tests & type checks in the builder's worktrees (never edit; if a run dirties tracked files, `git -C <wt> checkout -- .` and note it).
-2. Test each AC end-to-end from the builder's worktree (`{{project.slug}}/reference.md`). For visible changes, capture the proof it asks for{{#if tooling.browser}} with {{tooling.browser}}{{/if}} and return the paths or links to the parent. Stop only what you started.
+2. Test each AC end-to-end from the builder's worktree (`{{project.slug}}/reference.md`). For visible changes, capture the proof it asks for{{#if tooling.browser}} with {{tooling.browser}}{{/if}}, compare it with the builder's before and after, and return the file paths to the parent. Stop only what you started.
 3. State honestly what couldn't be tested locally. <!-- FILL: what can't be tested locally (hardware, outside services), or delete this comment. -->
 
 ## Report
@@ -30,7 +30,7 @@ Start with `APPROVE` and the reason or `CHANGES` and the blocker count. Keep the
 - **Verification** — Give verified/total criteria, tests passed/executed, type check and regression results. Distinguish your own checks from builder evidence. Name failures, skips and unverified areas.
 - **Confidence** — Give the level, evidence and residual risk. Say what should happen next.
 
-Return one result per criterion to the parent for the handoff, outside the summary. Use the agreed IDs and reconcile the rows with verified/total. Include screenshot links or paths.
+Return one result per criterion to the parent for the handoff, outside the summary. Use the agreed IDs and reconcile the rows with verified/total. Include screenshot paths.
 
 | Criterion | Result | Evidence or gap |
 |---|---|---|

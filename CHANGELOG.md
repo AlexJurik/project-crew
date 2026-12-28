@@ -2,8 +2,13 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-28
+
+- The issue worker picks issues by state. The owner identity is used for the scope labels. **Upgrade (mode C):** the usual template update; also update the owner identity line in `<slug>/reference.md`.
+
 ## 2026-12-27
 
+- Before and after screenshots of a visible change go in the issue's handoff comment, and the PR links to the issue. Workers return the files and the parent uploads them. **Upgrade (mode C):** write in `<slug>/reference.md` how an agent uploads an image to an issue, then the usual template update.
 - The `unslopUi` skill takes in rules from [deslop-ui](https://github.com/gwevans/skills): real data only (W7), upgrade offers (L6), page width (Y6), padding and scrollbars (Y7), logos (C4) and charts (C5). Several existing rules say more; their IDs are the same. **Upgrade (mode C):** the usual template update.
 
 ## 2026-12-26

@@ -19,7 +19,8 @@ Load `{{project.slug}}` first. Do not write to {{board.tool}}. Return decisions,
 - For visible UI, load `{{project.slug}}-unslop-ui`, build to its rules and check the running screen against them before reporting.
 {{/if}}
 - Write tests that exercise real behavior and failure/edge cases, not trivial mocks. Tests and type checks must pass before reporting.
-- Open one PR per repo, ready for review, never as a draft (mark a linked draft ready). Never merge. Put verification detail and any screenshots in the PR. Leave issue status and linking to the parent.
+- Open one PR per repo, ready for review, never as a draft (mark a linked draft ready). Never merge. Put verification detail and a link to the issue in the PR. Leave issue status and linking to the parent.
+- For visible changes, capture the proof `{{project.slug}}/reference.md` asks for{{#if tooling.browser}} with {{tooling.browser}}{{/if}}, on the default branch (before) and on yours (after). Save it outside the repo and return the file paths to the parent, who posts it in the issue.
 
 ## Fix requests
 Fix each numbered item in a new commit, rerun checks, push. If you genuinely disagree with an item, explain why instead of changing it. Report per item: fixed (commit) or disputed (why).
