@@ -4,7 +4,7 @@ Changes are grouped by commit date, newest first. Follow the commit links for im
 
 ## 2026-12-28
 
-- An issue in **Ready for agent** is ready, whoever moved it there. The issue worker checks the owner identity only for the scope labels. **Upgrade (mode C):** the usual template update; also change any line in `<slug>/reference.md` that checks who moved an issue.
+- The issue worker picks issues by state. The owner identity is used for the scope labels. **Upgrade (mode C):** the usual template update; also update the owner identity line in `<slug>/reference.md`.
 
 ## 2026-12-27
 

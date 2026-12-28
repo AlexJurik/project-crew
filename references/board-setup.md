@@ -8,7 +8,7 @@ Check each need against the chosen tool before the plan. Where the tool has no m
 | The crew needs | Used for |
 |---|---|
 | Issues with a stable ID, a long description and comments | Everything |
-| One state per issue | An issue in **Ready for agent** is ready to work on, whoever moved it there |
+| One state per issue | Knowing where an issue stands and what the issue worker can pick up |
 | A history of who added a label, by account | Checking that the owner, not an agent or integration on a shared account, answered a scope question |
 | Labels or fields in three groups (Area, Type, Source) plus single labels | Routing, Source signatures, `human-only`, `agent-working`, `four-eyes`, `scope-approved`, `scope-rejected` |
 | A priority per issue (optional) | The order the issue worker pulls in |
