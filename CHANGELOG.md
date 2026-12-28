@@ -2,6 +2,10 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-28
+
+- An issue in **Ready for agent** is ready, whoever moved it there. The issue worker checks the owner identity only for the scope labels. **Upgrade (mode C):** the usual template update; also change any line in `<slug>/reference.md` that checks who moved an issue.
+
 ## 2026-12-27
 
 - Before and after screenshots of a visible change go in the issue's handoff comment, and the PR links to the issue. Workers return the files and the parent uploads them. **Upgrade (mode C):** write in `<slug>/reference.md` how an agent uploads an image to an issue, then the usual template update.
