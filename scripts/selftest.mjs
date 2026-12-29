@@ -1,10 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from "node:fs";
+import { get as httpGet } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { commandLine, commandRunner, expand, importPlatform, isAlive, loadPlatform, PLACEHOLDERS, withArgs } from "../templates/repo/automations/command-template.mjs";
+import { inventory, jobsNamedIn, webUrl } from "./inventory.mjs";
 import { checkPlatform } from "./platform-check.mjs";
+import { scheduleInWords } from "./schedule.mjs";
+import { startConsole } from "./ui.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXAMPLE = path.join(HERE, "..", "templates", "crew.example.json");
@@ -1077,7 +1081,7 @@ function checkPackageCli(crew, root) {
   const installed = path.join(targetDir, "project-crew");
   const ins = spawnSync(process.execPath, [cli, "install", "--dir", targetDir], { encoding: "utf8" });
   assert(ins.status === 0 && existsSync(path.join(installed, "SKILL.md")) && !existsSync(path.join(installed, ".git")), "project-crew install copies a standalone non-git skill package");
-  assert(existsSync(path.join(installed, "CHANGELOG.md")), "installed skill includes the changelog");
+  assert(existsSync(path.join(installed, "CHANGELOG.md")) && existsSync(path.join(installed, "ui", "index.html")), "installed skill includes the changelog and the console's page");
   const disc = spawnSync(process.execPath, [path.join(installed, "bin", "project-crew.mjs"), "discover", root, "--json"], { encoding: "utf8" });
   assert(disc.status === 0 && JSON.parse(disc.stdout).workspace, "installed non-git package runs discover via bin/project-crew.mjs");
   const cfgPath = path.join(root, "pkg-crew.json");
@@ -1149,6 +1153,97 @@ function checkRunJobWithoutMachine(crew, root) {
   assert(synced >= 0 && synced < logText.indexOf("could not use the machine layer"), "run-job syncs the checkouts before it loads the machine layer");
 }
 
+const FOLDER_LINK_NEEDING_NO_EXTRA_RIGHTS = "junction";
+
+function linkCrewSkills(out, [everySkillLinked, oneCopiedOneMissing]) {
+  const skills = readdirSync(out).filter((name) => existsSync(path.join(out, name, "SKILL.md")));
+  const [copied, missing, ...linked] = skills;
+  for (const dir of [everySkillLinked, oneCopiedOneMissing]) mkdirSync(dir, { recursive: true });
+  for (const name of skills) symlinkSync(path.join(out, name), path.join(everySkillLinked, name), FOLDER_LINK_NEEDING_NO_EXTRA_RIGHTS);
+  for (const name of linked) symlinkSync(path.join(out, name), path.join(oneCopiedOneMissing, name), FOLDER_LINK_NEEDING_NO_EXTRA_RIGHTS);
+  cpSync(path.join(out, copied), path.join(oneCopiedOneMissing, copied), { recursive: true });
+  return { copied, missing };
+}
+
+function writeRunLog(logs, slug, skill, exitCode) {
+  const dir = path.join(logs, slug, skill);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "2026-01-05T08-30-00-000Z.log"), `job "digest" started 2026-01-05T08:30:00.000Z\njob "digest" ended 2026-01-05T08:31:00.000Z with exit code ${exitCode}\n`);
+}
+
+function filesAndSizesUnder(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    return entry.isDirectory() ? filesAndSizesUnder(full) : [`${full} ${readFileSync(full).length}`];
+  }).join("\n");
+}
+
+function statusWhenAskedAs(origin, host) {
+  return new Promise((resolve, reject) => {
+    httpGet(origin, { headers: { host } }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on("error", reject);
+  });
+}
+
+async function checkConsoleServer(dirs, only, root) {
+  const started = await startConsole({ skillDirs: dirs });
+  const headers = { "x-crew-token": started.token };
+  const api = (route, options = {}) => fetch(`${started.origin}${route}`, { headers, ...options });
+  try {
+    const page = await fetch(started.origin);
+    const withoutToken = await fetch(`${started.origin}/api/inventory`);
+    const served = await (await api("/api/inventory")).json();
+    assert(page.status === 200 && (await page.text()).includes("project-crew") && withoutToken.status === 401 && served.crews.length === 1, "the console serves its page to anyone on this machine, and the inventory only with the token in its link");
+    const write = await api("/api/inventory", { method: "POST" });
+    const folderWithoutCrew = await api(`/api/upgrade?crew=${encodeURIComponent(root)}`);
+    assert(write.status === 405 && folderWithoutCrew.status === 404 && (await statusWhenAskedAs(started.origin, "other.example")) === 403, "the console only reads, only the crews it found, and only when asked at this machine's own address");
+    const before = filesAndSizesUnder(only.skillsDir);
+    const preview = await (await api(`/api/upgrade?crew=${encodeURIComponent(only.skillsDir)}`)).json();
+    assert(preview.ok && preview.files.length > 0 && filesAndSizesUnder(only.skillsDir) === before, "the console previews an upgrade and writes nothing");
+  } finally {
+    await started.close();
+  }
+}
+
+async function checkConsole(crew, root) {
+  assert(scheduleInWords("*/30 8-19 * * *") === "Every 30 minutes, 08:00 to 19:59, every day" && scheduleInWords("FREQ=WEEKLY;BYDAY=TU,FR;BYHOUR=10;BYMINUTE=0") === "Tue, Fri at 10:00", "a cron line and an RRULE both read in words");
+  assert(webUrl("git@host.example:team/skills.git") === "https://host.example/team/skills" && webUrl("https://someone:secret@host.example/team/skills.git") === "https://host.example/team/skills", "a remote becomes a web address without its credentials");
+  const named = jobsNamedIn("3  Brightdesk Marketing & sales  on", ["Brightdesk marketing", "Brightdesk marketing & sales"]);
+  assert(!named[0].listed && named[1].listed, "a job counts as listed by its whole name, in any case");
+  const dirs = [".agent-a", ".agent-b"].map((tool) => path.join(root, "console-home", tool, "skills").replaceAll("\\", "/"));
+  const shaped = renderVariant(fixtureCrew(crew, { skillDirs: dirs }), root, "console", (config) => ({ ...config, roles: { ...config.roles, sales: { enabled: false } } }));
+  const { copied, missing } = linkCrewSkills(shaped.out, dirs);
+  const logsDirBefore = process.env.CREW_LOGS_DIR;
+  process.env.CREW_LOGS_DIR = path.join(root, "console-logs");
+  writeRunLog(process.env.CREW_LOGS_DIR, crew.project.slug, `${crew.project.slug}-daily-digest`, 3);
+  try {
+    const found = await inventory({ skillDirs: dirs });
+    const [only] = found.crews;
+    assert(found.crews.length === 1 && only.name === crew.project.name && realpathSync(only.skillsDir) === realpathSync(shaped.out), "the inventory finds a crew through its linked skills");
+    const role = (key) => only.roles.find((entry) => entry.key === key);
+    assert(role("dailyDigest").job.scheduleInWords === "Every day at 08:30" && role("dailyDigest").job.runs[0].exitCode === 3 && !role("sales").enabled && !role("sales").job, "the inventory lists each role with its schedule, its last run and whether it is on");
+    const stateIn = (name, dir) => only.skills.find((skill) => skill.name === name).links.find((link) => link.dir === dir).state;
+    assert(stateIn(copied, dirs[0]) === "linked" && stateIn(copied, dirs[1]) === "copy" && stateIn(missing, dirs[1]) === "missing", "the inventory says where each skill is linked, copied or missing");
+    assert(only.findings.some(({ text }) => text === `${missing} in ${dirs[1]}: missing.`) && only.findings.some(({ text }) => text.includes("isn't a git checkout")), "a skill missing from an agreed folder and a skills folder outside git are findings");
+    await checkConsoleServer(dirs, only, root);
+  } finally {
+    if (logsDirBefore === undefined) delete process.env.CREW_LOGS_DIR;
+    else process.env.CREW_LOGS_DIR = logsDirBefore;
+  }
+}
+
+function checkRegisteredJobs(crew, root, standIn) {
+  const digestJob = `${crew.project.name} daily digest`;
+  const lister = path.join(root, "list-jobs.mjs");
+  writeFileSync(lister, `console.log(${JSON.stringify(`7  ${digestJob}  enabled`)});\n`);
+  const shaped = launchCrew(crew, root, "console-jobs", {}, { scheduler: { label: "my-scheduler", list: [process.execPath, lister] } });
+  const listed = runScript(path.join(HERE, "inventory.mjs"), ["--crew", shaped.out, "--jobs", "--json"], standIn.env);
+  const registered = JSON.parse(listed.stdout).crews.find((entry) => entry.slug === crew.project.slug).registered;
+  assert(registered.ok && registered.jobs.find((job) => job.name === digestJob).listed && registered.jobs.some((job) => !job.listed), "the inventory says which jobs the scheduler's agreed list command names");
+}
+
 async function checkCommands(crew, root) {
   const platform = await importPlatform(PLATFORM_FILE);
   for (const { name, ok, detail } of await checkPlatform(platform, mkdtempSync(path.join(root, "platform-check-")))) {
@@ -1163,6 +1258,7 @@ async function checkCommands(crew, root) {
   checkRunJobWorkspace(crew, root, standIn);
   checkPrecheck(crew, root, standIn);
   checkToolingScript(crew, root, standIn);
+  checkRegisteredJobs(crew, root, standIn);
 }
 
 async function checkShapes(crew, root) {
@@ -1263,6 +1359,7 @@ async function main() {
     checkExtraSources(crew, root);
     checkCustomRoles(crew, root);
     checkWorkspaces(crew, root);
+    await checkConsole(crew, root);
     await checkSchedules();
     checkSchedulers(crew, root);
     checkBoards(crew, root);
