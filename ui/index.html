@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>project-crew console</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <span class="product">project-crew</span>
+    <nav id="crews" class="crews" aria-label="Crews"></nav>
+    <span id="version" class="quiet"></span>
+  </header>
+  <main id="main" aria-live="polite">
+    <div class="loading" aria-busy="true">
+      <div class="bar wide"></div>
+      <div class="bar"></div>
+      <div class="bar tall"></div>
+    </div>
+  </main>
+</div>
+<script src="/app.js" type="module"></script>
+</body>
+</html>

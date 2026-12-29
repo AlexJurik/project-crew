@@ -9,7 +9,7 @@ import { discoverSkillDirs } from "../scripts/tooling.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(HERE, "..");
 const SKILL_NAME = "project-crew";
-const PACKAGE_ENTRIES = ["SKILL.md", "README.md", "CHANGELOG.md", "package.json", "bin", "references", "scripts", "templates"];
+const PACKAGE_ENTRIES = ["SKILL.md", "README.md", "CHANGELOG.md", "package.json", "bin", "references", "scripts", "templates", "ui"];
 const FOLDER_LINK_NEEDING_NO_EXTRA_RIGHTS = "junction";
 
 const SCRIPT_MAP = {
@@ -23,6 +23,8 @@ const SCRIPT_MAP = {
   "platform-check": ["platform-check.mjs", []],
   automations: ["automations.mjs", []],
   models: ["models.mjs", []],
+  inventory: ["inventory.mjs", []],
+  ui: ["ui.mjs", []],
   selftest: ["selftest.mjs", []],
   neutral: ["neutral.mjs", []],
 };
@@ -135,6 +137,8 @@ function printHelp() {
 Usage:
   project-crew install [--dir <path> ...] [--link] [--dry-run]
   project-crew uninstall [--dir <path> ...] [--dry-run]
+  project-crew ui [--port <number>] [--crew <skills folder> ...]
+  project-crew inventory [--crew <skills folder> ...] [--jobs] [--upgrade] [--json]
   project-crew discover [workspace] [--json]
   project-crew render|update|check|platform-check|automations|models|tooling [args...]`);
 }

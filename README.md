@@ -45,6 +45,16 @@ The agent discovers your repos, default branches, CI, stack, and local tools, as
 
 ---
 
+## See Your Crews
+
+```bash
+npx project-crew ui
+```
+
+Open the link it prints. The console shows every crew on your machine: its roles and schedules, which jobs your scheduler lists, each skill with a link to its repo, where the skills are linked, and what an upgrade would change. It only reads, and it answers only on your machine. `npx project-crew inventory` prints the same in the terminal ([references/console.md](references/console.md)).
+
+---
+
 ## What It Sets Up
 
 ```text
@@ -82,10 +92,12 @@ See the [changelog](CHANGELOG.md) for changes to the skill, templates and CLI. A
 package.json             Zero-dependency npm/npx package manifest & bin entry
 bin/project-crew.mjs     Zero-clone installer (install/uninstall) & CLI wrapper
 SKILL.md                 Meta-skill router (Modes A Set up, B Change, C Upgrade, D Audit)
-references/              setup.md, config.md, platform.md, automations.md, board-setup.md, install.md
+references/              setup.md, config.md, platform.md, automations.md, board-setup.md, install.md, console.md
 templates/               Skill templates, crew.example.json, workspace AGENTS.md, automations/
 scripts/                 discover/check (tooling.mjs), render.mjs, update.mjs, automations.mjs,
-                         models.mjs, check.mjs, platform-check.mjs, neutral.mjs, selftest.mjs
+                         models.mjs, check.mjs, platform-check.mjs, inventory.mjs, ui.mjs,
+                         neutral.mjs, selftest.mjs
+ui/                      The console's page (index.html, app.js, style.css), no build step
 ```
 
 Scripts carry no comments. Say it in the code instead (the `clean-code` skill): a name, a constant or a small function for the why, the usage message for the how, and `references/` for a contract another script or an agent relies on. The selftest fails on a comment in `bin/`, `scripts/` or `templates/repo/automations/`.
@@ -96,4 +108,4 @@ After changing any template or script, run:
 ```bash
 npm test
 ```
-It runs `node scripts/selftest.mjs` end-to-end (package install/uninstall without `.git`, render, 3-way merge upgrade, schedule conversion, another board tool and the older `linear` block, the machine-layer guards, and `neutral.mjs` to ensure no vendor agent/runner/model names and no operating system's own commands leak into `project-crew`). The checks that start commands (worker execution, run-job, precheck, model checks) need a machine layer: `node scripts/selftest.mjs --platform <platform.mjs>` (a module written to [references/platform.md](references/platform.md); `node scripts/platform-check.mjs <it>` checks it alone).
+It runs `node scripts/selftest.mjs` end-to-end (package install/uninstall without `.git`, render, 3-way merge upgrade, schedule conversion, the inventory and the console, another board tool and the older `linear` block, the machine-layer guards, and `neutral.mjs` to ensure no vendor agent/runner/model names and no operating system's own commands leak into `project-crew`). The checks that start commands (worker execution, run-job, precheck, model checks) need a machine layer: `node scripts/selftest.mjs --platform <platform.mjs>` (a module written to [references/platform.md](references/platform.md); `node scripts/platform-check.mjs <it>` checks it alone).

@@ -17,7 +17,8 @@
     "bin/",
     "references/",
     "scripts/",
-    "templates/"
+    "templates/",
+    "ui/"
   ],
   "scripts": {
     "test": "node scripts/selftest.mjs"

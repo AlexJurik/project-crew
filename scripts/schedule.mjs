@@ -65,3 +65,51 @@ function numbers(list, min, max, schedule) {
 export function toCron(text) {
   return parseSchedule(text).cron;
 }
+
+const DAY_WORDS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONDAY_TO_FRIDAY = "1,2,3,4,5";
+const HOURS_IN_A_DAY = 24;
+const MINUTES_IN_AN_HOUR = 60;
+const MOST_TIMES_WRITTEN_OUT = 3;
+
+function twoDigits(number) {
+  return String(number).padStart(2, "0");
+}
+
+function daysInWords(weekdays) {
+  if (weekdays.length === DAYS_IN_A_WEEK) return "every day";
+  if (weekdays.join(",") === MONDAY_TO_FRIDAY) return "Mon to Fri";
+  return weekdays.map((day) => DAY_WORDS[day]).join(", ");
+}
+
+function hoursInWords(hours) {
+  if (hours.length === HOURS_IN_A_DAY) return "";
+  const inOneStretch = hours.every((hour, index) => hour === hours[0] + index);
+  return inOneStretch ? `, ${twoDigits(hours[0])}:00 to ${twoDigits(hours.at(-1))}:59` : `, in the hours ${hours.join(", ")}`;
+}
+
+function stepThatFillsTheHour(minutes) {
+  const step = minutes[1] - minutes[0];
+  const fills = minutes[0] === 0 && MINUTES_IN_AN_HOUR % step === 0 && minutes.length === MINUTES_IN_AN_HOUR / step && minutes.every((minute, index) => minute === index * step);
+  return fills ? step : 0;
+}
+
+function minutesInWords(minutes) {
+  if (minutes.length === 1) return `Every hour at :${twoDigits(minutes[0])}`;
+  const step = stepThatFillsTheHour(minutes);
+  if (step === 1) return "Every minute";
+  return step ? `Every ${step} minutes` : `At minutes ${minutes.join(", ")}`;
+}
+
+function capitalized(text) {
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+export function scheduleInWords(text) {
+  const { minutes, hours, weekdays } = parseSchedule(text);
+  const days = daysInWords(weekdays);
+  if (minutes.length === 1 && hours.length <= MOST_TIMES_WRITTEN_OUT) {
+    return `${capitalized(days)} at ${hours.map((hour) => `${twoDigits(hour)}:${twoDigits(minutes[0])}`).join(" and ")}`;
+  }
+  return `${minutesInWords(minutes)}${hoursInWords(hours)}, ${days}`;
+}

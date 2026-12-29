@@ -2,6 +2,10 @@
 
 Changes are grouped by commit date, newest first. Follow the commit links for implementation details.
 
+## 2026-12-29
+
+- New console: `project-crew ui` prints a link to a page that shows every crew on the machine, with its roles and schedules, the jobs the scheduler lists, each skill's repo link and links, and an upgrade preview. `project-crew inventory` prints the same in the terminal or as JSON, and mode D starts with it. Both only read. See `references/console.md`. **Upgrade (mode C):** nothing to do.
+
 ## 2026-12-28
 
 - The issue worker picks issues by state. The owner identity is used for the scope labels. **Upgrade (mode C):** the usual template update; also update the owner identity line in `<slug>/reference.md`.
